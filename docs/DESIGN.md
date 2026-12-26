@@ -4,7 +4,7 @@
 
 **The Italian Wars** is an original 3D grand-strategy game inspired by the classic historical-war-game formula, set in Italy at the start of the Italian Wars (spring 1508). It is not a Total War remaster, mod, reimplementation or asset kit. No Total War engine code, data, maps, UI, models, audio, names or icons are used. No reverse engineering is done for this project, and "The Broken Shore" is not reused.
 
-The game is being built as a small, complete, free/gratis source-available release: a 3D campaign map from day one, turn-based strategy, and 3D real-time battles. The campaign layer and a first 3D battle slice are playable now. A player attack opens a choice between fighting the 3D battle and auto-resolving; AI attacks auto-resolve. The campaign can be saved and loaded. The player chooses one of the four powers at a start screen. Powers can raise multiple field armies (up to four living). Original music and sound effects play on the title, campaign and battle screens. Agents/sieges, battle depth, settings/packaging and final 3D model/animation polish are still open.
+Release 1 is a small, complete, free/gratis source-available game: a 3D campaign map from day one, turn-based strategy, and 3D real-time battles. The campaign layer and a first 3D battle slice are playable. A player attack opens a choice between fighting the 3D battle and auto-resolving; AI attacks auto-resolve. The campaign can be saved and loaded. The player chooses one of the four powers at a start screen. Powers can raise multiple field armies (up to four living). Original 2D/3D art and music/sound are included. Agents/sieges, battle depth, settings and final 3D model/animation polish are post-Release 1 work (see [RELEASE_NOTES.md](../RELEASE_NOTES.md)).
 
 ## Design pillars
 
@@ -60,7 +60,7 @@ The game follows the real period at the level usual for historical war games, no
 
 If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## Current state (v0.8.0)
+## Current state (v1.0.0 — Release 1)
 
 Implemented:
 
@@ -84,13 +84,15 @@ Implemented:
 - **Save/load:** versioned text save `ITALIAN_WARS_SAVE 2` (`serialize_world`/`deserialize_world`, file helpers; legacy v1 accepted). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons and every army's faction/strength/province/moves/name; static map, names, colours and incomes are rebuilt.
 - **Headless tests** for all four powers' capitals and victory/defeat conditions, world loading, ownership, adjacency, movement, combat, multiple armies (raise, reinforce, no stacking, AI replacement), muster, AI, seasons, income, victory, defeat, save/load round-trips (v2 and legacy v1) and malformed-save rejection, campaign/battle handoff, and battle simulation (orders, victory/defeat, determinism). Audio and 2D art loading are client-side and not part of the headless tests; both generators are in `tools/`. The manual Xvfb smoke test verified the start screen (chose Venice, began the Venetian campaign), moving the Royal Host off Milan and raising The Royal Host II at the free capital, the pre-battle choice (both Fight and Auto-Resolve), selecting a company, ordering an attack, fighting to victory, returning to the campaign with Verona captured, End Turn, the AI toast, F5 save, End Turn, and F9 loading the earlier spring 1508 state back.
 
-Not yet implemented (next):
+Post-Release 1 (not in this release):
 
 - Agents, sieges, diplomacy, naval movement; one battle map seed and no agent layer exist.
 - Battle depth: campaign-province terrain blending, objectives, artillery, more than four companies a side, faction-specific unit stats and models, better formation/collision behaviour, a less simple AI, and more battle-specific audio cues.
 - Autosave, save slots, load confirmation; F5/F9 use one default file.
 - Settings screen; currently only M mute and `--no-audio`.
 - Final 3D model/animation polish: the 2D crest and company-icon pass is done and original 3D is procedural, but there are no imported sculpted models and animations are simple procedural motion.
+- An AI that proactively raises multiple hosts; the current AI only replaces a lost last army.
+- Army merging/reorganisation; currently one host per province.
 
 ## Map and campaign data
 
@@ -154,7 +156,7 @@ Not yet in the battle slice:
 - Battle sound, music, pre-battle deployment, retreats, prisoners, siege battles.
 - Tuning: current outcomes are sensitive to target choice and morale; the Q/nearest attack is convenient but not a substitute for good orders, and balance will change with playtesting.
 
-Release 1 target for the battle layer: a complete land-battle loop with 4+ unit types and several battlefields, pike/shot/horse/artillery formations, cohesion/frontage/arcs, morale, routs, a competent enemy AI, and campaign terrain handoff. Quality of the core formation/morale/flank loop matters more than unit count.
+Post-Release 1 target for the battle layer: a complete land-battle loop with 4+ unit types and several battlefields, pike/shot/horse/artillery formations, cohesion/frontage/arcs, morale, routs, a competent enemy AI, and campaign terrain handoff. Quality of the core formation/morale/flank loop matters more than unit count.
 
 ## Art
 
@@ -196,14 +198,16 @@ docs/              design, data sources, inspiration/clean-room notes, screensho
 - **Data-driven world:** map and seed data are generated into a C++ header so the game builds and runs without fetching map data. Province details, powers and starting state are currently written in `world.cpp` and can move to data files when the roster grows.
 - **Client:** raylib 5.5 (FetchContent), C++20, CMake ≥ 3.20. The 3D map is a custom heightfield mesh with a terrain shader; water is an animated shader plane; settlements and banners are procedural low-poly meshes.
 
-## Release 1 definition
+## Release 1 definition (achieved)
 
 A small, complete game rather than a demo:
 
-1. **Campaign:** four powers, twelve Italian provinces, 3D campaign map, choose-your-power screen (France, Venice, Papal States, Spain), movement, muster, income, AI, victory/defeat, save/load.
-2. **Battles:** 3D real-time land battles with pike, light infantry, missile and cavalry; formation, morale, flanking, charge, rout; campaign handoff and return; auto-resolve fallback.
-3. **Presentation:** original low-poly 3D campaign and battle art, original 2D crest/icon art, original UI, original sound/music; readable at 1600 x 900 and usable at 1024 x 640.
-4. **Packaging:** public source under CC BY-NC-SA 4.0 + source-availability; build instructions; tests; a clear credits/data-sources page; no Total War assets or reverse engineering.
+1. **Campaign:** four powers, twelve Italian provinces, 3D campaign map, choose-your-power screen (France, Venice, Papal States, Spain), movement, multiple field armies, muster, income, AI, victory/defeat, save/load.
+2. **Battles:** 3D real-time land battles with pike, sword, missile and cavalry companies; company formation blocks, flank/rear and charge modifiers, morale, routs; pre-battle FIGHT or AUTO-RESOLVE; campaign handoff and return.
+3. **Presentation:** original low-poly 3D campaign and battle art, original 2D crest/icon art, original UI, original sound/music; readable at 1600 x 900 and usable at 1024 x 640 (start and campaign checked).
+4. **Packaging:** public source under CC BY-NC-SA 4.0 + source-availability; build instructions; tests; credits, art, audio and data-source pages; no Total War assets or reverse engineering.
+
+Release 1 status: **complete** (v1.0.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
 
 ### Status board
 
@@ -221,19 +225,20 @@ A small, complete game rather than a demo:
 | Save/load | Done (F5/F9, headless round-trip/malformed tests; manual F5 -> End Turn -> F9 test) |
 | Audio: title/campaign/battle loops, horn, click, mute | Done (original synthesis; Xvfb audio device initialized, M produced "Sound off." toast; not audibly evaluated; no headless audio test) |
 | Original 2D crests/icons + 3D crest billboards | Done (generated PNGs; manual Xvfb screenshots of title/top bar/battle banners/icon panel) |
-| Battle depth: terrain, objectives, artillery, more units, stronger AI | Next |
+| Battle depth: terrain, objectives, artillery, more units, stronger AI | Post-Release 1 |
 | Multiple field armies (up to 4), raise/reinforce, no stacking | Done (headless + manual Xvfb: raised The Royal Host II at Milan) |
-| Agents, sieges, diplomacy, naval | Next / Release 1 |
-| Final 3D model/animation polish, settings, packaging | Planned for Release 1 |
+| Agents, sieges, diplomacy, naval | Post-Release 1 |
+| Final 3D model/animation polish, settings, save slots | Post-Release 1 |
+| Release 1 packaging: notes, archives, licence/credits | Done |
 
 ## Risks and open questions
 
-- **Battle scope** is the big one: the first slice is intentionally four companies a side. Campaign terrain blending, objectives, artillery and a stronger AI remain. Tune the core formation/morale/flank loop before adding units.
+- **Battle scope** is the big one: the Release 1 slice is intentionally four companies a side. Campaign terrain blending, objectives, artillery and a stronger AI remain post-release. Tune the core formation/morale/flank loop before adding units.
 - **Power balance:** the model now supports all four powers and tests verify each capital and victory/defeat condition, but the historical starting positions are not balanced for play; Venice, the Papal States and Spain each start with 3 provinces, and AI behaviour is symmetrical. Playtest and tune starting armies/income per power later.
 - **Save compatibility:** the versioned text format is simple but must be bumped or migrated when the dynamic campaign state grows (e.g., multiple armies). The map header must match the save's expectations.
 - **Battle balance** is currently sensitive to orders and target selection; Q/all-attack and auto-defend make the first slice playable but are not a substitute for AI or player skill. Re-tune with playtests.
 - **Historical accuracy vs. four-power balance** pulls in different directions. Tuscany is the obvious compromise; the design note records it. If the game later adds a fifth power, the map data and tests need to change.
-- **AI** is intentionally simple (weakest-border heuristic; it replaces a lost last army but does not proactively raise a second host). Multiple player hosts therefore give the player a real advantage; this needs playtesting and a better AI for Release 1.
+- **AI** is intentionally simple (weakest-border heuristic; it replaces a lost last army but does not proactively raise a second host). Multiple player hosts therefore give the player a real advantage; this needs playtesting and a better AI after Release 1.
 - **Multiple armies** currently use one stack per province and no merging/reorganization. Raising a host at a free capital, selecting hosts by province, and names/state in v2 saves work; army management UI is still minimal.
 - **Map** is the mainland only; islands and naval power are future work. Natural Earth coastline is public domain and compatible with the licence; any new data must be checked.
 - **Naming:** "The Italian Wars" is a descriptive historical title. If it conflicts with an existing product, the project title can change without changing the setting or code.

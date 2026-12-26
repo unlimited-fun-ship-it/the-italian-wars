@@ -1,0 +1,88 @@
+# The Italian Wars — Release 1 (v1.0.0)
+
+**A small, complete, original 3D historical grand-strategy game for Linux, set in Italy in spring 1508.**
+
+This is a free/gratis, source-available Release 1. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
+
+## What is in Release 1
+
+### Campaign
+
+- A real historical setting: **Italy, spring 1508**, with four real powers — **France, Venice, the Papal States and Spain** — and twelve real provinces/cities: Piedmont/Turin, Lombardy/Milan, Liguria/Genoa, Venetia/Venice, Verona, Friuli/Aquileia, Romagna/Bologna, Tuscany/Florence, Latium/Rome, Naples, Apulia/Bari, Calabria/Cosenza.
+- A **3D campaign map** of the Italian mainland built on a real Natural Earth coastline with stylised Alpine/Apennine relief, 160 x 160 cells, custom lit/fogged terrain and animated water shaders, 3D low-poly settlements, army banners, borders, labels and camera/picking.
+- **Choose your power** on a start screen (France, Venice, Papal States or Spain); the other three are AI.
+- Turn-based campaign: one move per army per season; march to adjacent friendly provinces; attack adjacent enemy provinces; income; four seasons and a changing year; Muster at the capital; AI phase on End Turn; victory by taking all three enemy capitals; defeat if your own capital falls.
+- **Multiple field armies:** each power may have up to four living hosts; at most one friendly host per province; Muster reinforces a host at the capital or raises a new strength-4 host at a free capital; new hosts get numbered names; no stacking.
+- **Save/load:** F5 saves and F9 loads `~/.local/share/italian-wars/campaign.save`. The file format is `ITALIAN_WARS_SAVE 2` (every army's faction, strength, province, moves and name) and loads legacy v1 saves. Malformed saves are rejected without replacing the current campaign.
+- **Audio:** original synthesized title, campaign and battle music, a battle horn and UI click; M mutes; `--no-audio` starts silently.
+- **Original 2D/3D art:** original faction crests and company icons plus procedural low-poly 3D terrain, settlements, soldiers, horse, banners, shaders and crest billboards. No downloaded art, Total War assets or AI-generated images.
+
+### Battles
+
+- Player attacks open a **pre-battle choice**: **FIGHT BATTLE** (F), **AUTO-RESOLVE** (A) or **CANCEL** (Esc). Auto-resolve uses the deterministic campaign formula; Fight Battle launches a real-time 3D battle.
+- Real-time 3D battle with **four companies a side**: Pike Block, Sword Company, Crossbow Company and Horse, on a seeded rolling battlefield.
+- Original procedural low-poly soldiers, horses, pikes, swords/shields, crossbows, banners, crest billboards, terrain and labels; unit icons in the selected-company panel.
+- Orders, pause-and-command real time, target selection, flank/rear and cavalry-charge bonuses, pike/cavalry/crossbow/sword matchups, missile fire, morale, routs, a 180-second limit and a victory/defeat result screen.
+- Campaign handoff: survivors return to the campaign, the winning attacker captures the province and moves in, a losing attacker may be destroyed; province ownership, garrisons and armies update.
+- AI attacks are auto-resolved. The player can fight or auto-resolve their own attacks. Auto-resolve is chosen before the battle; there is no in-battle auto-resolve button or retreat.
+
+### Presentation and packaging
+
+- 1600 x 900 reference layout; start screen and campaign UI also checked at 1024 x 640.
+- Original 2D crest/icon art and procedural 3D art; original sound/music.
+- Public source, CMake build, headless tests (`world_tests`, `battle_tests`), design/art/audio/data-source/clean-room notes, third-party notices.
+- Source and Linux x86_64 binary archives are attached to the GitHub release for this version; the source archive is produced from the tagged tree and the binary archive from the clean Release build.
+
+## Not in Release 1 (post-release roadmap)
+
+- Agents, sieges, diplomacy and naval movement.
+- Artillery, additional company types, campaign-province heightfield blending, battle objectives/deployment, a stronger battle AI, more control over formations/cohesion.
+- An AI that proactively raises multiple hosts; currently the AI replaces a lost last host but does not raise a second host while it has one.
+- Army merging/reorganisation inside a province; currently one host per province.
+- Player auto-resolve inside an already-started battle, in-battle retreat and battle saving.
+- Settings screen, volume sliders, key rebinding, save slots/autosave.
+- Final sculpted 3D models/animation polish; 3D art is original low-poly procedural geometry. The 2D crests/icons are a finished small art pass.
+- Multiplayer, campaign editors, mod support.
+
+## How to run
+
+From the repository:
+
+```sh
+./run.sh
+```
+
+Or:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+./build/italian-wars
+```
+
+Requirements: a C++20 compiler, CMake >= 3.20, X11/OpenGL development packages, and network access on the first configure so CMake can fetch raylib 5.5.
+
+The game can be run without the start screen with `--faction N` (0 France, 1 Venice, 2 Papal States, 3 Spain). Other development flags: `--select N`, `--army`, `--no-audio`, `--screenshot path`.
+
+Controls and mechanics are documented in [README.md](README.md); design notes are in [docs/DESIGN.md](docs/DESIGN.md).
+
+## Verification
+
+- Headless tests: `ctest --test-dir build --output-on-failure` — 2/2 passed (`world_tests`, `battle_tests`). They cover map/province data, all four powers, victory/defeat conditions, movement, auto-resolve, multiple armies (raise, reinforce, no stacking, AI replacement), seasons/income, save/load v2 and legacy v1, malformed saves, battle setup/orders/outcomes/determinism and the campaign/battle handoff.
+- Manual Xvfb smoke tests: start screen and Venice start; campaign actions; both pre-battle paths; a full 3D battle to victory and return to campaign with Verona captured; End Turn and AI toast; F5 save / F9 load; raising a second host at a free capital; audio-device initialisation with the "Sound off." mute toast. Start screen and campaign UI were also checked at 1024 x 640. Audio playback was not audibly evaluated; the audio device initialised under Xvfb.
+- Not yet automated: the client's rendering/input and audio playback are tested manually; the headless rule tests do not use raylib.
+
+## Known limitations and honesty notes
+
+- Historical accuracy is at the level of mainstream historical war games, not a simulation: Tuscany/Florence is grouped under the Papal sphere for the four-power setup; the mainland is compressed to twelve provinces; islands and several historical powers/events are omitted.
+- The battle layer is a first slice: company blocks rather than individual soldiers with full formation/cohesion simulation; a seeded rolling battlefield rather than campaign-province terrain; no artillery or objectives; AI is simple and does not proactively raise second hosts.
+- The campaign has one stack per province and no merging. The AI is simple. The player can exploit multiple hosts against an AI that usually has one.
+- Art is original but deliberately low-poly/procedural; audio is synthesized loops. No sculpted models or recorded voice/music.
+- The game is Linux-focused and has been developed/tested on Linux Mint. Other platforms are not tested.
+- "The Italian Wars" is a descriptive working title; if it conflicts with an existing product, the title can change without changing the setting or code.
+
+## Licence and credits
+
+The original code, writing, UI, 2D art, procedural 3D art, music and sound effects are licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement** — free/gratis, no sales/fees/paywalls/ad-gating, share-alike, source available. See [LICENSE](LICENSE). Third-party components (raylib, DejaVu fonts, public-domain Natural Earth coastline, build tooling) keep their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md), [docs/ART.md](docs/ART.md) and [docs/AUDIO.md](docs/AUDIO.md).
+
+Built with human direction and AI assistance (DeepSeek).

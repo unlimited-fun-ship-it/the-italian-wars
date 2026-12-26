@@ -14,11 +14,11 @@
 
 ## Status
 
-**v0.8.0 — multiple field armies, power choice, campaign, battles, saves, and original 2D/3D art and audio.** The game opens on a **power-selection screen** with original heraldic crests: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, multiple field armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A power can raise up to four living hosts; a new host must be raised at a free capital, and two friendly hosts cannot stack in one province. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`). **Original heraldic crests and company icons** now appear on the power cards, top bars, 3D army/battle banners and the battle company panel. **Original music and sound effects** play on the title, campaign and battle screens, with a mute toggle.
+**v1.0.0 — Release 1.** The game opens on a **power-selection screen** with original heraldic crests: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, multiple field armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A power can raise up to four living hosts; a new host must be raised at a free capital, and two friendly hosts cannot stack in one province. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`). **Original heraldic crests and company icons** now appear on the power cards, top bars, 3D army/battle banners and the battle company panel. **Original music and sound effects** play on the title, campaign and battle screens, with a mute toggle.
 
 A manual Xvfb smoke test verified choosing Venice on the start screen, starting the Venetian campaign with the correct colour, capital and army, moving the Royal Host off Milan, raising **The Royal Host II** at the now-free Milan and seeing it selected, both pre-battle paths (Fight Battle and Auto-Resolve), a full battle to victory with a campaign return, End Turn and the AI toast, F5 save, End Turn, and F9 loading the saved spring 1508 state. Under Xvfb the audio device initialized and **M** produced the expected "Sound off." toast; playback was not audibly evaluated. `--no-audio` disables audio. Headless tests cover all four powers, save/load, the campaign rules, the battle simulation and the campaign/battle handoff.
 
-Still to come for Release 1: agents/sieges, battle depth, settings/packaging and final 3D model/animation polish. See [docs/DESIGN.md](docs/DESIGN.md).
+**Release 1 is complete.** Post-release work: agents/sieges/diplomacy/naval, artillery and deeper battle formations, a settings screen, save slots/autosave, stronger AI, and sculpted 3D models/animations. See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the exact included scope and known limitations, and [docs/DESIGN.md](docs/DESIGN.md) for the design notes.
 
 This is a free/gratis, source-available game. See [Licence](#licence).
 
@@ -157,28 +157,28 @@ src/battle.hpp      Headless real-time battle model (no raylib)
 src/battle.cpp      Battlefield, units, orders, morale, melee/missile, routs, result
 src/main.cpp        raylib client: start screen, campaign map, 3D battle screen, UI, camera, input
 tests/              Headless campaign and battle tests
-tools/              The map-generation script (Natural Earth coastline -> header)
+tools/              Map, audio and 2D art generators; data provenance
 assets/fonts/       DejaVu fonts (third-party, licensed separately)
 assets/audio/       Original synthesized music and sound effects
 assets/ui/          Original faction crests and company icons (PNG)
-tools/              Map, audio and art generators; data provenance
 docs/               Design, art, audio, data sources, clean-room notes, screenshots
 CMakeLists.txt      C++20 + raylib build, tests
+RELEASE_NOTES.md    Release 1 scope, verification and known limitations
 ```
 
 ## Release 1
 
-The first release is planned as a small, complete game:
+Release 1 is a small, complete game. Included:
 
 - 3D campaign map from day one (no 2D fallback), with visible terrain, provinces, settlements, armies and borders.
-- Turn-based campaign: move armies, muster, collect income, resolve or fight battles, win by taking the enemy capitals.
-- 3D real-time battles: pike blocks, shot, horse and artillery in formation; flanking, morale, charges, routs, terrain; auto-resolve available.
+- Turn-based campaign: choose one of four powers, move multiple armies, muster, collect income, resolve or fight battles, win by taking the enemy capitals.
+- 3D real-time battles: pike blocks, swords, crossbows and horse in company formations; flanking, morale, charges, routs, terrain; auto-resolve available.
 - Campaign/battle handoff: a player attack can be fought or auto-resolved; losses and province ownership return to the campaign.
-- Save/load for the campaign.
+- Save/load for the campaign (v2 format; v1 saves accepted).
 - Original low-poly 3D art, original 2D crest/icon art, original music/sound and UI; no Total War assets.
 - Public source under the licence below.
 
-Current gaps toward that release: the battle layer is a first slice (four companies, four types, no artillery, no siege), there are no agents or siege battles, there is no settings screen or release archive yet, and the 3D models/animations remain low-poly procedural first-pass.
+**Not in Release 1** (post-release): agents, sieges, diplomacy, naval movement; artillery and deeper formation/cohesion mechanics; proactively multi-host AI; a settings screen; sculpted 3D models and animations; autosave/save slots. The full scope, verification record and limitations are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 See [docs/DESIGN.md](docs/DESIGN.md) and [docs/INSPIRATION.md](docs/INSPIRATION.md), and read [AGENTS.md](AGENTS.md) before making changes.
 

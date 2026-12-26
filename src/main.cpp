@@ -1904,7 +1904,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
     draw_text_centered(g_fonts.sans_bold, "BEGIN CAMPAIGN", layout.begin.x + layout.begin.width * 0.5f, layout.begin.y + 14.0f,
                        layout.compact ? 15.0f : 17.0f, kInkText, 1.4f);
 
-    draw_text_centered(g_fonts.sans, "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   -   original game, original assets",
+    draw_text_centered(g_fonts.sans, "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   -   original game, original assets   v1.0.0",
                        static_cast<float>(width) * 0.5f, layout.compact ? static_cast<float>(height) - 22.0f : 852.0f,
                        layout.compact ? 10.0f : 12.0f, Fade(kSandDim, 0.85f), 0.3f);
 }
