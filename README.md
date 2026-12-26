@@ -14,11 +14,11 @@
 
 ## Status
 
-**v0.5.0 — choose a power, campaign, battles and saves.** The game opens on a **power-selection screen**: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, moving armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`).
+**v0.6.0 — choose a power, campaign, battles, saves and original audio.** The game opens on a **power-selection screen**: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, moving armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`). **Original music and sound effects** now play on the title, campaign and battle screens, with a mute toggle.
 
-A manual Xvfb smoke test verified choosing Venice on the start screen, starting the Venetian campaign with the correct colour, capital and army, both pre-battle paths (Fight Battle and Auto-Resolve), a full battle to victory with a campaign return, End Turn and the AI toast, F5 save, End Turn, and F9 loading the saved spring 1508 state. Headless tests cover all four powers, save/load, the campaign rules, the battle simulation and the campaign/battle handoff.
+A manual Xvfb smoke test verified choosing Venice on the start screen, starting the Venetian campaign with the correct colour, capital and army, both pre-battle paths (Fight Battle and Auto-Resolve), a full battle to victory with a campaign return, End Turn and the AI toast, F5 save, End Turn, and F9 loading the saved spring 1508 state. Under Xvfb the audio device initialized and **M** produced the expected "Sound off." toast; playback was not audibly evaluated. `--no-audio` disables audio. Headless tests cover all four powers, save/load, the campaign rules, the battle simulation and the campaign/battle handoff.
 
-Still to come for Release 1: multiple armies, battle depth, sound, and a final art/asset pass. See [docs/DESIGN.md](docs/DESIGN.md).
+Still to come for Release 1: multiple armies, battle depth and the final art/asset pass. See [docs/DESIGN.md](docs/DESIGN.md).
 
 This is a free/gratis, source-available game. See [Licence](#licence).
 
@@ -73,6 +73,7 @@ Requirements: C++20 compiler, CMake ≥ 3.20, and network access the first time 
 | End Turn | Enemy powers act, income is collected, the season advances |
 | F5 | Save the campaign |
 | F9 | Load the saved campaign |
+| M | Mute / unmute music and effects |
 | Esc | Cancel army orders / clear selection |
 | Window close | Quit |
 
@@ -96,6 +97,7 @@ The save file is versioned text (`ITALIAN_WARS_SAVE 1`) and stores the campaign 
 | Mouse wheel | Zoom |
 | W A S D / arrow keys | Pan |
 | Esc | Deselect |
+| M | Mute / unmute music and effects |
 | Continue (after the result) | Return to the campaign with the battle's losses and province result |
 | Window close | Quit |
 
@@ -107,6 +109,7 @@ Useful development flags:
 ./build/italian-wars --faction 1                     # skip the start screen; play Venice
 ./build/italian-wars --faction 2 --select 8          # Papal States, start on Rome
 ./build/italian-wars --faction 3 --army              # Spain, with the army selected
+./build/italian-wars --no-audio                      # run silently (also useful under Xvfb)
 ./build/italian-wars --screenshot out.png --faction 0 --select 1 # render a frame and exit
 ```
 
@@ -118,13 +121,19 @@ xvfb-run -a -s "-screen 0 1600x900x24" \
     --screenshot docs/screenshots/campaign-map.png --select 1
 ```
 
+## Music and sound
+
+All music and sound effects are original, synthesized from scratch by [`tools/build_audio.py`](tools/build_audio.py): a title theme, campaign theme, battle theme, a battle horn and a UI click. There are no samples, stock tracks, soundfonts or third-party audio files. The WAVs are committed under `assets/audio/` and are covered by the same licence as the other original assets.
+
+The title theme plays while choosing a power, the campaign theme on the map, and the battle theme plus a horn when a 3D battle opens. **M** mutes/unmutes; the campaign shows a short "Sound on/off" toast, or "No audio device" if the system has none. `--no-audio` starts silently. See [docs/AUDIO.md](docs/AUDIO.md) for the composition, files and regeneration notes.
+
 ## Tests
 
 ```sh
 ctest --test-dir build --output-on-failure
 ```
 
-The headless tests cover deterministic world loading, all four playable powers with their capitals and victory/defeat conditions, province ownership, the Italian province graph, movement, auto-resolved attacks, mustering, the AI turn, seasonal turns, income, victory/defeat, save/load round-trips and malformed-save rejection, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff.
+The headless tests cover deterministic world loading, all four playable powers with their capitals and victory/defeat conditions, province ownership, the Italian province graph, movement, auto-resolved attacks, mustering, the AI turn, seasonal turns, income, victory/defeat, save/load round-trips and malformed-save rejection, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff. Audio playback is device-dependent and is not part of the headless tests; `tools/build_audio.py` regenerates the WAVs.
 
 Two test executables are built: `italian-wars_tests` (campaign) and `italian-wars_battle_tests` (battle).
 
@@ -140,7 +149,9 @@ src/main.cpp        raylib client: start screen, campaign map, 3D battle screen,
 tests/              Headless campaign and battle tests
 tools/              The map-generation script (Natural Earth coastline -> header)
 assets/fonts/       DejaVu fonts (third-party, licensed separately)
-docs/               Design, data sources, clean-room notes, screenshots
+assets/audio/       Original synthesized music and sound effects
+tools/              Map generator, audio generator, data provenance
+docs/               Design, audio, data sources, clean-room notes, screenshots
 CMakeLists.txt      C++20 + raylib build, tests
 ```
 
@@ -153,10 +164,10 @@ The first release is planned as a small, complete game:
 - 3D real-time battles: pike blocks, shot, horse and artillery in formation; flanking, morale, charges, routs, terrain; auto-resolve available.
 - Campaign/battle handoff: a player attack can be fought or auto-resolved; losses and province ownership return to the campaign.
 - Save/load for the campaign.
-- Original low-poly art, sound and UI; no Total War assets.
+- Original low-poly art, original music/sound and UI; no Total War assets.
 - Public source under the licence below.
 
-Current gaps toward that release: the battle layer is a first slice (four companies, four types, no artillery, no siege), there is only one field army per faction, there is no audio yet, and a final art/asset pass is still open.
+Current gaps toward that release: the battle layer is a first slice (four companies, four types, no artillery, no siege), there is only one field army per faction, and a final art/asset pass is still open.
 
 See [docs/DESIGN.md](docs/DESIGN.md) and [docs/INSPIRATION.md](docs/INSPIRATION.md), and read [AGENTS.md](AGENTS.md) before making changes.
 

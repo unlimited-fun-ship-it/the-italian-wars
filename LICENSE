@@ -30,7 +30,7 @@ This requirement is additional to the CC BY-NC-SA 4.0 license. If any part of it
 ## Third-party material and rights
 
 - **Third-party components:** Any third-party libraries, tools, fonts or assets used by the game keep their own licenses. See `THIRD_PARTY_NOTICES.md`.
-- **Original work:** The Italian Wars' own code, writing, models, textures, UI and audio are original work. They are not extracted from, traced from, or derived from Total War or any other commercial game. The coastline is derived from the public-domain Natural Earth dataset; the relief, province layout, text and all art are original. See `docs/DATA_SOURCES.md`.
+- **Original work:** The Italian Wars' own code, writing, models, textures, UI, music and sound effects are original work. They are not extracted from, traced from, or derived from Total War or any other commercial game. The coastline is derived from the public-domain Natural Earth dataset; the relief, province layout, text and all art are original. The music and sound effects are synthesized by `tools/build_audio.py`; no third-party audio is used. See `docs/DATA_SOURCES.md` and `docs/AUDIO.md`.
 - **Credit:** Credit is the main thing the author asks for — please do not set your own license on a copycat clone of this content.
 - **No warranty:** The game is provided as-is; it may be incomplete or buggy.
 

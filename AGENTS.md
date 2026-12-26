@@ -39,6 +39,7 @@ Screenshots:
 ```sh
 ./build/italian-wars --faction 1                      # skip the start screen; play Venice
 ./build/italian-wars --faction 1 --select 3           # ... and start on Venice
+./build/italian-wars --no-audio                       # silence (also useful under Xvfb)
 ./build/italian-wars --screenshot out.png --select 1
 ./build/italian-wars --screenshot out.png --select 1 --army
 xvfb-run -a -s "-screen 0 1600x900x24" env LIBGL_ALWAYS_SOFTWARE=1 \
@@ -52,9 +53,9 @@ xvfb-run -a -s "-screen 0 1600x900x24" env LIBGL_ALWAYS_SOFTWARE=1 \
 - `src/italy_map.hpp` — generated 160 x 160 Italy map: elevation vertices, province cells, seed cells. Do not hand-edit; regenerate with `tools/build_italy_map.py`.
 - `src/main.cpp` — raylib client: campaign terrain/water, settlements, 3D army markers, labels, camera, picking, UI, campaign actions, turn loop, and the 3D battle screen (terrain mesh, procedural soldiers, labels, orders, result screen). Split into `render/`, `ui/`, `campaign/`, `battle/` as it grows.
 - `tests/` — headless campaign tests (`world_tests.cpp`) and battle tests (`battle_tests.cpp`), linked against `italian_wars_core`.
-- `assets/` — original assets plus third-party fonts. `assets/fonts/LICENSE-DejaVu.txt`.
-- `tools/` — map-generation script and data provenance.
-- `docs/` — design, data sources, clean-room notes, screenshots.
+- `assets/` — original assets plus third-party fonts. `assets/fonts/LICENSE-DejaVu.txt`; `assets/audio/` has the original synthesized WAVs.
+- `tools/` — map generator, audio generator and data provenance. `tools/build_audio.py` regenerates all audio.
+- `docs/` — design, audio, data sources, clean-room notes, screenshots.
 - `third_party/` — third-party license texts.
 
 ## Style and guardrails
@@ -68,6 +69,7 @@ xvfb-run -a -s "-screen 0 1600x900x24" env LIBGL_ALWAYS_SOFTWARE=1 \
 - Battle rules: the player is always the attacker; the pre-battle panel offers Fight Battle (F), Auto-Resolve (A) and Cancel (Esc); four companies a side (Pikes, Swords, Crossbows, Horse); four core types; no artillery yet; the battle starts paused and real-time runs only when unpaused; SPACE toggles; LMB selects a player company; RMB ground moves, RMB/LMB on an enemy attacks; Q orders all player companies to attack nearest; TAB cycles; Esc deselects. The result returns survival fractions through `apply_battle_result`, which updates the campaign. Do not claim more than four companies a side, campaign-terrain blending, an objective system, an in-battle auto-resolve/retreat, or faction-specific battle stats: none exist yet.
 - Any new third-party asset needs its license recorded in `THIRD_PARTY_NOTICES.md` (and `docs/DATA_SOURCES.md` for geodata), with a copy of the license if required.
 - Save/load: `serialize_world`, `deserialize_world`, `save_world_file` and `load_world_file` in `src/world.*` use the versioned `ITALIAN_WARS_SAVE 1` text format. F5 saves and F9 loads `~/.local/share/italian-wars/campaign.save`. The format stores dynamic campaign state only; static map/faction data is rebuilt. Validate on load and never replace the campaign with a malformed save. Extend tests for any new dynamic field; bump the format version if it changes incompatibly.
+- Audio: all music/effects are original, synthesized by `tools/build_audio.py`; do not add external or third-party audio without a compatible licence and notice. `M` toggles mute, `--no-audio` disables initialization, screenshot mode skips audio. Initialization must fail gracefully when no device is available. No headless test covers playback; do not claim audio was verified as audible in Xvfb. The WAVs are committed; do not delete them without regenerating.
 - Start screen and player choice: `make_world(player_faction)`, saves, victory/defeat and headless tests support all four powers. The start screen is in `src/main.cpp` (`run_start_screen`, `start_layout`, `draw_start_screen`). Keep all four powers' capitals, colours, army strengths and win/loss conditions consistent with `kFactionCapital`, `kFactionColors` and the start cards. A first campaign frame must not treat the start-screen click as a map click (there is a short input guard).
 - If you add a feature, add or extend a headless test where the rule allows it, and update the screenshot/docs if the visible game changes. (`docs/screenshots/choose-power.png`, `docs/screenshots/campaign-map.png`, `docs/screenshots/battle.png` and `docs/screenshots/attack-modal.png` are the reference screenshots.)
 - Battle balance and AI are first-slice quality. Do not present the Q/all-attack convenience order as a substitute for real orders or an AI player; keep battle claims conservative.

@@ -4,7 +4,7 @@
 
 **The Italian Wars** is an original 3D grand-strategy game inspired by the classic historical-war-game formula, set in Italy at the start of the Italian Wars (spring 1508). It is not a Total War remaster, mod, reimplementation or asset kit. No Total War engine code, data, maps, UI, models, audio, names or icons are used. No reverse engineering is done for this project, and "The Broken Shore" is not reused.
 
-The game is being built as a small, complete, free/gratis source-available release: a 3D campaign map from day one, turn-based strategy, and 3D real-time battles. The campaign layer and a first 3D battle slice are playable now. A player attack opens a choice between fighting the 3D battle and auto-resolving; AI attacks auto-resolve. The campaign can be saved and loaded. The player chooses one of the four powers at a start screen. Multiple armies, sound and the final art pass are still open.
+The game is being built as a small, complete, free/gratis source-available release: a 3D campaign map from day one, turn-based strategy, and 3D real-time battles. The campaign layer and a first 3D battle slice are playable now. A player attack opens a choice between fighting the 3D battle and auto-resolving; AI attacks auto-resolve. The campaign can be saved and loaded. The player chooses one of the four powers at a start screen. Original music and sound effects play on the title, campaign and battle screens. Multiple armies and the final art pass are still open.
 
 ## Design pillars
 
@@ -60,7 +60,7 @@ The game follows the real period at the level usual for historical war games, no
 
 If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## Current state (v0.5.0)
+## Current state (v0.6.0)
 
 Implemented:
 
@@ -73,20 +73,21 @@ Implemented:
 - **Muster:** at the capital, cost 35 gold for +4 strength (up to 14); a destroyed army can be raised from scratch.
 - **Economy and calendar:** four seasons (spring, summer, autumn, winter), income on End Turn, year advances after winter.
 - **Victory and defeat:** hold all three enemy capitals to win; lose your own capital to lose.
-- **UI:** top bar, treasury/income/provinces, province panel, army statistics, Select Army, Muster, End Turn, pre-battle choice panel, toast messages, victory/defeat screen with New Campaign, F5 save / F9 load.
+- **UI:** top bar, treasury/income/provinces, province panel, army statistics, Select Army, Muster, End Turn, pre-battle choice panel, toast messages, victory/defeat screen with New Campaign, F5 save / F9 load, M mute.
+- **Audio:** original synthesized title, campaign and battle loops, a battle horn and a UI click. The title screen plays the title theme, the campaign plays the campaign theme, and a 3D battle plays the battle theme and horn. `M` toggles mute with a campaign toast; `--no-audio` disables audio; screenshot mode never initializes audio. Audio initialization is optional and device-dependent; no audio is loaded in headless tests.
 - **3D real-time battle (first slice):** a player attack offers a battle screen with a 3D rolling battlefield, four companies per side (pike block, sword company, crossbow company, horse company), original procedural low-poly soldiers and banners, unit selection, move/attack orders, a Q "all attack" convenience order, pause-and-command real time, flank/rear and charge modifiers, missile fire, morale and routs, a 180-second limit, a result screen, and a return to the campaign with losses and province ownership applied.
 - **Campaign/battle handoff:** `apply_battle_result` applies a fought battle's survival ratios to the attacking army, defender, garrison and province; victory captures the province, defeat leaves it with the defender. AI attacks remain auto-resolved.
 - **Pre-battle choice:** clicking an adjacent enemy province opens a panel with FIGHT BATTLE, AUTO-RESOLVE and CANCEL (keys F, A, Esc). Auto-Resolve uses `order_army_move`; Fight Battle launches the 3D battle. The army stays selected on cancel.
 - **Save/load:** versioned text save `ITALIAN_WARS_SAVE 1` (`serialize_world`/`deserialize_world`, file helpers). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons and army strengths/provinces/moves; static map, names, colours and incomes are rebuilt.
-- **Headless tests** for all four powers' capitals and victory/defeat conditions, world loading, ownership, adjacency, movement, combat, muster, AI, seasons, income, victory, defeat, save/load round-trips and malformed-save rejection, campaign/battle handoff, and battle simulation (orders, victory/defeat, determinism). The manual Xvfb smoke test verified the start screen (chose Venice, began the Venetian campaign), the pre-battle choice (both Fight and Auto-Resolve), selecting a company, ordering an attack, fighting to victory, returning to the campaign with Verona captured, End Turn, the AI toast, F5 save, End Turn, and F9 loading the earlier spring 1508 state back.
+- **Headless tests** for all four powers' capitals and victory/defeat conditions, world loading, ownership, adjacency, movement, combat, muster, AI, seasons, income, victory, defeat, save/load round-trips and malformed-save rejection, campaign/battle handoff, and battle simulation (orders, victory/defeat, determinism). Audio is not part of the headless tests. The manual Xvfb smoke test verified the start screen (chose Venice, began the Venetian campaign), the pre-battle choice (both Fight and Auto-Resolve), selecting a company, ordering an attack, fighting to victory, returning to the campaign with Verona captured, End Turn, the AI toast, F5 save, End Turn, and F9 loading the earlier spring 1508 state back.
 
 Not yet implemented (next):
 
 - Multiple armies, agents, sieges, diplomacy, naval movement; only one field army per faction and one battle map seed exist.
-- Battle depth: campaign-province terrain blending, objectives, artillery, more than four companies a side, faction-specific unit stats and models, better formation/collision behaviour, a less simple AI, battle sound and music.
+- Battle depth: campaign-province terrain blending, objectives, artillery, more than four companies a side, faction-specific unit stats and models, better formation/collision behaviour, a less simple AI, and more battle-specific audio cues.
 - Autosave, save slots, load confirmation; F5/F9 use one default file.
-- Sound and music; a proper settings screen.
-- A final art/asset pass for both campaign and battle models.
+- Settings screen; currently only M mute and `--no-audio`.
+- A final art/asset pass for both campaign and battle models; the audio is first-pass synthesized loops.
 
 ## Map and campaign data
 
@@ -150,6 +151,18 @@ Not yet in the battle slice:
 
 Release 1 target for the battle layer: a complete land-battle loop with 4+ unit types and several battlefields, pike/shot/horse/artillery formations, cohesion/frontage/arcs, morale, routs, a competent enemy AI, and campaign terrain handoff. Quality of the core formation/morale/flank loop matters more than unit count.
 
+## Audio
+
+All audio is original and generated by [`tools/build_audio.py`](../tools/build_audio.py): no samples, recordings, stock music, soundfonts or third-party audio. The five WAVs live in `assets/audio/` and are committed:
+
+- `title_theme.wav` — 64 BPM modal piece for choosing a power; lute arpeggios, recorder, soft pad, light drum.
+- `campaign_theme.wav` — 78 BPM campaign loop; arpeggios, walking bass, recorder melody, light drums.
+- `battle_theme.wav` — 112 BPM battle loop; drums/tabor, horns, low pad and fast lute figures.
+- `battle_horn.wav` — two-note horn at battle start.
+- `ui_click.wav` — short button/choice click.
+
+Playback is through raylib music streams and sounds. The title, campaign and battle screens switch loops; `M` toggles mute, `--no-audio` disables initialization, and screenshot mode never initializes audio. If no audio device is available, initialization fails gracefully and the game continues silently. The audio is 22.05 kHz mono 16-bit WAV (~4.2 MB total). The composition, generators and regeneration notes are in [AUDIO.md](AUDIO.md). Audio is original project work under the same CC BY-NC-SA 4.0 + source-availability terms, not a third-party asset.
+
 ## Architecture
 
 ```
@@ -190,9 +203,10 @@ A small, complete game rather than a demo:
 | 3D real-time battle slice and campaign handoff | Done (manual Xvfb test: attack Verona, fight to victory, return to campaign, province captured) |
 | Player auto-resolve choice | Done (pre-battle panel; tested Auto-Resolve and Fight paths) |
 | Save/load | Done (F5/F9, headless round-trip/malformed tests; manual F5 -> End Turn -> F9 test) |
+| Audio: title/campaign/battle loops, horn, click, mute | Done (original synthesis; Xvfb audio device initialized, M produced "Sound off." toast; not audibly evaluated; no headless audio test) |
 | Battle depth: terrain, objectives, artillery, more units, stronger AI | Next |
 | Multiple armies, agents, sieges | Next / Release 1 |
-| Sound, final art pass, packaging | Planned for Release 1 |
+| Final art/asset pass, settings, packaging | Planned for Release 1 |
 
 ## Risks and open questions
 

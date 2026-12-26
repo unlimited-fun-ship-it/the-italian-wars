@@ -28,6 +28,13 @@ The Italian Wars' own code, writing, models, textures, UI and audio are licensed
 - `tools/build_italy_map.py` uses NumPy (BSD-3-Clause), SciPy (BSD-3-Clause) and Shapely (BSD-3-Clause) when regenerating the map header. These packages are not shipped with the game and do not affect the game's licence.
 - The Natural Earth GeoJSON is downloaded from the Natural Earth Vector repository at generation time; it is not committed.
 
+## Original audio
+
+- Files: `assets/audio/title_theme.wav`, `campaign_theme.wav`, `battle_theme.wav`, `battle_horn.wav`, `ui_click.wav`.
+- Source: synthesized from scratch by `tools/build_audio.py` (NumPy only for development reproduction). No samples, recordings, stock music, soundfonts or third-party audio are used.
+- Licence: original project work, CC BY-NC-SA 4.0 + the source-availability requirement in [LICENSE](LICENSE). See [docs/AUDIO.md](docs/AUDIO.md).
+- The generated WAVs are committed so the game requires no audio-generation tooling to run.
+
 ## Build time
 
 CMake, GCC/Clang, the C++ standard library and the X11/OpenGL development packages are build tools, not shipped as part of the game. They retain their own licenses.

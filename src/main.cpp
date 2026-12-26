@@ -64,6 +64,24 @@ struct UiState {
     bool game_over = false;
 };
 
+enum class MusicTrack {
+    None = -1,
+    Title = 0,
+    Campaign = 1,
+    Battle = 2,
+};
+
+struct AudioState {
+    bool ready = false;
+    bool muted = false;
+    MusicTrack current = MusicTrack::None;
+    Music title = {};
+    Music campaign = {};
+    Music battle = {};
+    Sound click = {};
+    Sound horn = {};
+};
+
 struct TerrainScene {
     Model terrain = {};
     Model water = {};
@@ -81,6 +99,7 @@ struct TerrainScene {
 };
 
 Fonts g_fonts;
+AudioState g_audio;
 TerrainScene g_scene;
 std::string g_asset_root = "assets";
 
@@ -133,6 +152,131 @@ void load_fonts() {
     g_fonts.sans = load_font_file(root + "/fonts/DejaVuSans.ttf", 64);
     g_fonts.sans_bold = load_font_file(root + "/fonts/DejaVuSans-Bold.ttf", 64);
     g_fonts.loaded = true;
+}
+
+
+void init_audio() {
+    if (g_audio.ready) {
+        return;
+    }
+    InitAudioDevice();
+    if (!IsAudioDeviceReady()) {
+        return;
+    }
+    const std::string root = g_asset_root + "/audio/";
+    g_audio.title = LoadMusicStream((root + "title_theme.wav").c_str());
+    g_audio.campaign = LoadMusicStream((root + "campaign_theme.wav").c_str());
+    g_audio.battle = LoadMusicStream((root + "battle_theme.wav").c_str());
+    g_audio.click = LoadSound((root + "ui_click.wav").c_str());
+    g_audio.horn = LoadSound((root + "battle_horn.wav").c_str());
+    g_audio.ready = IsMusicValid(g_audio.title) && IsMusicValid(g_audio.campaign) && IsMusicValid(g_audio.battle) &&
+                    IsSoundValid(g_audio.click) && IsSoundValid(g_audio.horn);
+    if (!g_audio.ready) {
+        if (IsMusicValid(g_audio.title)) UnloadMusicStream(g_audio.title);
+        if (IsMusicValid(g_audio.campaign)) UnloadMusicStream(g_audio.campaign);
+        if (IsMusicValid(g_audio.battle)) UnloadMusicStream(g_audio.battle);
+        if (IsSoundValid(g_audio.click)) UnloadSound(g_audio.click);
+        if (IsSoundValid(g_audio.horn)) UnloadSound(g_audio.horn);
+        CloseAudioDevice();
+        return;
+    }
+    g_audio.title.looping = true;
+    g_audio.campaign.looping = true;
+    g_audio.battle.looping = true;
+    g_audio.muted = false;
+    g_audio.current = MusicTrack::None;
+}
+
+void close_audio() {
+    if (!g_audio.ready) {
+        if (IsAudioDeviceReady()) {
+            CloseAudioDevice();
+        }
+        g_audio.ready = false;
+        return;
+    }
+    if (IsMusicValid(g_audio.title)) UnloadMusicStream(g_audio.title);
+    if (IsMusicValid(g_audio.campaign)) UnloadMusicStream(g_audio.campaign);
+    if (IsMusicValid(g_audio.battle)) UnloadMusicStream(g_audio.battle);
+    if (IsSoundValid(g_audio.click)) UnloadSound(g_audio.click);
+    if (IsSoundValid(g_audio.horn)) UnloadSound(g_audio.horn);
+    CloseAudioDevice();
+    g_audio.ready = false;
+    g_audio.current = MusicTrack::None;
+}
+
+Music* music_for(MusicTrack track) {
+    switch (track) {
+        case MusicTrack::Title: return &g_audio.title;
+        case MusicTrack::Campaign: return &g_audio.campaign;
+        case MusicTrack::Battle: return &g_audio.battle;
+        case MusicTrack::None: break;
+    }
+    return nullptr;
+}
+
+float music_volume(MusicTrack track) {
+    switch (track) {
+        case MusicTrack::Title: return 0.60f;
+        case MusicTrack::Campaign: return 0.48f;
+        case MusicTrack::Battle: return 0.52f;
+        case MusicTrack::None: break;
+    }
+    return 0.0f;
+}
+
+void apply_music_volume() {
+    Music* music = music_for(g_audio.current);
+    if (music != nullptr && g_audio.ready) {
+        SetMusicVolume(*music, g_audio.muted ? 0.0f : music_volume(g_audio.current));
+    }
+}
+
+void play_music(MusicTrack track) {
+    if (!g_audio.ready || g_audio.current == track) {
+        apply_music_volume();
+        return;
+    }
+    Music* old_music = music_for(g_audio.current);
+    if (old_music != nullptr) {
+        StopMusicStream(*old_music);
+    }
+    g_audio.current = track;
+    Music* new_music = music_for(track);
+    if (new_music != nullptr) {
+        PlayMusicStream(*new_music);
+    }
+    apply_music_volume();
+}
+
+void update_audio() {
+    if (!g_audio.ready) {
+        return;
+    }
+    Music* music = music_for(g_audio.current);
+    if (music != nullptr) {
+        UpdateMusicStream(*music);
+    }
+}
+
+void toggle_mute() {
+    if (!g_audio.ready) {
+        return;
+    }
+    g_audio.muted = !g_audio.muted;
+    apply_music_volume();
+}
+
+void play_click() {
+    if (g_audio.ready && !g_audio.muted && IsSoundValid(g_audio.click)) {
+        PlaySound(g_audio.click);
+    }
+}
+
+void play_horn() {
+    if (g_audio.ready && !g_audio.muted && IsSoundValid(g_audio.horn)) {
+        PlaySound(g_audio.horn);
+    }
 }
 
 Vector2 measure(Font font, const std::string& text, float size, float spacing = 0.4f) {
@@ -868,7 +1012,7 @@ void draw_controls_hint(float width, float height) {
     if (width < 1280) {
         return;
     }
-    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click a province, then Select Army   |   F5 save   |   F9 load";
+    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click a province, then Select Army   |   F5 save   |   F9 load   |   M mute";
     const Vector2 size = measure(g_fonts.sans, hint, 12.0f, 0.4f);
     const float x = width * 0.5f - size.x * 0.5f;
     const float y = height - 28.0f;
@@ -1277,7 +1421,7 @@ void draw_battle_controls_hint(int width, int height) {
     if (width < 1280) {
         return;
     }
-    const std::string hint = "LMB select   |   RMB move / attack   |   Q all attack   |   MMB drag orbit   |   Wheel zoom   |   WASD pan   |   Space pause";
+    const std::string hint = "LMB select   |   RMB move / attack   |   Q all attack   |   MMB orbit   |   Wheel zoom   |   WASD pan   |   Space pause   |   M mute";
     const Vector2 size = measure(g_fonts.sans, hint, 12.0f, 0.35f);
     const float x = static_cast<float>(width) * 0.5f - size.x * 0.5f;
     const float y = static_cast<float>(height) - 28.0f;
@@ -1322,6 +1466,8 @@ void run_battle_screen(Battle& battle, const BattleScreenInfo& info) {
     rig.distance = 68.0f;
     rig.camera.projection = CAMERA_PERSPECTIVE;
 
+    play_music(MusicTrack::Battle);
+    play_horn();
     int selected = -1;
     bool paused = true;
     bool started = false;
@@ -1330,6 +1476,10 @@ void run_battle_screen(Battle& battle, const BattleScreenInfo& info) {
     const Color fog_color = {96, 101, 86, 255};
 
     while (!WindowShouldClose()) {
+        update_audio();
+        if (IsKeyPressed(KEY_M)) {
+            toggle_mute();
+        }
         const float dt = GetFrameTime();
         const int width = GetScreenWidth();
         const int height = GetScreenHeight();
@@ -1680,7 +1830,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
     draw_text_centered(g_fonts.sans_bold, "BEGIN CAMPAIGN", layout.begin.x + layout.begin.width * 0.5f, layout.begin.y + 14.0f,
                        layout.compact ? 15.0f : 17.0f, kInkText, 1.4f);
 
-    draw_text_centered(g_fonts.sans, "1 - 4 choose   |   Enter begin   |   Esc quit   -   original game, original assets",
+    draw_text_centered(g_fonts.sans, "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   -   original game, original assets",
                        static_cast<float>(width) * 0.5f, layout.compact ? static_cast<float>(height) - 22.0f : 852.0f,
                        layout.compact ? 10.0f : 12.0f, Fade(kSandDim, 0.85f), 0.3f);
 }
@@ -1688,6 +1838,10 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
 int run_start_screen() {
     int selected = 0;
     while (!WindowShouldClose()) {
+        update_audio();
+        if (IsKeyPressed(KEY_M)) {
+            toggle_mute();
+        }
         const int width = GetScreenWidth();
         const int height = GetScreenHeight();
         const Vector2 mouse = GetMousePosition();
@@ -1706,10 +1860,14 @@ int run_start_screen() {
         if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
             for (int i = 0; i < 4; ++i) {
                 if (point_in(layout.cards[i], mouse)) {
+                    if (selected != i) {
+                        play_click();
+                    }
                     selected = i;
                 }
             }
             if (point_in(layout.begin, mouse)) {
+                play_click();
                 return selected;
             }
         }
@@ -1741,6 +1899,7 @@ int main(int argc, char** argv) {
     int initial_selection = -1;
     int initial_faction = -1;
     bool initial_army = false;
+    bool no_audio = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshot_path = argv[++i];
@@ -1750,6 +1909,8 @@ int main(int argc, char** argv) {
             initial_army = true;
         } else if (std::strcmp(argv[i], "--faction") == 0 && i + 1 < argc) {
             initial_faction = std::atoi(argv[++i]);
+        } else if (std::strcmp(argv[i], "--no-audio") == 0) {
+            no_audio = true;
         }
     }
 
@@ -1762,11 +1923,16 @@ int main(int argc, char** argv) {
     const bool screenshot_mode = !screenshot_path.empty();
 
     load_fonts();
+    if (!screenshot_mode && !no_audio) {
+        init_audio();
+    }
     int player_faction = initial_faction;
     const bool started_from_menu = !screenshot_mode && player_faction < 0;
     if (started_from_menu) {
+        play_music(MusicTrack::Title);
         player_faction = run_start_screen();
         if (player_faction < 0) {
+            close_audio();
             UnloadFont(g_fonts.serif);
             UnloadFont(g_fonts.sans);
             UnloadFont(g_fonts.sans_bold);
@@ -1780,6 +1946,7 @@ int main(int argc, char** argv) {
     setup_shaders();
 
     World world = make_world(player_faction);
+    play_music(MusicTrack::Campaign);
     const CameraRig initial_camera;
     CameraRig rig = initial_camera;
     rig.camera.projection = CAMERA_PERSPECTIVE;
@@ -1823,6 +1990,12 @@ int main(int argc, char** argv) {
         const bool guard_input = input_guard_frames > 0;
         if (input_guard_frames > 0) {
             --input_guard_frames;
+        }
+        update_audio();
+        if (!screenshot_mode && IsKeyPressed(KEY_M)) {
+            toggle_mute();
+            toast_text = g_audio.ready ? (g_audio.muted ? "Sound off." : "Sound on.") : "No audio device.";
+            toast_timer = 2.0f;
         }
 
         if (selected_army >= 0) {
@@ -1897,10 +2070,13 @@ int main(int argc, char** argv) {
                 if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
                     if (point_in(attack_layout.fight, mouse)) {
                         fight_now = true;
+                        play_click();
                     } else if (point_in(attack_layout.auto_resolve, mouse)) {
                         auto_now = true;
+                        play_click();
                     } else if (point_in(attack_layout.cancel, mouse)) {
                         pending.active = false;
+                        play_click();
                     }
                 }
                 if (fight_now || auto_now) {
@@ -1964,6 +2140,7 @@ int main(int argc, char** argv) {
                         toast_text.clear();
                     }
                 } else if (point_in(ui.end_turn, mouse)) {
+                    play_click();
                     const int income = world.factions[static_cast<std::size_t>(world.player_faction)].income;
                     play_turn(world);
                     selected_army = -1;
@@ -1981,6 +2158,7 @@ int main(int argc, char** argv) {
                         toast_timer = 0.0f;
                     }
                 } else if (ui.show_army_button && point_in(ui.army_button, mouse)) {
+                    play_click();
                     const int index = army_at(world, selected, world.player_faction);
                     if (index >= 0) {
                         selected_army = index;
@@ -1988,6 +2166,7 @@ int main(int argc, char** argv) {
                         toast_timer = 0.0f;
                     }
                 } else if (ui.show_muster_button && point_in(ui.muster_button, mouse)) {
+                    play_click();
                     const std::string message = muster_army(world, world.player_faction);
                     if (!message.empty()) {
                         toast_text = message;
@@ -2125,6 +2304,7 @@ int main(int argc, char** argv) {
     UnloadModel(g_scene.water);
     UnloadShader(g_scene.terrain_shader);
     UnloadShader(g_scene.water_shader);
+    close_audio();
     UnloadFont(g_fonts.serif);
     UnloadFont(g_fonts.sans);
     UnloadFont(g_fonts.sans_bold);
