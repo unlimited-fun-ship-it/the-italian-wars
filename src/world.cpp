@@ -1067,6 +1067,9 @@ std::string order_army_move(World& world, int army_index, int target_province) {
         return "That province is not adjacent.";
     }
 
+    // Any move or assault ends a siege investment.
+    army.siege_target = -1;
+
     Province& target = world.provinces[static_cast<std::size_t>(target_province)];
     if (target.owner == army.faction) {
         const int other = find_army_in_province(world, target_province, army.faction);
@@ -1120,6 +1123,89 @@ std::string bombard_walls(World& world, int army_index, int target_province) {
     return message;
 }
 
+std::string begin_siege(World& world, int army_index, int target_province) {
+    if (world.result != GameResult::Ongoing) {
+        return "The campaign is over.";
+    }
+    if (army_index < 0 || army_index >= static_cast<int>(world.armies.size())) {
+        return "There is no such army.";
+    }
+    if (target_province < 0 || target_province >= static_cast<int>(world.provinces.size())) {
+        return "There is no such province.";
+    }
+    Army& army = world.armies[static_cast<std::size_t>(army_index)];
+    Province& target = world.provinces[static_cast<std::size_t>(target_province)];
+    if (army.strength <= 0) {
+        return "That army is gone.";
+    }
+    if (army.moves_left <= 0) {
+        return "That army has already marched this season.";
+    }
+    if (target.owner == army.faction) {
+        return "The province is already ours.";
+    }
+    if (!are_adjacent(world, army.province, target_province)) {
+        return "That province is not adjacent.";
+    }
+    if (target.walls <= 0) {
+        return "That province has no walls; storm it directly.";
+    }
+    army.moves_left = 0;
+    army.siege_target = target_province;
+    return army.name + " has invested " + target.name + ". The siege will reduce its walls each season.";
+}
+
+void advance_sieges(World& world) {
+    for (std::size_t index = 0; index < world.armies.size(); ++index) {
+        Army& army = world.armies[index];
+        if (army.siege_target < 0) {
+            continue;
+        }
+        if (army.strength <= 0 || army.siege_target >= static_cast<int>(world.provinces.size())) {
+            army.siege_target = -1;
+            continue;
+        }
+        Province& target = world.provinces[static_cast<std::size_t>(army.siege_target)];
+        if (target.owner == army.faction || !are_adjacent(world, army.province, target.id)) {
+            army.siege_target = -1;
+            continue;
+        }
+        if (target.walls > 0) {
+            target.walls -= 1;
+            if (target.walls > 0) {
+                world.last_events.push_back("The siege of " + target.name + " reduces its walls to level " +
+                                            std::to_string(target.walls) + ".");
+            } else {
+                world.last_events.push_back("The walls of " + target.name + " are breached.");
+            }
+            continue;
+        }
+        // Starve the garrison once the walls are down.
+        if (target.garrison > 0) {
+            target.garrison -= 1;
+            world.last_events.push_back("The siege of " + target.name + " starves the garrison to " +
+                                        std::to_string(target.garrison) + ".");
+        }
+        const int defender = find_army_in_province(world, target.id, target.owner);
+        if (target.garrison <= 0 && defender < 0) {
+            const int old_owner = target.owner;
+            target.owner = army.faction;
+            target.garrison = 1;
+            army.siege_target = -1;
+            army.province = target.id;
+            army.pos = army_spot(world, target.id);
+            army.moves_left = 0;
+            refresh_faction_totals(world);
+            world.last_events.push_back(target.name + " surrendered to " +
+                                        world.factions[static_cast<std::size_t>(army.faction)].name + " after " +
+                                        "the siege. " +
+                                        (old_owner >= 0 ? world.factions[static_cast<std::size_t>(old_owner)].name
+                                                        : std::string("The old owners")) +
+                                        " loses the province.");
+        }
+    }
+}
+
 std::string apply_battle_result(World& world, int army_index, int target_province,
                                 bool attacker_won, float attacker_survival, float defender_survival) {
     if (world.result != GameResult::Ongoing) {
@@ -1139,6 +1225,7 @@ std::string apply_battle_result(World& world, int army_index, int target_provinc
     if (target.owner == army.faction) {
         return "The province is already ours.";
     }
+    army.siege_target = -1;
     if (!are_adjacent(world, army.province, target_province)) {
         return "That province is not adjacent.";
     }
@@ -1531,6 +1618,7 @@ void end_turn(World& world) {
         faction.treasury += faction.income;
     }
     advance_construction(world);
+    advance_sieges(world);
     for (Army& army : world.armies) {
         army.moves_left = 1;
     }
@@ -1557,20 +1645,20 @@ const char* season_name(int season) {
 }
 
 
-// Save format v7:
-//   ITALIAN_WARS_SAVE 7
+// Save format v8:
+//   ITALIAN_WARS_SAVE 8
 //   player <faction> / turn / season / year / result / reason <text>
 //   treasury <t0> ... <t3>
 //   province <id> <owner> <garrison> <market> <walls> <barracks> <build_type> <build_target> <build_turns>
 //   character <id> <faction> <birth_year> <command> <can_command> <female> <alive> <death_year> <father> <mother> <spouse> <name>|<traits>|<ancillaries>|<children>
-//   army <faction> <strength> <province> <moves> <command> <name>|<general>|<traits>|<ancillaries>|<pikes>,<swords>,<crossbows>,<cavalry>|<general_id>
+//   army <faction> <strength> <province> <moves> <command> <name>|<general>|<traits>|<ancillaries>|<pikes>,<swords>,<crossbows>,<cavalry>|<general_id>|<siege_target>
 // Character/army name, trait, ancillary, company and child lists use comma
 // separators inside their pipe fields. Versions 1-5 are still accepted on
 // load; missing characters, generals, details, buildings and rosters are
 // reconstructed.
 std::string serialize_world(const World& world) {
     std::ostringstream out;
-    out << "ITALIAN_WARS_SAVE 7\n";
+    out << "ITALIAN_WARS_SAVE 8\n";
     out << "player " << world.player_faction << "\n";
     out << "turn " << world.turn << "\n";
     out << "season " << world.season << "\n";
@@ -1626,7 +1714,7 @@ std::string serialize_world(const World& world) {
         out << "army " << army.faction << ' ' << army.strength << ' ' << army.province << ' ' << army.moves_left
             << ' ' << std::clamp(army.command, 1, 5) << ' ' << army.name << '|' << army.general << '|'
             << joined(army.traits) << '|' << joined(army.ancillaries) << '|' << companies << '|' << army.general_id
-            << "\n";
+            << '|' << army.siege_target << "\n";
     }
     return out.str();
 }
@@ -1653,8 +1741,10 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         save_version = 6;
     } else if (line == "ITALIAN_WARS_SAVE 7") {
         save_version = 7;
+    } else if (line == "ITALIAN_WARS_SAVE 8") {
+        save_version = 8;
     } else {
-        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 1 to 7).";
+        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 1 to 8).";
         return false;
     }
 
@@ -1691,6 +1781,8 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         bool has_companies = false;
         int general_id = -1;
         bool has_general_id = false;
+        int siege_target = -1;
+        bool has_siege_target = false;
     };
     std::vector<ArmySave> armies;
     struct CharacterSave {
@@ -1899,6 +1991,14 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
                             save.general_id = -1;
                         }
                     }
+                    if (fields.size() >= 7) {
+                        try {
+                            save.siege_target = std::stoi(fields[6]);
+                            save.has_siege_target = save.siege_target >= 0;
+                        } catch (...) {
+                            save.siege_target = -1;
+                        }
+                    }
                 } else if (save_version == 3) {
                     const std::size_t separator = rest.rfind('|');
                     if (separator == std::string::npos) {
@@ -2093,6 +2193,12 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         }
         if (army.traits.empty() && army.ancillaries.empty()) {
             assign_character_traits(army);
+        }
+        if (save.has_siege_target) {
+            if (save.siege_target >= 0 && save.siege_target < kProvinceCount &&
+                save.siege_target != army.province && are_adjacent(world, army.province, save.siege_target)) {
+                army.siege_target = save.siege_target;
+            }
         }
         if (save.has_companies) {
             army.companies = save.companies;

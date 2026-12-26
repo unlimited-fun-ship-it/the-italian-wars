@@ -14,14 +14,15 @@ The Italian Wars is a small, finished Release 1. This is the informal order for 
 9. **Construction and economy (v1.7.0)** — province Market/Walls/Barracks lines (levels 0–3) with upfront costs and 2–4 turn projects, one project per province; markets add income, walls add fortification/defenders, barracks enable recruitment away from the capital and discount companies. Build overlay (B/BUILD) and province building line; save v7 stores buildings. See [CONSTRUCTION.md](CONSTRUCTION.md).
 10. **Sieges — first slice (v1.8.0)** — attacking a walled province opens SIEGE OF <province> with BOMBARD WALLS (B): spend the army's move to lower Walls by one, then storm or auto-resolve when breached. Walls already add defence and defender companies. No persistent siege state, relief, attrition or 3D wall assault yet. See [SIEGES.md](SIEGES.md).
 11. **Stronger AI — development slice (v1.9.0)** — AI powers reinforce an army at their capital, proactively raise a second army when wealthy and start one province project per turn with a 40-gold reserve. They still attack cautiously, do not bombard walls and do not recruit individual companies outside Muster. Save v7 unchanged.
+12. **Deeper sieges (v1.10.0)** — BESIEGE (S) begins a persistent siege; each End Turn lowers Walls then starves the garrison; with walls+garrison at 0 and no defending army the province surrenders and the army moves in; moving/assaulting/being destroyed ends it; relief by the ordinary attack path. AI does not start persistent sieges yet. Save v8 stores the siege target. See [SIEGES.md](SIEGES.md).
 
 ## Next feature batches
 
-1. **Deeper sieges** — persistent sieges (investing army, relief, attrition/starvation), siege equipment and a 3D wall/gate assault; build on the bombardment slice and Walls.
-2. **Diplomacy** — relations, peace/war/alliance, perhaps tribute; kept small and readable.
-3. **Agents** — a small agent layer (e.g. captain/diplomat/spy-like roles) that supports the campaign without becoming a second game.
-4. **Fleets and naval movement** — a later, larger change; the current campaign is mainland-only.
-5. **Stronger AI** — proactively multiple armies, AI construction/recruitment, and less predictable campaigns; refine alongside the batches above.
+1. **Diplomacy** — relations, peace/war/alliance, perhaps tribute; kept small and readable.
+2. **Agents** — a small agent layer (e.g. captain/diplomat/spy-like roles) that supports the campaign without becoming a second game.
+3. **Fleets and naval movement** — a later, larger change; the current campaign is mainland-only.
+4. **Stronger AI** — dedicated relief/siege AI, individual recruitment, more aggressive army building, and less predictable campaigns; refine alongside the batches above.
+5. **Siege presentation** — siege equipment/ammunition and a 3D wall/gate assault; the current siege is abstracted.
 
 ## Community
 

@@ -91,6 +91,10 @@ struct Army {
     // Company rosters: Pikes, Swords, Crossbows, Cavalry. Each company is ten
     // men; their sum is strength and is capped at kMaxArmyStrength.
     std::array<int, 4> companies = {0, 0, 0, 0};
+    // The adjacent province this army is besieging, or -1. A siege is a
+    // persistent commitment: the army stays in its own province and may move
+    // or assault to break it.
+    int siege_target = -1;
     MapPos pos;
 };
 
@@ -207,6 +211,14 @@ std::string order_army_move(World& world, int army_index, int target_province);
 // province. Each bombardment lowers its Walls level by one (no battle, no
 // capture); storm the province when the walls are down.
 std::string bombard_walls(World& world, int army_index, int target_province);
+
+// Persistent siege: invest in an adjacent enemy province with walls. The army
+// stays in place; each end of turn the siege reduces walls (then garrison).
+// When walls and garrison are gone and no defending army remains, the
+// province surrenders and the besieger occupies it. Moving or attacking
+// breaks the siege.
+std::string begin_siege(World& world, int army_index, int target_province);
+void advance_sieges(World& world);
 
 // Apply the result of a player-fought 3D battle. The player is always the
 // attacker. Survival fractions describe the effective (non-routing) men left

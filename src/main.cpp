@@ -1320,9 +1320,12 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
     }
     if (army != nullptr) {
         const bool is_selected = army_index == selected_army;
-        const std::string line = (is_selected ? "Selected: " : "Army: ") + army->name + "  -  " +
-                                 std::to_string(army->strength) + "  |  moves " + std::to_string(army->moves_left);
-        draw_text(g_fonts.sans, line, Vector2{x, ui.province_panel.y + 133.0f}, 16.0f,
+        std::string line = (is_selected ? "Selected: " : "Army: ") + army->name + "  -  " +
+                           std::to_string(army->strength) + "  |  moves " + std::to_string(army->moves_left);
+        if (army->siege_target >= 0 && army->siege_target < static_cast<int>(world.provinces.size())) {
+            line += "  |  Siege: " + world.provinces[static_cast<std::size_t>(army->siege_target)].name;
+        }
+        draw_text(g_fonts.sans, line, Vector2{x, ui.province_panel.y + 133.0f}, army->siege_target >= 0 ? 15.0f : 16.0f,
                   is_selected ? kSepiaGold : kSepiaDim, 0.2f);
         if (army != nullptr) {
             const std::string general_line = "General: " + army->general + "  -  Command " +
@@ -2327,6 +2330,7 @@ struct AttackModalLayout {
     Rectangle fight = {};
     Rectangle auto_resolve = {};
     Rectangle bombard = {};
+    Rectangle besiege = {};
     Rectangle cancel = {};
     bool can_bombard = false;
 };
@@ -2339,7 +2343,8 @@ AttackModalLayout attack_modal_layout(int width, int height, bool can_bombard) {
     layout.fight = Rectangle{center_x - 292.0f, center_y + 48.0f, 256.0f, 50.0f};
     layout.auto_resolve = Rectangle{center_x + 36.0f, center_y + 48.0f, 256.0f, 50.0f};
     if (can_bombard) {
-        layout.bombard = Rectangle{center_x - 156.0f, center_y + 116.0f, 312.0f, 42.0f};
+        layout.bombard = Rectangle{center_x - 238.0f, center_y + 116.0f, 230.0f, 42.0f};
+        layout.besiege = Rectangle{center_x + 8.0f, center_y + 116.0f, 230.0f, 42.0f};
         layout.cancel = Rectangle{center_x - 70.0f, center_y + 170.0f, 140.0f, 36.0f};
     } else {
         layout.cancel = Rectangle{center_x - 70.0f, center_y + 116.0f, 140.0f, 36.0f};
@@ -2447,7 +2452,7 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
                                        " defence)  -  bombard to breach, or storm now";
         draw_text_centered(g_fonts.sans_bold, walls_line, static_cast<float>(width) * 0.5f, panel.y + 188.0f,
                            14.0f, kAmber, 0.4f);
-        draw_text_centered(g_fonts.sans, "Bombardment spends the army's move and lowers the walls one level.",
+        draw_text_centered(g_fonts.sans, "Bombard: spend the move to lower the walls now.  Besiege: invest and reduce them each season.",
                            static_cast<float>(width) * 0.5f, panel.y + 210.0f, 13.0f, kSandDim, 0.2f);
     } else {
         draw_text_centered(g_fonts.sans, "Fight the companies in real time, or let the captains settle it.",
@@ -2459,10 +2464,11 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
     draw_action_button(layout.auto_resolve, "AUTO-RESOLVE", point_in(layout.auto_resolve, mouse), false);
     if (can_bombard) {
         draw_action_button(layout.bombard, "BOMBARD WALLS", point_in(layout.bombard, mouse), false);
+        draw_action_button(layout.besiege, "BESIEGE", point_in(layout.besiege, mouse), false);
     }
     draw_action_button(layout.cancel, "CANCEL", point_in(layout.cancel, mouse), false);
     draw_text_centered(g_fonts.sans,
-                       can_bombard ? "F  fight   |   A  auto-resolve   |   B  bombard   |   Esc  cancel"
+                       can_bombard ? "F  fight   |   A  auto-resolve   |   B  bombard   |   S  besiege   |   Esc  cancel"
                                    : "F  fight   |   A  auto-resolve   |   Esc  cancel",
                        static_cast<float>(width) * 0.5f, panel.y + panel_h - 28.0f, 14.0f, kSandDim, 0.3f);
 }
@@ -2882,6 +2888,7 @@ int main(int argc, char** argv) {
                 bool fight_now = false;
                 bool auto_now = false;
                 bool bombard_now = false;
+                bool besiege_now = false;
                 if (IsKeyPressed(KEY_ESCAPE)) {
                     pending.active = false;
                 } else if (IsKeyPressed(KEY_F)) {
@@ -2890,6 +2897,8 @@ int main(int argc, char** argv) {
                     auto_now = true;
                 } else if (attack_layout.can_bombard && IsKeyPressed(KEY_B)) {
                     bombard_now = true;
+                } else if (attack_layout.can_bombard && IsKeyPressed(KEY_S)) {
+                    besiege_now = true;
                 }
                 if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
                     if (point_in(attack_layout.fight, mouse)) {
@@ -2900,6 +2909,9 @@ int main(int argc, char** argv) {
                         play_click();
                     } else if (attack_layout.can_bombard && point_in(attack_layout.bombard, mouse)) {
                         bombard_now = true;
+                        play_click();
+                    } else if (attack_layout.can_bombard && point_in(attack_layout.besiege, mouse)) {
+                        besiege_now = true;
                         play_click();
                     } else if (point_in(attack_layout.cancel, mouse)) {
                         pending.active = false;
@@ -2918,6 +2930,19 @@ int main(int argc, char** argv) {
                         }
                         selected = world.armies[static_cast<std::size_t>(army_index)].province;
                         selected_army = -1;
+                    }
+                } else if (besiege_now) {
+                    const int army_index = pending.army;
+                    const int target = pending.target;
+                    pending.active = false;
+                    if (army_index >= 0 && target >= 0) {
+                        const std::string message = begin_siege(world, army_index, target);
+                        if (!message.empty()) {
+                            toast_text = message;
+                            toast_timer = 4.0f;
+                        }
+                        selected = world.armies[static_cast<std::size_t>(army_index)].province;
+                        selected_army = army_index;
                     }
                 } else if (fight_now || auto_now) {
                     resolve_pending_attack(fight_now);

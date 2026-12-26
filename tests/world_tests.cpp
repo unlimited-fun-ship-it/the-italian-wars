@@ -948,6 +948,110 @@ int main() {
         CHECK(!bombard_walls(world, 0, target).empty());  // no walls left
     }
 
+    // Persistent sieges: investing reduces walls each season, then starves
+    // the garrison; with no defending army the province surrenders and the
+    // besieger moves in. Moving away breaks the investment.
+    {
+        World world = make_world();
+        int target = -1;
+        for (int neighbour : world.adjacency[1]) {
+            if (world.provinces[static_cast<std::size_t>(neighbour)].owner == 1) {
+                target = neighbour;
+                break;
+            }
+        }
+        CHECK(target >= 0);
+        world.provinces[static_cast<std::size_t>(target)].walls = 1;
+        world.provinces[static_cast<std::size_t>(target)].garrison = 2;
+        CHECK(begin_siege(world, 0, target).find("invested") != std::string::npos);
+        CHECK(world.armies[0].siege_target == target);
+        CHECK(world.armies[0].moves_left == 0);
+        advance_sieges(world);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].walls == 0);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].garrison == 2);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].owner == 1);
+        advance_sieges(world);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].garrison == 1);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].owner == 1);
+        advance_sieges(world);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].garrison == 1);  // surrender keeps one guardsman
+        CHECK(world.provinces[static_cast<std::size_t>(target)].owner == 0);
+        CHECK(world.armies[0].province == target);
+        CHECK(world.armies[0].siege_target == -1);
+        CHECK(world.armies[0].strength >= 1);
+
+        // Moving away ends a siege investment.
+        World leaving = make_world();
+        int leave_target = -1;
+        int own_neighbour = -1;
+        for (int neighbour : leaving.adjacency[1]) {
+            if (leaving.provinces[static_cast<std::size_t>(neighbour)].owner == 1 && leave_target < 0) {
+                leave_target = neighbour;
+            }
+            if (leaving.provinces[static_cast<std::size_t>(neighbour)].owner == 0 && own_neighbour < 0) {
+                own_neighbour = neighbour;
+            }
+        }
+        CHECK(leave_target >= 0);
+        CHECK(own_neighbour >= 0);
+        leaving.provinces[static_cast<std::size_t>(leave_target)].walls = 2;
+        leaving.provinces[static_cast<std::size_t>(leave_target)].garrison = 3;
+        begin_siege(leaving, 0, leave_target);
+        CHECK(leaving.armies[0].siege_target == leave_target);
+        leaving.armies[0].moves_left = 1;
+        order_army_move(leaving, 0, own_neighbour);
+        CHECK(leaving.armies[0].siege_target == -1);
+
+        // A siege state survives save/load, and a v7 save without the field
+        // still loads with no siege.
+        World saved_world = make_world();
+        int saved_target = -1;
+        for (int neighbour : saved_world.adjacency[1]) {
+            if (saved_world.provinces[static_cast<std::size_t>(neighbour)].owner == 1) {
+                saved_target = neighbour;
+                break;
+            }
+        }
+        saved_world.provinces[static_cast<std::size_t>(saved_target)].walls = 2;
+        begin_siege(saved_world, 0, saved_target);
+        const std::string v8_text = serialize_world(saved_world);
+        CHECK(v8_text.rfind("ITALIAN_WARS_SAVE 8", 0) == 0);
+        World v8_loaded;
+        std::string error;
+        CHECK(deserialize_world(v8_text, v8_loaded, error));
+        CHECK(error.empty());
+        CHECK(v8_loaded.armies[0].siege_target == saved_target);
+        {
+            std::istringstream v8_stream(v8_text);
+            std::string v7_line;
+            std::string v7_text;
+            bool first = true;
+            while (std::getline(v8_stream, v7_line)) {
+                if (first) {
+                    v7_text += "ITALIAN_WARS_SAVE 7\n";
+                    first = false;
+                    continue;
+                }
+                if (v7_line.rfind("army ", 0) == 0) {
+                    const std::size_t last_pipe = v7_line.rfind('|');
+                    if (last_pipe != std::string::npos) {
+                        v7_line.erase(last_pipe);
+                    }
+                }
+                v7_text += v7_line + "\n";
+            }
+            World v7_loaded;
+            CHECK(deserialize_world(v7_text, v7_loaded, error));
+            CHECK(error.empty());
+            CHECK(v7_loaded.armies[0].siege_target == -1);
+            CHECK(v7_loaded.armies[0].general_id == saved_world.armies[0].general_id);
+        }
+        CHECK(!begin_siege(saved_world, 0, saved_target).empty());  // no move left this season
+        saved_world.armies[0].moves_left = 1;
+        saved_world.armies[0].siege_target = -1;
+        CHECK(begin_siege(saved_world, 0, saved_target).find("invested") != std::string::npos);
+    }
+
     // 3D-battle results are applied back to the campaign without using the
     // auto-resolve formula: a win captures the province, a loss leaves it held.
     {
