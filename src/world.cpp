@@ -1083,6 +1083,43 @@ std::string order_army_move(World& world, int army_index, int target_province) {
     return resolve_attack(world, army_index, target_province);
 }
 
+std::string bombard_walls(World& world, int army_index, int target_province) {
+    if (world.result != GameResult::Ongoing) {
+        return "The campaign is over.";
+    }
+    if (army_index < 0 || army_index >= static_cast<int>(world.armies.size())) {
+        return "There is no such army.";
+    }
+    if (target_province < 0 || target_province >= static_cast<int>(world.provinces.size())) {
+        return "There is no such province.";
+    }
+    Army& army = world.armies[static_cast<std::size_t>(army_index)];
+    Province& target = world.provinces[static_cast<std::size_t>(target_province)];
+    if (army.strength <= 0) {
+        return "That army is gone.";
+    }
+    if (army.moves_left <= 0) {
+        return "That army has already marched this season.";
+    }
+    if (target.owner == army.faction) {
+        return "The province is already ours.";
+    }
+    if (!are_adjacent(world, army.province, target_province)) {
+        return "That province is not adjacent.";
+    }
+    if (target.walls <= 0) {
+        return "There are no walls to bombard.";
+    }
+    army.moves_left = 0;
+    target.walls = std::max(0, target.walls - 1);
+    std::string message = army.name + " bombarded " + target.name + "; its walls are now level " +
+                          std::to_string(target.walls) + ".";
+    if (target.walls == 0) {
+        message += " The walls are breached - storm the province next.";
+    }
+    return message;
+}
+
 std::string apply_battle_result(World& world, int army_index, int target_province,
                                 bool attacker_won, float attacker_survival, float defender_survival) {
     if (world.result != GameResult::Ongoing) {

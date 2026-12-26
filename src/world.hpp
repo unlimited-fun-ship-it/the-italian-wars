@@ -203,6 +203,11 @@ std::string recruit_company_at(World& world, int province, int faction, int type
 // message means nothing happened.
 std::string order_army_move(World& world, int army_index, int target_province);
 
+// Siege first slice: spend the army's move bombarding a walled adjacent
+// province. Each bombardment lowers its Walls level by one (no battle, no
+// capture); storm the province when the walls are down.
+std::string bombard_walls(World& world, int army_index, int target_province);
+
 // Apply the result of a player-fought 3D battle. The player is always the
 // attacker. Survival fractions describe the effective (non-routing) men left
 // as a fraction of the side's starting men.

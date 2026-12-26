@@ -893,6 +893,39 @@ int main() {
         CHECK(old_loaded.player_faction == 0);
     }
 
+    // Siege first slice: bombardment spends the army's move, lowers the
+    // target's walls, does not capture or fight, and makes the next assault
+    // easier; it cannot be used on a province without walls.
+    {
+        World world = make_world();
+        int target = -1;
+        for (int neighbour : world.adjacency[1]) {
+            if (world.provinces[static_cast<std::size_t>(neighbour)].owner == 1) {
+                target = neighbour;
+                break;
+            }
+        }
+        CHECK(target >= 0);
+        world.provinces[static_cast<std::size_t>(target)].walls = 2;
+        const int owner_before = world.provinces[static_cast<std::size_t>(target)].owner;
+        const int defence_before = defense_strength(world, target);
+        const int army_strength_before = world.armies[0].strength;
+        const std::string message = bombard_walls(world, 0, target);
+        CHECK(!message.empty());
+        CHECK(world.provinces[static_cast<std::size_t>(target)].walls == 1);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].owner == owner_before);
+        CHECK(world.armies[0].strength == army_strength_before);
+        CHECK(world.armies[0].moves_left == 0);
+        CHECK(defense_strength(world, target) == defence_before - 2);
+        // No move left: cannot bombard again this season.
+        CHECK(!bombard_walls(world, 0, target).empty());
+        world.armies[0].moves_left = 1;
+        bombard_walls(world, 0, target);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].walls == 0);
+        world.armies[0].moves_left = 1;
+        CHECK(!bombard_walls(world, 0, target).empty());  // no walls left
+    }
+
     // 3D-battle results are applied back to the campaign without using the
     // auto-resolve formula: a win captures the province, a loss leaves it held.
     {

@@ -12,14 +12,15 @@ The Italian Wars is a small, finished Release 1. This is the informal order for 
 7. **Recruitment and unit rosters (v1.5.0)** — each army carries Pikes/Swords/Crossbows/Cavalry companies (one company = ten men); recruit individual companies at the capital for 8/9/9/12 gold, or Muster for a balanced reinforcement. Battles use the actual rosters, including the garrison's companies; losses scale rosters proportionally. Save v5 stores the companies; v1-v4 still load. See the README for costs, starting rosters and limits.
 8. **Character records and succession (v1.6.0)** — permanent World-level Character records for generals, traits, ancillaries and family links; yearly aging, death, command succession (adult son → next available adult → Captain), marriages within each court and births; live family-tree view; save v6 stores all characters and general ids. Initial family data is period-flavoured drama, not a complete genealogy; player-arranged marriage and heir choice are not in yet. See [FAMILY_TREES.md](FAMILY_TREES.md).
 9. **Construction and economy (v1.7.0)** — province Market/Walls/Barracks lines (levels 0–3) with upfront costs and 2–4 turn projects, one project per province; markets add income, walls add fortification/defenders, barracks enable recruitment away from the capital and discount companies. Build overlay (B/BUILD) and province building line; save v7 stores buildings. See [CONSTRUCTION.md](CONSTRUCTION.md).
+10. **Sieges — first slice (v1.8.0)** — attacking a walled province opens SIEGE OF <province> with BOMBARD WALLS (B): spend the army's move to lower Walls by one, then storm or auto-resolve when breached. Walls already add defence and defender companies. No persistent siege state, relief, attrition or 3D wall assault yet. See [SIEGES.md](SIEGES.md).
 
 ## Next feature batches
 
-1. **Sieges** — field battles vs. siege battles, walls/garrison, siege choice and resolution; Walls already add fortification and defender companies.
+1. **Deeper sieges** — persistent sieges (investing army, relief, attrition/starvation), siege equipment and a 3D wall/gate assault; build on the bombardment slice and Walls.
 2. **Diplomacy** — relations, peace/war/alliance, perhaps tribute; kept small and readable.
 3. **Agents** — a small agent layer (e.g. captain/diplomat/spy-like roles) that supports the campaign without becoming a second game.
 4. **Fleets and naval movement** — a later, larger change; the current campaign is mainland-only.
-5. **Stronger AI** — proactively multiple armies, better recruitment/construction choices, and less predictable campaigns; refine alongside the batches above.
+5. **Stronger AI** — proactively multiple armies, AI construction/recruitment, and less predictable campaigns; refine alongside the batches above.
 
 ## Community
 
