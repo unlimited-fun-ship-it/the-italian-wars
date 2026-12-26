@@ -62,6 +62,10 @@ struct BattleSetup {
     int attacker_strength = 8;
     int defender_strength = 8;
     std::uint32_t seed = 1;
+    // Command ratings (0-5) of the opposing generals. Each point adds 3
+    // starting morale to that side's companies.
+    int attacker_command = 0;
+    int defender_command = 0;
 };
 
 struct Battle {

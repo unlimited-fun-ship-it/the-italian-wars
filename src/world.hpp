@@ -46,6 +46,11 @@ struct Army {
     std::string name;
     int strength = 0;
     int moves_left = 1;
+    // A general commands the army. Command (1-5) is a morale bonus in a
+    // fought battle and a small modifier in auto-resolve. Generals are army
+    // commanders, not separate map pieces.
+    std::string general;
+    int command = 1;
     MapPos pos;
 };
 

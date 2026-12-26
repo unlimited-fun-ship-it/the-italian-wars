@@ -1,0 +1,37 @@
+# Roadmap
+
+The Italian Wars is a small, finished Release 1. This is the informal order for the next feature batches, inspired by the parts of RTW/REX and M2TW/M2EX the player enjoys. Nothing here is a promise of a date; items are picked up in this order unless playtesting says otherwise.
+
+## Shipped
+
+1. **Release 1** — 3D campaign map, four powers, twelve provinces, campaign loop, 3D battles, saves, art/audio, Windows build, auto-updater.
+2. **Renaissance interface and playtest fixes (v1.1.0)** — captured-province colour, A/D camera direction, title painting, walnut/vellum/gold UI.
+
+## Next feature batches
+
+1. **Generals and command (v1.2.0 — shipped)** — named commanders per army, Command 1–5, shown on the province panel and pre-battle screen; Command adds starting morale in 3D battles and a small modifier in auto-resolve; generals are preserved in save v3 (v1/v2 still load); new armies draw the next unused general from their power's historical pool.
+2. **Recruitment and unit rosters** — replace the abstract Muster strength with recruited companies (pikes, swords, crossbows, horse), a unit pool/roster per power, recruitment cost/time, and battles that use the actual companies in each army.
+3. **Construction and economy** — province buildings (market, barracks, walls, etc.), build turns/costs, and the income/garrison/muster or defence effects that go with them.
+4. **Sieges** — field battles vs. siege battles, walls/garrison, siege choice and resolution.
+5. **Diplomacy** — relations, peace/war/alliance, perhaps tribute; kept small and readable.
+6. **Agents** — a small agent layer (e.g. captain/diplomat/spy-like roles) that supports the campaign without becoming a second game.
+7. **Fleets and naval movement** — a later, larger change; the current campaign is mainland-only.
+8. **Stronger AI** — proactively multiple armies, better recruitment/construction choices, and less predictable campaigns; refine alongside the batches above.
+
+## Far future / experimental
+
+- **Optional globe or spheroid campaign map.** The player has asked for an optional globe/spheroid view, and it is deliberately placed near the bottom of the list. It is a large rendering/camera/input and map-projection change; the default remains the current 3D Italian mainland map. If built, it should be a selectable globe mode, not a replacement that makes the flat relief map disappear. Not required for Release 1.
+
+## Quality / presentation backlog
+
+- More battle depth (artillery, objectives, campaign-terrain blending, stronger battle AI).
+- Final sculpted 3D models/animations and more unit/building visual variety.
+- More period UI art (laurels, painted panels, map decorations) and audio cues.
+- 1920x1080 and larger-display UI scaling polish; 1600x900 and 1024x640 are checked reference layouts, and a 1920x1080 layout check is part of v1.2.0.
+- Settings screen, key rebinding, save slots/autosave, checksum/signature verification for the updater.
+
+## Design guardrails
+
+- Keep the campaign readable: no busywork just to look like a bigger game.
+- Original assets and clear provenance; no Total War assets or reverse engineering.
+- Every rule change gets a headless test where feasible; UI/layout changes get a screenshot check at the reference resolutions.

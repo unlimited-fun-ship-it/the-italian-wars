@@ -1125,19 +1125,19 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
 
     if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
         ui.show_province_panel = true;
-        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 222.0f, 418.0f, 198.0f};
+        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 242.0f, 418.0f, 218.0f};
         if (!ui.game_over) {
             const int player = world.player_faction;
             const int army_index = army_at(world, selected, player);
             if (army_index >= 0 && selected_army != army_index) {
                 ui.show_army_button = true;
-                ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 158.0f, 170.0f, 32.0f};
+                ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 178.0f, 170.0f, 32.0f};
             }
             const bool at_capital = selected == world.factions[static_cast<std::size_t>(player)].capital_province;
             if (at_capital && can_muster(world, player)) {
                 ui.show_muster_button = true;
                 ui.muster_button = Rectangle{ui.province_panel.x + ui.province_panel.width - 20.0f - 184.0f,
-                                             ui.province_panel.y + 158.0f, 184.0f, 32.0f};
+                                             ui.province_panel.y + 178.0f, 184.0f, 32.0f};
             }
         }
     }
@@ -1278,6 +1278,10 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
                                  std::to_string(army->strength) + "  |  moves " + std::to_string(army->moves_left);
         draw_text(g_fonts.sans, line, Vector2{x, ui.province_panel.y + 133.0f}, 16.0f,
                   is_selected ? kSepiaGold : kSepiaDim, 0.2f);
+        if (army != nullptr) {
+            const std::string general_line = "General: " + army->general + "  -  Command " + std::to_string(army->command);
+            draw_text(g_fonts.sans, general_line, Vector2{x, ui.province_panel.y + 152.0f}, 14.5f, kSepiaGold, 0.2f);
+        }
     } else {
         draw_text(g_fonts.sans, "No army in the field", Vector2{x, ui.province_panel.y + 133.0f}, 16.0f, kSepiaDim, 0.2f);
     }
@@ -1350,6 +1354,8 @@ struct BattleScreenInfo {
     std::string title;
     std::string attacker_name;
     std::string defender_name;
+    std::string attacker_general;
+    std::string defender_general;
     std::string attacker_faction;
     std::string defender_faction;
     int attacker_faction_id = 0;
@@ -1662,6 +1668,12 @@ void draw_battle_top_bar(const Battle& battle, const BattleScreenInfo& info, int
         draw_text_centered(g_fonts.serif, matchup, static_cast<float>(width) * 0.5f, 10.0f, 21.0f, kSand, 1.0f);
         const std::string forces = info.attacker_name + "  vs  " + info.defender_name;
         draw_text_centered(g_fonts.sans, forces, static_cast<float>(width) * 0.5f, 43.0f, 15.0f, kSandDim, 0.5f);
+        if (!info.attacker_general.empty()) {
+            const std::string generals_line = "General " + info.attacker_general + "  vs  " +
+                                              (info.defender_general.empty() ? "the garrison" : info.defender_general);
+            draw_text_centered(g_fonts.sans, generals_line, static_cast<float>(width) * 0.5f, 59.0f, 12.5f,
+                               Fade(kSand, 0.78f), 0.4f);
+        }
     }
 
     const int seconds = static_cast<int>(battle.elapsed);
@@ -1956,6 +1968,9 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     info.attacker_name = army.name;
     info.defender_name = defender_army >= 0 ? world.armies[static_cast<std::size_t>(defender_army)].name
                                            : "Garrison of " + target.settlement;
+    info.attacker_general = army.general;
+    info.defender_general = defender_army >= 0 ? world.armies[static_cast<std::size_t>(defender_army)].general
+                                               : "the garrison";
     info.attacker_faction = world.factions[static_cast<std::size_t>(army.faction)].name;
     info.defender_faction = world.factions[static_cast<std::size_t>(target.owner)].name;
     info.attacker_color = to_color(world.factions[static_cast<std::size_t>(army.faction)].color);
@@ -1966,6 +1981,8 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     BattleSetup setup;
     setup.attacker_strength = army.strength;
     setup.defender_strength = defense_strength(world, target_province);
+    setup.attacker_command = army.command;
+    setup.defender_command = defender_army >= 0 ? world.armies[static_cast<std::size_t>(defender_army)].command : 0;
     setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
                                            target_province * 101 + army_index * 7 + army.strength * 13);
     Battle battle = make_battle(setup);
@@ -2003,10 +2020,18 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
     const std::string armies_line = army.name + "  (" + std::to_string(army.strength) + ")   vs   " +
                                     defender_name + "  (" + std::to_string(defense_strength(world, pending.target)) + ")";
     draw_text_centered(g_fonts.sans, armies_line, static_cast<float>(width) * 0.5f, panel.y + 124.0f, 18.0f, kSand, 0.3f);
+    const std::string defender_general = defender_army >= 0
+        ? world.armies[static_cast<std::size_t>(defender_army)].general + " (Command " +
+              std::to_string(world.armies[static_cast<std::size_t>(defender_army)].command) + ")"
+        : std::string("no commander (Command 0)");
+    const std::string generals_line = "General " + army.general + " (Command " + std::to_string(army.command) +
+                                      ")   vs   " + defender_general;
+    draw_text_centered(g_fonts.sans, generals_line, static_cast<float>(width) * 0.5f, panel.y + 148.0f, 15.0f,
+                       kAmber, 0.3f);
     draw_text_centered(g_fonts.sans, "Fight the companies in real time, or let the captains settle it.",
-                       static_cast<float>(width) * 0.5f, panel.y + 156.0f, 14.0f, kSandDim, 0.2f);
+                       static_cast<float>(width) * 0.5f, panel.y + 168.0f, 14.0f, kSandDim, 0.2f);
     draw_text_centered(g_fonts.sans_bold, "A 3D BATTLE TAKES A FEW MINUTES AND YOUR ORDERS MATTER.",
-                       static_cast<float>(width) * 0.5f, panel.y + 180.0f, 14.0f, kAmber, 1.0f);
+                       static_cast<float>(width) * 0.5f, panel.y + 190.0f, 14.0f, kAmber, 1.0f);
     draw_action_button(layout.fight, "FIGHT BATTLE", point_in(layout.fight, mouse), true);
     draw_action_button(layout.auto_resolve, "AUTO-RESOLVE", point_in(layout.auto_resolve, mouse), false);
     draw_action_button(layout.cancel, "CANCEL", point_in(layout.cancel, mouse), false);
@@ -2036,22 +2061,29 @@ struct StartLayout {
     Rectangle cards[4] = {};
     Rectangle begin = {};
     bool compact = false;
+    float offset = 0.0f;
 };
 
 StartLayout start_layout(int width, int height) {
     StartLayout layout;
-    if (width >= 1280) {
+    // The four-across layout needs enough width and height for its cards,
+    // begin button and footer. Shorter windows fall back to the 2x2 layout.
+    // Taller windows (e.g. 1920x1080) shift the title/cards/button group down
+    // and keep the footer anchored to the bottom instead of leaving a large
+    // dead area beneath a fixed 900px layout.
+    if (width >= 1280 && height >= 820) {
         layout.compact = false;
+        layout.offset = std::max(0.0f, (static_cast<float>(height) - 900.0f) * 0.5f);
         const float gap = 24.0f;
         const float card_w = 340.0f;
         const float total = 4.0f * card_w + 3.0f * gap;
         const float start_x = (static_cast<float>(width) - total) * 0.5f;
-        const float top = 250.0f;
+        const float top = 250.0f + layout.offset;
         const float card_h = 390.0f;
         for (int i = 0; i < 4; ++i) {
             layout.cards[i] = Rectangle{start_x + static_cast<float>(i) * (card_w + gap), top, card_w, card_h};
         }
-        layout.begin = Rectangle{static_cast<float>(width) * 0.5f - 140.0f, 670.0f, 280.0f, 54.0f};
+        layout.begin = Rectangle{static_cast<float>(width) * 0.5f - 140.0f, 670.0f + layout.offset, 280.0f, 54.0f};
     } else {
         layout.compact = true;
         const float margin = 40.0f;
@@ -2077,12 +2109,14 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
     DrawRectangle(0, 0, width, 3, Fade(kOldGold, 0.80f));
 
     const float title_size = layout.compact ? 40.0f : 68.0f;
-    const float title_y = layout.compact ? 22.0f : 66.0f;
+    const float title_y = layout.compact ? 22.0f : 66.0f + layout.offset;
     draw_text_centered_shadow(g_fonts.display, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, title_y, title_size,
                               Color{238, 221, 181, 255}, layout.compact ? 2.0f : 4.4f, layout.compact ? 1.5f : 3.0f);
-    draw_text_centered(g_fonts.serif, "ITALY, 1508", static_cast<float>(width) * 0.5f, layout.compact ? 72.0f : 158.0f,
+    draw_text_centered(g_fonts.serif, "ITALY, 1508", static_cast<float>(width) * 0.5f,
+                       layout.compact ? 72.0f : 158.0f + layout.offset,
                        layout.compact ? 16.0f : 24.0f, kAmber, layout.compact ? 2.4f : 4.0f);
-    draw_text_centered(g_fonts.sans_bold, "CHOOSE A POWER", static_cast<float>(width) * 0.5f, layout.compact ? 108.0f : 207.0f,
+    draw_text_centered(g_fonts.sans_bold, "CHOOSE A POWER", static_cast<float>(width) * 0.5f,
+                       layout.compact ? 108.0f : 207.0f + layout.offset,
                        layout.compact ? 14.0f : 18.0f, kSand, 2.2f);
 
     for (int i = 0; i < 4; ++i) {
@@ -2158,7 +2192,8 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
     DrawRectangle(0, layout.compact ? height - 24 : height - 56, width, layout.compact ? 24 : 56,
                   Fade(Color{5, 8, 9, 255}, 0.55f));
     draw_text_centered(g_fonts.sans, footer,
-                       static_cast<float>(width) * 0.5f, layout.compact ? static_cast<float>(height) - 23.0f : 852.0f,
+                       static_cast<float>(width) * 0.5f,
+                       layout.compact ? static_cast<float>(height) - 23.0f : static_cast<float>(height) - 48.0f,
                        layout.compact ? 12.0f : 14.5f, footer_color, 0.3f);
 }
 

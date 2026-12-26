@@ -27,6 +27,20 @@ int main() {
     CHECK(first.outcome == BattleOutcome::Ongoing);
     CHECK(first.initial_player_men == 90.0f);
     CHECK(first.initial_enemy_men == 50.0f);
+
+    // A commander adds starting morale to their side's companies only.
+    const Battle commanded = make_battle(BattleSetup{9, 5, 12345u, 4, 2});
+    for (const BattleUnit& unit : first.units) {
+        if (unit.side == BattleSide::Player) {
+            CHECK(commanded.units[static_cast<std::size_t>(unit.id)].morale > unit.morale);
+        } else {
+            CHECK(commanded.units[static_cast<std::size_t>(unit.id)].morale > unit.morale);
+        }
+    }
+    const Battle uncommanded = make_battle(BattleSetup{9, 5, 12345u, 0, 0});
+    for (std::size_t i = 0; i < first.units.size(); ++i) {
+        CHECK(uncommanded.units[i].morale == first.units[i].morale);
+    }
     CHECK(first.units.size() == second.units.size());
     for (std::size_t i = 0; i < first.units.size(); ++i) {
         CHECK(first.units[i].men == second.units[i].men);

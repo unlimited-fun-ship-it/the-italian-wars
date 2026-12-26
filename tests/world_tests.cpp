@@ -103,6 +103,9 @@ int main() {
         const Province& capital = first.provinces[static_cast<std::size_t>(expected_capitals[i])];
         CHECK(first.armies[static_cast<std::size_t>(i)].province == capital.id);
         CHECK(first.armies[static_cast<std::size_t>(i)].moves_left == 1);
+        CHECK(!first.armies[static_cast<std::size_t>(i)].general.empty());
+        CHECK(first.armies[static_cast<std::size_t>(i)].command >= 1);
+        CHECK(first.armies[static_cast<std::size_t>(i)].command <= 5);
     }
 
     // The Italian mainland is one connected province graph, and adjacency is
@@ -277,6 +280,9 @@ int main() {
         CHECK(new_army.strength == kMusterGain);
         CHECK(new_army.moves_left == 0);
         CHECK(new_army.name == "The Royal Army II");
+        CHECK(!new_army.general.empty());
+        CHECK(new_army.general != world.armies[0].general);
+        CHECK(new_army.command >= 1 && new_army.command <= 5);
         CHECK(can_muster(world, 0));
         const std::string reinforce_message = muster_army(world, 0);
         CHECK(!reinforce_message.empty());
@@ -299,7 +305,50 @@ int main() {
         CHECK(loaded.armies.back().name == "The Royal Army II");
         CHECK(loaded.armies.back().strength == kMusterGain * 2);
         CHECK(loaded.armies.back().moves_left == 0);
+        CHECK(loaded.armies.back().general == world.armies.back().general);
+        CHECK(loaded.armies.back().command == world.armies.back().command);
+        CHECK(loaded.armies[0].general == world.armies[0].general);
         CHECK(serialize_world(loaded) == serialized);
+
+        // A version-2 save (named armies, no general fields) still loads and
+        // receives generals from the faction pool.
+        {
+            std::istringstream v3_stream(serialized);
+            std::string v2_line;
+            std::string v2_text;
+            bool v2_first = true;
+            while (std::getline(v3_stream, v2_line)) {
+                if (v2_first) {
+                    v2_text += "ITALIAN_WARS_SAVE 2\n";
+                    v2_first = false;
+                    continue;
+                }
+                if (v2_line.rfind("army ", 0) == 0) {
+                    std::istringstream row(v2_line);
+                    std::string key;
+                    int faction = 0, strength = 0, province = 0, moves = 0, command = 0;
+                    row >> key >> faction >> strength >> province >> moves >> command;
+                    std::string rest;
+                    std::getline(row, rest);
+                    if (!rest.empty() && rest.front() == ' ') {
+                        rest.erase(rest.begin());
+                    }
+                    const std::size_t separator = rest.rfind('|');
+                    if (separator != std::string::npos) {
+                        rest.erase(separator);
+                    }
+                    v2_line = "army " + std::to_string(faction) + " " + std::to_string(strength) + " " +
+                              std::to_string(province) + " " + std::to_string(moves) + " " + rest;
+                }
+                v2_text += v2_line + "\n";
+            }
+            World v2_loaded;
+            CHECK(deserialize_world(v2_text, v2_loaded, error));
+            CHECK(error.empty());
+            CHECK(v2_loaded.armies.size() == world.armies.size());
+            CHECK(!v2_loaded.armies.back().general.empty());
+            CHECK(v2_loaded.armies.back().name == "The Royal Army II");
+        }
 
         // A version-1 save (four nameless armies) still loads.
         std::istringstream old_format(serialized);

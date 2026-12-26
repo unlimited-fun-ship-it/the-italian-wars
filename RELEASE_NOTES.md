@@ -1,10 +1,19 @@
-# The Italian Wars — Release 1 (v1.1.0)
+# The Italian Wars — Release 1 (v1.2.0)
 
 **A small, complete, original 3D historical grand-strategy game for Linux, set in Italy in spring 1508.**
 
-This is a free/gratis, source-available Release 1. v1.1.0 fixes the captured-province colour and A/D camera direction, adds a main-menu painting and rethemes the interface around a 1508 Renaissance dispatch. Earlier v1.0.2 added the in-game auto-updater; v1.0.1 added the Windows x86_64 build and cleaned up the terminology: "host" was only ever an archaic word for a field army; the game has no separate general/commander entity. Starting armies are now named The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
+This is a free/gratis, source-available Release 1. v1.2.0 adds generals and command, checks the layouts at 1920x1080 and records the optional globe/spheroid campaign map far down the roadmap. v1.1.0 fixed the captured-province colour and A/D camera direction, added a main-menu painting and rethemed the interface around a 1508 Renaissance dispatch. Earlier v1.0.2 added the in-game auto-updater; v1.0.1 added the Windows x86_64 build and cleaned up the terminology: "host" was only ever an archaic word for a field army. Generals are commanders attached to armies, not separate map pieces. Starting armies are named The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
 
 ## What is in Release 1
+
+### v1.2.0: generals and command; 1920x1080 check
+
+- **Generals:** every army has a named commander and Command 1–5. Starting generals: Charles d'Amboise (France), Bartolomeo d'Alviano (Venice), Fabrizio Colonna (Papal States) and Gonzalo Fernandez de Cordoba (Spain). New armies draw the next unused general from their power's historical pool; if the pool is exhausted a Captain (Command 2) takes over. Generals are army commanders, not separate map pieces.
+- **Effects:** Command adds +3 starting morale per point to that side's companies in a 3D battle, and +2.5% per point to that side's value in deterministic auto-resolve. A defending garrison without an army has no commander (Command 0).
+- **UI:** the province panel grows to show `General: name - Command N`; the pre-battle dialog compares both generals and their command; the 3D battle top bar names the opposing generals.
+- **Saves:** format `ITALIAN_WARS_SAVE 3` adds each army's command and general (`army <faction> <strength> <province> <moves> <command> <name>|<general>`). Version 2 (named armies without generals) and version 1 (one nameless army per power) still load; missing generals are assigned from the power's pool. Tests cover v3 round-trips and v2/v1 loading.
+- **1920x1080:** title, campaign, pre-battle dialog and battle were captured and checked at 1920x1080. The title layout shifts its title/cards/button group down on taller windows and anchors the footer at the bottom; campaign/battle HUDs stay anchored and readable. 1600x900 and 1024x640 remain checked.
+- **Roadmap:** the player's requested optional globe/spheroid campaign map is recorded near the bottom of [docs/ROADMAP.md](docs/ROADMAP.md), below recruitment, construction, sieges, diplomacy, agents and fleets.
 
 ### v1.1.0: playtest fixes and period interface
 
@@ -16,7 +25,7 @@ This is a free/gratis, source-available Release 1. v1.1.0 fixes the captured-pro
 
 ### Terminology
 
-Armies are abstract field forces. There are no general/commander units: an army is one banner, a name, a strength value and a province. Old wording called a field army a "host"; that wording has been replaced with "army". Existing v2 saves that contain old names still load; new campaigns use The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army.
+Armies are field forces: one banner, a name, a strength value, a province and a named general with Command 1-5. Generals are commanders attached to armies, not separate map pieces. Old wording called a field army a "host"; that wording has been replaced with "army". Existing v2 saves that contain old names still load; new campaigns use The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army.
 
 ### Campaign
 
@@ -24,8 +33,8 @@ Armies are abstract field forces. There are no general/commander units: an army 
 - A **3D campaign map** of the Italian mainland built on a real Natural Earth coastline with stylised Alpine/Apennine relief, 160 x 160 cells, custom lit/fogged terrain and animated water shaders, 3D low-poly settlements, army banners, borders, labels and camera/picking.
 - **Choose your power** on a start screen (France, Venice, Papal States or Spain); the other three are AI.
 - Turn-based campaign: one move per army per season; march to adjacent friendly provinces; attack adjacent enemy provinces; income; four seasons and a changing year; Muster at the capital; AI phase on End Turn; victory by taking all three enemy capitals; defeat if your own capital falls.
-- **Multiple field armies:** each power may have up to four living armies; at most one friendly army per province; Muster reinforces an army at the capital or raises a new strength-4 army at a free capital; new armies get numbered names; no stacking.
-- **Save/load:** F5 saves and F9 loads `~/.local/share/italian-wars/campaign.save`. The file format is `ITALIAN_WARS_SAVE 2` (every army's faction, strength, province, moves and name) and loads legacy v1 saves. Malformed saves are rejected without replacing the current campaign.
+- **Multiple field armies:** each power may have up to four living armies; at most one friendly army per province; Muster reinforces an army at the capital or raises a new strength-4 army at a free capital; new armies get numbered names and the next unused general; no stacking.
+- **Save/load:** F5 saves and F9 loads `~/.local/share/italian-wars/campaign.save`. The file format is `ITALIAN_WARS_SAVE 3` (every army's faction, strength, province, moves, command, name and general) and loads v2 and legacy v1 saves. Malformed saves are rejected without replacing the current campaign.
 - **Audio:** original synthesized title, campaign and battle music, a battle horn and UI click; M mutes; `--no-audio` starts silently.
 - **Art:** original faction crests, company icons, procedural UI textures and low-poly 3D terrain/settlements/soldiers/horse/banners/shaders; a public-domain Uccello painting as the main-menu background; OFL Cinzel/Cinzel Decorative/EB Garamond fonts. No Total War assets or AI-generated images.
 
@@ -101,8 +110,8 @@ Controls and mechanics are documented in [README.md](README.md); design notes ar
 
 ## Verification
 
-- Headless tests: `ctest --test-dir build --output-on-failure` — 3/3 passed (`world_tests`, `battle_tests`, `updater_tests`). They cover map/province data, all four powers, victory/defeat conditions, movement, auto-resolve, multiple armies (raise, reinforce, no stacking, AI replacement), seasons/income, save/load v2 and legacy v1, malformed saves, battle setup/orders/outcomes/determinism the campaign/battle handoff, and the updater version/tag/URL rules.
-- Manual Xvfb smoke tests: start screen and Venice start; campaign actions; both pre-battle paths; a full 3D battle to victory and return to campaign with Verona captured; End Turn and AI toast; F5 save / F9 load; raising a second army at a free capital; audio-device initialisation with the "Sound off." mute toast. Start screen and campaign UI were also checked at 1024 x 640 with the themed interface. v1.1.0: auto-resolved the capture of Verona and confirmed the province recoloured to French blue; held D and compared map-label positions to confirm screen-right panning; captured the themed title, campaign, pre-battle dialog and battle screens. Audio playback was not audibly evaluated; the audio device initialised under Xvfb. The Windows build was smoke-tested under Wine 9; no native Windows test.
+- Headless tests: `ctest --test-dir build --output-on-failure` — 3/3 passed (`world_tests`, `battle_tests`, `updater_tests`). They cover map/province data, all four powers, victory/defeat conditions, movement, auto-resolve with command, multiple armies (raise, reinforce, no stacking, AI replacement), generals/command, seasons/income, save/load v3/v2/legacy v1, malformed saves, battle setup/orders/outcomes/determinism, command morale, the campaign/battle handoff, and the updater version/tag/URL rules.
+- Manual Xvfb smoke tests: start screen and Venice start; campaign actions; both pre-battle paths; a full 3D battle to victory and return to campaign with Verona captured; End Turn and AI toast; F5 save / F9 load; raising a second army at a free capital; audio-device initialisation with the "Sound off." mute toast. Start screen and campaign UI were also checked at 1024 x 640 with the themed interface. v1.2.0: captured title, campaign, pre-battle dialog and battle at 1920x1080 (responsive title group/footer, HUDs anchored); verified the general line and command values on the campaign panel and pre-battle dialog. v1.1.0: auto-resolved the capture of Verona and confirmed the province recoloured to French blue; held D and compared map-label positions to confirm screen-right panning; captured the themed title, campaign, pre-battle dialog and battle screens. Audio playback was not audibly evaluated; the audio device initialised under Xvfb. The Windows build was smoke-tested under Wine 9; no native Windows test.
 - Not yet automated: the client's rendering/input and audio playback are tested manually; the headless rule tests do not use raylib.
 
 ## Known limitations and honesty notes

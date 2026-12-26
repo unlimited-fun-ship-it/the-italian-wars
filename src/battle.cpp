@@ -283,6 +283,8 @@ Battle make_battle(const BattleSetup& setup) {
     const float player_z = 15.0f;
     const float enemy_z = -15.0f;
 
+    const float attacker_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.attacker_command, 0, 5));
+    const float defender_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.defender_command, 0, 5));
     for (int i = 0; i < 4; ++i) {
         BattleUnit unit;
         unit.id = static_cast<int>(battle.units.size());
@@ -294,7 +296,7 @@ Battle make_battle(const BattleSetup& setup) {
         unit.facing = 3.14159265f;  // facing -z, towards the enemy
         unit.men = std::round(attacker_men * shares[i]);
         unit.initial_men = unit.men;
-        unit.morale = stats_for(types[i]).morale;
+        unit.morale = std::clamp(stats_for(types[i]).morale + attacker_morale_bonus, 0.0f, 100.0f);
         unit.auto_engage = true;
         battle.units.push_back(unit);
     }
@@ -309,7 +311,7 @@ Battle make_battle(const BattleSetup& setup) {
         unit.facing = 0.0f;  // facing +z, towards the player
         unit.men = std::round(defender_men * shares[i]);
         unit.initial_men = unit.men;
-        unit.morale = stats_for(types[i]).morale;
+        unit.morale = std::clamp(stats_for(types[i]).morale + defender_morale_bonus, 0.0f, 100.0f);
         unit.auto_engage = true;
         battle.units.push_back(unit);
     }

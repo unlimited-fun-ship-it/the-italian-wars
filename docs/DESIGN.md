@@ -6,7 +6,7 @@
 
 Release 1 is a small, complete, free/gratis source-available game: a 3D campaign map from day one, turn-based strategy, and 3D real-time battles. The campaign layer and a first 3D battle slice are playable. A player attack opens a choice between fighting the 3D battle and auto-resolving; AI attacks auto-resolve. The campaign can be saved and loaded. The player chooses one of the four powers at a start screen. Powers can raise multiple field armies (up to four living). Original 2D/3D art and music/sound are included. Agents/sieges, battle depth, settings and final 3D model/animation polish are post-Release 1 work (see [RELEASE_NOTES.md](../RELEASE_NOTES.md)).
 
-**Terminology:** an army is a field force (name, strength, banner, province). There is no general/commander entity. Earlier text used "host" for an army; that has been replaced. See [RELEASE_NOTES.md](../RELEASE_NOTES.md).
+**Terminology:** an army is a field force (name, strength, banner, province, general and command). Generals are commanders attached to armies, not separate map pieces. Earlier text used "host" for an army; that has been replaced. See [RELEASE_NOTES.md](../RELEASE_NOTES.md) and [ROADMAP.md](ROADMAP.md).
 
 ## Design pillars
 
@@ -62,7 +62,7 @@ The game follows the real period at the level usual for historical war games, no
 
 If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## Current state (v1.1.0 — Release 1)
+## Current state (v1.2.0 — Release 1)
 
 Implemented:
 
@@ -83,11 +83,12 @@ Implemented:
 - **Campaign/battle handoff:** `apply_battle_result` applies a fought battle's survival ratios to the attacking army, defender, garrison and province; victory captures the province, defeat leaves it with the defender. AI attacks remain auto-resolved.
 - **Multiple armies:** every army has its own index, name, strength, province, moves and position. Names for raised armies are numbered ("The Royal Army II", ...). Friendly armies cannot stack; a move into a friendly province occupied by another army is refused. The AI acts with each of its living armies, and can raise a replacement army only when it has lost its last field army. The player can raise a second army at a free capital and select/command it through the province panel.
 - **Pre-battle choice:** clicking an adjacent enemy province opens a panel with FIGHT BATTLE, AUTO-RESOLVE and CANCEL (keys F, A, Esc). Auto-Resolve uses `order_army_move`; Fight Battle launches the 3D battle. The army stays selected on cancel.
-- **Save/load:** versioned text save `ITALIAN_WARS_SAVE 2` (`serialize_world`/`deserialize_world`, file helpers; legacy v1 accepted). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons and every army's faction/strength/province/moves/name; static map, names, colours and incomes are rebuilt.
+- **Save/load:** versioned text save `ITALIAN_WARS_SAVE 3` (`serialize_world`/`deserialize_world`, file helpers; v2 and v1 accepted). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons and every army's faction/strength/province/moves/command/name/general; static map, names, colours and incomes are rebuilt.
+- **Generals and command (v1.2.0):** every army has a historical general and Command 1–5; shown on the province panel/pre-battle/battle top bar; adds starting morale in 3D battles and a small auto-resolve modifier; save v3; recruitment/unit rosters are the next batch in [ROADMAP.md](ROADMAP.md).
 - **UI theme (v1.1.0):** Renaissance-dispatch interface — walnut frames, vellum panels, gold corner flourishes/dividers, Cinzel/Cinzel Decorative/EB Garamond fonts, public-domain Uccello title painting. Captured-province recolouring now refreshes the terrain vertex-colour buffer; A/D camera-right sign corrected. See [RELEASE_NOTES.md](../RELEASE_NOTES.md).
 - **Auto-updater (v1.0.2):** title-screen background check of the latest GitHub release; downloads/stages the platform archive; `U` installs via a detached helper that waits for exit and relaunches. Explicit update-state enum, worker thread, `--no-update`; no signature checks; see [RELEASE_NOTES.md](../RELEASE_NOTES.md) and [PATTERNS.md](PATTERNS.md).
 - **Windows build:** `tools/build_windows.sh` cross-compiles a GUI-subsystem x86_64 MinGW executable with static C++/GCC runtimes, icon/version resource, `%APPDATA%` save path and the same assets. Smoke-tested under Wine 9; no native Windows test. The game sets the window icon from `game_icon.png`.
-- **Headless tests** for all four powers' capitals and victory/defeat conditions, world loading, ownership, adjacency, movement, combat, multiple armies (raise, reinforce, no stacking, AI replacement), muster, AI, seasons, income, victory, defeat, save/load round-trips (v2 and legacy v1) and malformed-save rejection, campaign/battle handoff, and battle simulation (orders, victory/defeat, determinism). Audio and 2D art loading are client-side and not part of the headless tests; both generators are in `tools/`. The manual Xvfb smoke test verified the start screen (chose Venice, began the Venetian campaign), moving the Royal Army off Milan and raising The Royal Army II at the free capital, the pre-battle choice (both Fight and Auto-Resolve), selecting a company, ordering an attack, fighting to victory, returning to the campaign with Verona captured, End Turn, the AI toast, F5 save, End Turn, and F9 loading the earlier spring 1508 state back.
+- **Headless tests** for all four powers' capitals and victory/defeat conditions, world loading, ownership, adjacency, movement, combat, multiple armies (raise, reinforce, no stacking, AI replacement), generals/command, muster, AI, seasons, income, victory, defeat, save/load round-trips (v3, v2 and legacy v1) and malformed-save rejection, campaign/battle handoff, and battle simulation (orders, victory/defeat, determinism, command morale). Audio and 2D art loading are client-side and not part of the headless tests; both generators are in `tools/`. The manual Xvfb smoke test verified the start screen (chose Venice, began the Venetian campaign), moving the Royal Army off Milan and raising The Royal Army II at the free capital, the pre-battle choice (both Fight and Auto-Resolve), selecting a company, ordering an attack, fighting to victory, returning to the campaign with Verona captured, End Turn, the AI toast, F5 save, End Turn, and F9 loading the earlier spring 1508 state back.
 
 Post-Release 1 (not in this release):
 
@@ -125,7 +126,7 @@ The generated header is `src/italy_map.hpp`. `tools/build_italy_map.py` regenera
 
 ## Save/load
 
-The campaign save is a versioned text file (`ITALIAN_WARS_SAVE 2`). It stores the dynamic state only:
+The campaign save is a versioned text file (`ITALIAN_WARS_SAVE 3`). It stores the dynamic state only:
 
 - player faction, turn, season, year, result, result reason;
 - treasury per faction;
@@ -213,7 +214,7 @@ A small, complete game rather than a demo:
 3. **Presentation:** original low-poly 3D campaign and battle art, original 2D crest/icon art, original UI, original sound/music; readable at 1600 x 900 and usable at 1024 x 640 (start and campaign checked).
 4. **Packaging:** public source under CC BY-NC-SA 4.0 + source-availability; build instructions; tests; Linux and Windows x86_64 builds; credits, art, audio and data-source pages; no Total War assets or reverse engineering.
 
-Release 1 status: **complete** (v1.1.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
+Release 1 status: **complete** (v1.2.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
 
 ### Status board
 
