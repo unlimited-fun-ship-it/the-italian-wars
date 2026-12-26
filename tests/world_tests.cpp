@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "family.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,36 @@ void check(bool condition, const char* expression, int line) {
 
 int main() {
     using namespace italianwars;
+
+    // Family data is internally consistent and covers every starting general.
+    {
+        std::set<std::string> names;
+        int roots[4] = {0, 0, 0, 0};
+        int counts[4] = {0, 0, 0, 0};
+        for (const FamilyMember& member : family_members()) {
+            CHECK(member.faction >= 0 && member.faction < 4);
+            CHECK(names.insert(member.name).second);
+            ++counts[member.faction];
+            if (member.father < 0 && member.mother < 0 && (member.can_command || !member.children.empty())) {
+                ++roots[member.faction];
+            }
+            for (int child : member.children) {
+                CHECK(child >= 0 && child < static_cast<int>(family_members().size()));
+                if (child >= 0 && child < static_cast<int>(family_members().size())) {
+                    CHECK(family_members()[static_cast<std::size_t>(child)].father == member.id);
+                }
+            }
+        }
+        for (int faction = 0; faction < 4; ++faction) {
+            CHECK(counts[faction] >= 8);
+            CHECK(roots[faction] == 4);
+        }
+        const World world = make_world();
+        for (const Army& army : world.armies) {
+            CHECK(!army.general.empty());
+            CHECK(find_family_member(army.general) != nullptr);
+        }
+    }
 
     const World first = make_world();
     const World second = make_world();
@@ -288,6 +319,7 @@ int main() {
         CHECK(!new_army.general.empty());
         CHECK(new_army.general != world.armies[0].general);
         CHECK(new_army.command >= 1 && new_army.command <= 5);
+        CHECK(find_family_member(new_army.general) != nullptr);
         CHECK(can_muster(world, 0));
         const std::string reinforce_message = muster_army(world, 0);
         CHECK(!reinforce_message.empty());

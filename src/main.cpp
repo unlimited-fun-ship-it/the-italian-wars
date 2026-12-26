@@ -1,6 +1,7 @@
 #include "world.hpp"
 #include "battle.hpp"
 #include "updater.hpp"
+#include "family.hpp"
 
 #include "raylib.h"
 #include "raymath.h"
@@ -79,6 +80,7 @@ struct UiState {
     Rectangle top_bar = {};
     Rectangle army_button = {};
     Rectangle muster_button = {};
+    Rectangle family_button = {};
     Rectangle restart_button = {};
     bool show_province_panel = false;
     bool show_army_button = false;
@@ -1133,6 +1135,9 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
     ui.end_turn = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 74.0f, 184.0f, 50.0f};
     ui.game_over = world.result != GameResult::Ongoing;
     ui.restart_button = Rectangle{static_cast<float>(width) * 0.5f - 112.0f, static_cast<float>(height) * 0.5f + 62.0f, 224.0f, 50.0f};
+    if (!ui.game_over) {
+        ui.family_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 122.0f, 184.0f, 40.0f};
+    }
 
     if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
         ui.show_province_panel = true;
@@ -1166,6 +1171,9 @@ bool pointer_over_ui(const UiState& ui, Vector2 mouse) {
         return true;
     }
     if (ui.show_muster_button && point_in(ui.muster_button, mouse)) {
+        return true;
+    }
+    if (ui.family_button.width > 0.0f && point_in(ui.family_button, mouse)) {
         return true;
     }
     return false;
@@ -1318,7 +1326,7 @@ void draw_controls_hint(float width, float height) {
     if (width < 1280) {
         return;
     }
-    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click a province, then Select Army   |   F5 save   |   F9 load   |   M mute";
+    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click a province, then Select Army   |   C family   |   F5 save   |   F9 load   |   M mute";
     const Vector2 size = measure(g_fonts.sans, hint, 12.0f, 0.4f);
     const float x = width * 0.5f - size.x * 0.5f;
     const float y = height - 28.0f;
@@ -1367,6 +1375,172 @@ void draw_game_over(const World& world, const UiState& ui, Vector2 mouse) {
     draw_action_button(ui.restart_button, "NEW CAMPAIGN", point_in(ui.restart_button, mouse), true);
 }
 
+
+
+bool family_member_is_root(const FamilyMember& member) {
+    return member.father < 0 && member.mother < 0 && (member.can_command || !member.children.empty());
+}
+
+void draw_family_node(Rectangle rect, const FamilyMember& member, int age, bool commander, const std::string& army_name) {
+    DrawRectangleRec(rect, commander ? Color{247, 230, 190, 255} : kVellum);
+    DrawRectangleLinesEx(rect, commander ? 2.0f : 1.0f, commander ? kAmberBright : kSepiaGold);
+    if (commander) {
+        DrawRectangleLinesEx(Rectangle{rect.x + 3.0f, rect.y + 3.0f, rect.width - 6.0f, rect.height - 6.0f}, 1.0f,
+                             Fade(kSepiaGold, 0.65f));
+    }
+    const bool compact = rect.height < 70.0f;
+    const float name_size = compact ? 16.0f : 19.0f;
+    const float detail_size = compact ? 12.5f : 15.0f;
+    const float small_size = compact ? 11.0f : 13.0f;
+    draw_text(g_fonts.sans_bold, member.name, Vector2{rect.x + 9.0f, rect.y + (compact ? 5.0f : 6.0f)}, name_size,
+              kSepiaInk, 0.2f);
+    std::string second = "Age " + std::to_string(age);
+    if (member.can_command) {
+        second += "  -  Command " + std::to_string(member.command);
+    }
+    draw_text(g_fonts.sans, second, Vector2{rect.x + 9.0f, rect.y + (compact ? 26.0f : 31.0f)}, detail_size,
+              kSepiaDim, 0.2f);
+    if (commander) {
+        draw_text(g_fonts.sans, army_name, Vector2{rect.x + 9.0f, rect.y + (compact ? 45.0f : 53.0f)}, small_size,
+                  kSepiaGold, 0.2f);
+    } else if (member.can_command) {
+        draw_text(g_fonts.sans, "available", Vector2{rect.x + 9.0f, rect.y + (compact ? 45.0f : 53.0f)}, small_size,
+                  Fade(kSepiaDim, 0.8f), 0.2f);
+    }
+}
+
+void draw_family_overlay(const World& world, int selected_faction) {
+    const int width = GetScreenWidth();
+    const int height = GetScreenHeight();
+    DrawRectangle(0, 0, width, height, Color{4, 7, 8, 214});
+    const float panel_w = std::min(static_cast<float>(width) - 80.0f, 1380.0f);
+    const float panel_h = std::min(static_cast<float>(height) - 90.0f, 790.0f);
+    const Rectangle panel{(static_cast<float>(width) - panel_w) * 0.5f, (static_cast<float>(height) - panel_h) * 0.5f,
+                          panel_w, panel_h};
+    draw_wood_panel(panel, kOldGold, true, 58.0f, 0.22f);
+    const bool compact = panel_h < 650.0f;
+    draw_text_centered_shadow(g_fonts.display, "THE FAMILY TREES OF ITALY", static_cast<float>(width) * 0.5f,
+                              panel.y + (compact ? 14.0f : 20.0f), compact ? 29.0f : 38.0f, kSand, 2.0f, 2.0f);
+    const std::string subtitle = world.factions[static_cast<std::size_t>(selected_faction)].name + "  -  " +
+                                 std::to_string(world.year);
+    draw_text_centered(g_fonts.sans, subtitle, static_cast<float>(width) * 0.5f,
+                       panel.y + (compact ? 50.0f : 66.0f), compact ? 16.0f : 19.0f, kAmber, 0.8f);
+
+    // Tabs: 1 France, 2 Venice, 3 Papal States, 4 Spain.
+    const char* faction_names[4] = {"France", "Venice", "Papal States", "Spain"};
+    const float tab_y = panel.y + (compact ? 75.0f : 96.0f);
+    const float tab_width = (panel.width - 120.0f) / 4.0f;
+    for (int i = 0; i < 4; ++i) {
+        const float center_x = panel.x + 60.0f + tab_width * (static_cast<float>(i) + 0.5f);
+        const std::string label = std::to_string(i + 1) + "  " + faction_names[i];
+        const bool active = i == selected_faction;
+        draw_text_centered(g_fonts.sans_bold, label, center_x, tab_y, compact ? 15.0f : 18.0f,
+                           active ? kAmberBright : Fade(kSand, 0.65f), 1.0f);
+        if (active) {
+            DrawLineEx(Vector2{center_x - 46.0f, tab_y + (compact ? 20.0f : 24.0f)},
+                       Vector2{center_x + 46.0f, tab_y + (compact ? 20.0f : 24.0f)}, 2.0f, kAmberBright);
+        }
+    }
+
+    const float content_x = panel.x + 40.0f;
+    const float content_y = panel.y + (compact ? 108.0f : 138.0f);
+    const float content_w = panel.width - 80.0f;
+    const float content_h = panel.height - (compact ? 142.0f : 178.0f);
+    std::vector<const FamilyMember*> roots;
+    for (const FamilyMember& member : family_members()) {
+        if (member.faction == selected_faction && family_member_is_root(member)) {
+            roots.push_back(&member);
+        }
+    }
+    const int columns = 2;
+    const int rows = std::max(1, (static_cast<int>(roots.size()) + columns - 1) / columns);
+    const float cell_w = content_w / static_cast<float>(columns);
+    const float cell_h = content_h / static_cast<float>(rows);
+    const float node_h = compact ? 66.0f : 76.0f;
+    const float node_w = std::min(290.0f, (cell_w - 48.0f) * 0.5f);
+    const float gap = 20.0f;
+
+    for (int i = 0; i < static_cast<int>(roots.size()); ++i) {
+        const FamilyMember& root = *roots[static_cast<std::size_t>(i)];
+        const int col = i % columns;
+        const int row = i / columns;
+        const float x0 = content_x + static_cast<float>(col) * cell_w + 12.0f;
+        const float y0 = content_y + static_cast<float>(row) * cell_h + 10.0f;
+        const FamilyMember* spouse = root.spouse >= 0 ? &family_members()[static_cast<std::size_t>(root.spouse)] : nullptr;
+        Rectangle root_rect{x0, y0, node_w, node_h};
+        Rectangle spouse_rect{x0 + node_w + gap, y0, node_w, node_h};
+        std::vector<Rectangle> child_rects;
+        for (std::size_t child_index = 0; child_index < root.children.size(); ++child_index) {
+            child_rects.push_back(Rectangle{x0 + static_cast<float>(child_index) * (node_w + 14.0f),
+                                            y0 + node_h + 32.0f, node_w, node_h});
+        }
+        const Color link = Fade(kOldGold, 0.70f);
+        if (spouse != nullptr) {
+            DrawLineEx(Vector2{root_rect.x + node_w, root_rect.y + node_h * 0.5f},
+                       Vector2{spouse_rect.x, spouse_rect.y + node_h * 0.5f}, 1.4f, link);
+        }
+        if (!child_rects.empty()) {
+            const float bus_y = y0 + node_h + 16.0f;
+            const float root_center = root_rect.x + node_w * 0.5f;
+            const float spouse_center = spouse_rect.x + node_w * 0.5f;
+            if (spouse != nullptr) {
+                DrawLineEx(Vector2{root_center, root_rect.y + node_h}, Vector2{root_center, bus_y}, 1.2f, link);
+                DrawLineEx(Vector2{spouse_center, spouse_rect.y + node_h}, Vector2{spouse_center, bus_y}, 1.2f, link);
+                DrawLineEx(Vector2{root_center, bus_y}, Vector2{spouse_center, bus_y}, 1.2f, link);
+            } else {
+                DrawLineEx(Vector2{root_center, root_rect.y + node_h}, Vector2{root_center, bus_y}, 1.2f, link);
+            }
+            for (const Rectangle& child_rect : child_rects) {
+                const float child_center = child_rect.x + node_w * 0.5f;
+                DrawLineEx(Vector2{child_center, child_rect.y}, Vector2{child_center, bus_y}, 1.2f, link);
+            }
+        }
+        auto commander_name = [&](const std::string& name) {
+            for (const Army& army : world.armies) {
+                if (army.strength > 0 && army.general == name) {
+                    return army.name;
+                }
+            }
+            return std::string();
+        };
+        const auto current_age = [&](const FamilyMember& member) {
+            return member.age_1508 + std::max(0, world.year - 1508);
+        };
+        const std::string root_army = commander_name(root.name);
+        draw_family_node(root_rect, root, current_age(root), !root_army.empty(), root_army);
+        if (spouse != nullptr) {
+            const std::string spouse_army = commander_name(spouse->name);
+            draw_family_node(spouse_rect, *spouse, current_age(*spouse), !spouse_army.empty(), spouse_army);
+        }
+        for (std::size_t child_index = 0; child_index < root.children.size(); ++child_index) {
+            const FamilyMember& child = family_members()[static_cast<std::size_t>(root.children[child_index])];
+            const std::string child_army = commander_name(child.name);
+            draw_family_node(child_rects[child_index], child, current_age(child), !child_army.empty(), child_army);
+        }
+    }
+
+    draw_text_centered(g_fonts.sans, "1-4 switch power   |   C or Esc close   |   gold frame = commands an army",
+                       static_cast<float>(width) * 0.5f, panel.y + panel.height - (compact ? 26.0f : 36.0f),
+                       compact ? 13.0f : 15.0f, kSandDim, 0.4f);
+}
+
+void run_family_overlay(const World& world, int initial_faction) {
+    int selected = std::clamp(initial_faction, 0, 3);
+    while (!WindowShouldClose()) {
+        update_audio();
+        if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_C)) {
+            break;
+        }
+        if (IsKeyPressed(KEY_ONE)) selected = 0;
+        if (IsKeyPressed(KEY_TWO)) selected = 1;
+        if (IsKeyPressed(KEY_THREE)) selected = 2;
+        if (IsKeyPressed(KEY_FOUR)) selected = 3;
+        BeginDrawing();
+        ClearBackground(Color{7, 13, 15, 255});
+        draw_family_overlay(world, selected);
+        EndDrawing();
+    }
+}
 
 struct BattleScreenInfo {
     std::string title;
@@ -2520,6 +2694,9 @@ int main(int argc, char** argv) {
                 }
             }
             if (!game_over && !modal) {
+                if (IsKeyPressed(KEY_C)) {
+                    run_family_overlay(world, world.player_faction);
+                }
                 if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
                     const Vector2 delta = GetMouseDelta();
                     rig.yaw -= delta.x * 0.005f;
@@ -2550,6 +2727,9 @@ int main(int argc, char** argv) {
                         toast_timer = 0.0f;
                         toast_text.clear();
                     }
+                } else if (point_in(ui.family_button, mouse)) {
+                    play_click();
+                    run_family_overlay(world, world.player_faction);
                 } else if (point_in(ui.end_turn, mouse)) {
                     play_click();
                     const int income = world.factions[static_cast<std::size_t>(world.player_faction)].income;
@@ -2658,6 +2838,7 @@ int main(int argc, char** argv) {
         bool end_hovered = false;
         if (!game_over) {
             draw_end_turn_button(ui, mouse, end_hovered);
+            draw_action_button(ui.family_button, "FAMILY TREE", point_in(ui.family_button, mouse), false);
         }
         draw_province_panel(world, ui, selected, selected_army);
         draw_province_actions(ui, mouse);

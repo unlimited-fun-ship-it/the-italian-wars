@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(italian-wars VERSION 1.3.0 LANGUAGES CXX)
+project(italian-wars VERSION 1.4.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,7 +16,7 @@ else()
     set(ITALIAN_WARS_VERSION_STRING "${PROJECT_VERSION}")
 endif()
 
-add_library(italian_wars_core STATIC src/world.cpp src/battle.cpp src/updater.cpp)
+add_library(italian_wars_core STATIC src/world.cpp src/battle.cpp src/updater.cpp src/family.cpp)
 target_include_directories(italian_wars_core PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_compile_options(italian_wars_core PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(italian_wars_core PUBLIC ITALIAN_WARS_VERSION="${ITALIAN_WARS_VERSION_STRING}")

@@ -62,7 +62,7 @@ The game follows the real period at the level usual for historical war games, no
 
 If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## Current state (v1.3.0 — Release 1)
+## Current state (v1.4.0 — Release 1)
 
 Implemented:
 
@@ -84,6 +84,7 @@ Implemented:
 - **Multiple armies:** every army has its own index, name, strength, province, moves and position. Names for raised armies are numbered ("The Royal Army II", ...). Friendly armies cannot stack; a move into a friendly province occupied by another army is refused. The AI acts with each of its living armies, and can raise a replacement army only when it has lost its last field army. The player can raise a second army at a free capital and select/command it through the province panel.
 - **Pre-battle choice:** clicking an adjacent enemy province opens a panel with FIGHT BATTLE, AUTO-RESOLVE and CANCEL (keys F, A, Esc). Auto-Resolve uses `order_army_move`; Fight Battle launches the 3D battle. The army stays selected on cancel.
 - **Save/load:** versioned text save `ITALIAN_WARS_SAVE 4` (`serialize_world`/`deserialize_world`, file helpers; v3, v2 and v1 accepted). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons and every army's faction/strength/province/moves/base command/name/general/traits/ancillaries; static map, names, colours and incomes are rebuilt.
+- **Family trees (v1.4.0 first slice):** static period-flavoured family groups per power with spouses/children, ages by year, commander markers/awards; new commanders drawn from available family candidates. Press C/click Family Tree. Family links are not yet dynamic save state; full character records and succession are follow-up. See [FAMILY_TREES.md](FAMILY_TREES.md).
 - **Traits and ancillaries (v1.3.0):** each general has two traits and one ancillary; they modify effective Command and/or starting battle morale, are shown on the province panel, and are stored in save v4 (v1-v3 still load). Family trees are the next character batch; see [ROADMAP.md](ROADMAP.md).
 - **Generals and command (v1.2.0):** every army has a historical general and Command 1–5; shown on the province panel/pre-battle/battle top bar; adds starting morale in 3D battles and a small auto-resolve modifier; save v3 (superseded by v1.3.0 traits/ancillaries and save v4). Family trees are the next batch in [ROADMAP.md](ROADMAP.md).
 - **UI theme (v1.1.0):** Renaissance-dispatch interface — walnut frames, vellum panels, gold corner flourishes/dividers, Cinzel/Cinzel Decorative/EB Garamond fonts, public-domain Uccello title painting. Captured-province recolouring now refreshes the terrain vertex-colour buffer; A/D camera-right sign corrected. See [RELEASE_NOTES.md](../RELEASE_NOTES.md).
@@ -215,7 +216,7 @@ A small, complete game rather than a demo:
 3. **Presentation:** original low-poly 3D campaign and battle art, original 2D crest/icon art, original UI, original sound/music; readable at 1600 x 900 and usable at 1024 x 640 (start and campaign checked).
 4. **Packaging:** public source under CC BY-NC-SA 4.0 + source-availability; build instructions; tests; Linux and Windows x86_64 builds; credits, art, audio and data-source pages; no Total War assets or reverse engineering.
 
-Release 1 status: **complete** (v1.3.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
+Release 1 status: **complete** (v1.4.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
 
 ### Status board
 

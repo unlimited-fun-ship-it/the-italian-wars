@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "family.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -45,41 +46,6 @@ const char* kArmyNames[kFactionCount] = {
     "The Venetian Army",
     "The Papal Guard",
     "The Spanish Army",
-};
-
-struct GeneralTemplate {
-    const char* name;
-    int command;
-};
-
-// Historical Italian-Wars commanders used as army generals. The first entry
-// is the starting general; later entries replace a general when a new army is
-// raised (or when an old save without generals is loaded).
-const GeneralTemplate kGeneralPool[kFactionCount][4] = {
-    {
-        {"Charles d'Amboise", 4},
-        {"Louis de la Tremoille", 4},
-        {"Gian Giacomo Trivulzio", 3},
-        {"Robert de la Marck", 3},
-    },
-    {
-        {"Bartolomeo d'Alviano", 5},
-        {"Nicolo di Pitigliano", 3},
-        {"Andrea Gritti", 3},
-        {"Francesco Maria della Rovere", 3},
-    },
-    {
-        {"Fabrizio Colonna", 4},
-        {"Giulio Vitelli", 2},
-        {"Giovanni Vitelli", 2},
-        {"Giovanni Paolo Baglioni", 2},
-    },
-    {
-        {"Gonzalo Fernandez de Cordoba", 5},
-        {"Prospero Colonna", 4},
-        {"Pedro Navarro", 4},
-        {"Fernando d'Avalos", 3},
-    },
 };
 
 struct CharacterEffectDef {
@@ -273,8 +239,8 @@ void assign_general(const World& world, Army& army) {
         army.command = 2;
         return;
     }
-    for (const GeneralTemplate& candidate : kGeneralPool[army.faction]) {
-        if (!general_name_used(world, candidate.name)) {
+    for (const FamilyMember& candidate : family_members()) {
+        if (candidate.faction == army.faction && candidate.can_command && !general_name_used(world, candidate.name)) {
             army.general = candidate.name;
             army.command = std::clamp(candidate.command, 1, 5);
             return;

@@ -1,10 +1,19 @@
-# The Italian Wars — Release 1 (v1.3.0)
+# The Italian Wars — Release 1 (v1.4.0)
 
 **A small, complete, original 3D historical grand-strategy game for Linux, set in Italy in spring 1508.**
 
-This is a free/gratis, source-available Release 1. v1.3.0 adds character traits and ancillaries. v1.2.0 added generals and command, checked the layouts at 1920x1080 and recorded the optional globe/spheroid campaign map far down the roadmap. v1.1.0 fixed the captured-province colour and A/D camera direction, added a main-menu painting and rethemed the interface around a 1508 Renaissance dispatch. Earlier v1.0.2 added the in-game auto-updater; v1.0.1 added the Windows x86_64 build and cleaned up the terminology: "host" was only ever an archaic word for a field army. Generals are commanders attached to armies, not separate map pieces. Starting armies are named The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
+This is a free/gratis, source-available Release 1. v1.4.0 adds the first family-tree slice. v1.3.0 added character traits and ancillaries. v1.2.0 added generals and command, checked the layouts at 1920x1080 and recorded the optional globe/spheroid campaign map far down the roadmap. v1.1.0 fixed the captured-province colour and A/D camera direction, added a main-menu painting and rethemed the interface around a 1508 Renaissance dispatch. Earlier v1.0.2 added the in-game auto-updater; v1.0.1 added the Windows x86_64 build and cleaned up the terminology: "host" was only ever an archaic word for a field army. Generals are commanders attached to armies, not separate map pieces. Starting armies are named The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
 
 ## What is in Release 1
+
+### v1.4.0: family trees (first slice)
+
+- **Family Trees view:** press **C** or click **FAMILY TREE** above End Turn. The overlay shows four family groups per power, with spouses and children, ages in the current campaign year, base Command for command-capable characters, and a gold frame plus army name for characters currently commanding an army. Tabs/keys 1-4 switch France, Venice, Papal States and Spain; C/Esc closes. The game pauses behind the overlay.
+- **Family-based appointments:** starting generals are unchanged; new armies draw their general from the available family candidates (the original historical pool first, then adult relatives) instead of a separate name list. Missing/unavailable names fall back to a Captain.
+- **Ages:** shown as the 1508 age plus elapsed campaign years.
+- **Honesty note:** this is a *first slice*. Family links are period-flavoured static data; some spouses, children and ages are dramatised/invented, not a complete historical genealogy. Family data is not yet a dynamic save field; the view matches army commanders by name. Traits/ancillaries remain on army commanders. There is no aging death, marriage, birth, wounding or succession yet. Full character records and succession are the next character step in `docs/ROADMAP.md`.
+- **Roadmap:** family trees' first slice is shipped; next up is recruitment and unit rosters, then the deeper character-record/succession system, then construction, sieges, diplomacy, agents, fleets and stronger AI. The optional globe/spheroid map remains far down. See [docs/FAMILY_TREES.md](docs/FAMILY_TREES.md).
+- **Tests:** family data consistency (unique names, four roots per power, parent/child links, starting generals present), new commanders resolved from family data, plus the existing v4/v3/v2/v1 save tests and battle/trait tests.
 
 ### v1.3.0: traits and ancillaries
 
@@ -13,7 +22,7 @@ This is a free/gratis, source-available Release 1. v1.3.0 adds character traits 
 - **Effects:** effective Command is base Command + trait/ancillary command bonuses, clamped 0–5. It is used for the +3 morale per point in 3D battles and the +2.5% per point in auto-resolve; trait/ancillary morale bonuses are added on top in a fought battle. Starting and new generals get deterministic traits/ancillaries based on their base Command.
 - **UI:** the province panel now shows General, effective Command, Traits and Ancillaries; the pre-battle line and battle top bar use effective Command and general names. The campaign panel grows to fit these lines.
 - **Saves:** format `ITALIAN_WARS_SAVE 4` adds pipe-separated traits/ancillaries to each army line; v3, v2 and v1 still load with missing details assigned. Tests cover v4 round-trips and v3/v2/v1 compatibility.
-- **Roadmap:** traits/ancillaries are the first character-detail batch; **family trees are now the next character batch**, before recruitment/unit rosters. The optional globe/spheroid map stays far down the list. GitHub Discussions is enabled: https://github.com/unlimited-fun-ship-it/the-italian-wars/discussions.
+- **Roadmap (historical):** traits/ancillaries were the first character-detail batch; family trees first slice followed in v1.4.0. The optional globe/spheroid map stays far down the list. GitHub Discussions is enabled: https://github.com/unlimited-fun-ship-it/the-italian-wars/discussions.
 
 ### v1.2.0: generals and command; 1920x1080 check
 
