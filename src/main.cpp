@@ -1411,34 +1411,42 @@ void draw_game_over(const World& world, const UiState& ui, Vector2 mouse) {
 
 
 
-bool family_member_is_root(const FamilyMember& member) {
-    return member.father < 0 && member.mother < 0 && (member.can_command || !member.children.empty());
+bool character_is_family_root(const Character& character) {
+    return character.father_id < 0 && character.mother_id < 0 && (character.can_command || !character.children.empty());
 }
 
-void draw_family_node(Rectangle rect, const FamilyMember& member, int age, bool commander, const std::string& army_name) {
-    DrawRectangleRec(rect, commander ? Color{247, 230, 190, 255} : kVellum);
-    DrawRectangleLinesEx(rect, commander ? 2.0f : 1.0f, commander ? kAmberBright : kSepiaGold);
+void draw_family_node(Rectangle rect, const Character& member, int age, bool commander, const std::string& army_name) {
+    const float dim = member.alive ? 1.0f : 0.52f;
+    DrawRectangleRec(rect, commander ? Color{247, 230, 190, 255} : Fade(kVellum, dim));
+    DrawRectangleLinesEx(rect, commander ? 2.0f : 1.0f,
+                         commander ? kAmberBright : Fade(kSepiaGold, member.alive ? 1.0f : 0.55f));
     if (commander) {
         DrawRectangleLinesEx(Rectangle{rect.x + 3.0f, rect.y + 3.0f, rect.width - 6.0f, rect.height - 6.0f}, 1.0f,
                              Fade(kSepiaGold, 0.65f));
     }
     const bool compact = rect.height < 70.0f;
-    const float name_size = compact ? 16.0f : 19.0f;
-    const float detail_size = compact ? 12.5f : 15.0f;
-    const float small_size = compact ? 11.0f : 13.0f;
-    draw_text(g_fonts.sans_bold, member.name, Vector2{rect.x + 9.0f, rect.y + (compact ? 5.0f : 6.0f)}, name_size,
-              kSepiaInk, 0.2f);
-    std::string second = "Age " + std::to_string(age);
-    if (member.can_command) {
-        second += "  -  Command " + std::to_string(member.command);
+    const float name_size = compact ? 14.0f : 19.0f;
+    const float detail_size = compact ? 11.0f : 15.0f;
+    const float small_size = compact ? 9.5f : 13.0f;
+    draw_text(g_fonts.sans_bold, member.name, Vector2{rect.x + 9.0f, rect.y + (compact ? 4.0f : 6.0f)}, name_size,
+              Fade(kSepiaInk, dim), 0.2f);
+    std::string second;
+    if (!member.alive) {
+        second = "Died " + std::to_string(member.death_year);
+    } else {
+        second = "Age " + std::to_string(age);
+        if (member.can_command) {
+            second += "  -  Command " + std::to_string(member.command);
+        }
     }
-    draw_text(g_fonts.sans, second, Vector2{rect.x + 9.0f, rect.y + (compact ? 26.0f : 31.0f)}, detail_size,
-              kSepiaDim, 0.2f);
+    draw_text(g_fonts.sans, second, Vector2{rect.x + 9.0f, rect.y + (compact ? 20.0f : 31.0f)}, detail_size,
+              Fade(kSepiaDim, dim), 0.2f);
+    const bool eligible = member.alive && !member.female && member.can_command && age >= 18;
     if (commander) {
-        draw_text(g_fonts.sans, army_name, Vector2{rect.x + 9.0f, rect.y + (compact ? 45.0f : 53.0f)}, small_size,
+        draw_text(g_fonts.sans, army_name, Vector2{rect.x + 9.0f, rect.y + (compact ? 35.0f : 53.0f)}, small_size,
                   kSepiaGold, 0.2f);
-    } else if (member.can_command) {
-        draw_text(g_fonts.sans, "available", Vector2{rect.x + 9.0f, rect.y + (compact ? 45.0f : 53.0f)}, small_size,
+    } else if (eligible) {
+        draw_text(g_fonts.sans, "available", Vector2{rect.x + 9.0f, rect.y + (compact ? 35.0f : 53.0f)}, small_size,
                   Fade(kSepiaDim, 0.8f), 0.2f);
     }
 }
@@ -1480,9 +1488,9 @@ void draw_family_overlay(const World& world, int selected_faction) {
     const float content_y = panel.y + (compact ? 108.0f : 138.0f);
     const float content_w = panel.width - 80.0f;
     const float content_h = panel.height - (compact ? 142.0f : 178.0f);
-    std::vector<const FamilyMember*> roots;
-    for (const FamilyMember& member : family_members()) {
-        if (member.faction == selected_faction && family_member_is_root(member)) {
+    std::vector<const Character*> roots;
+    for (const Character& member : world.characters) {
+        if (member.faction == selected_faction && character_is_family_root(member)) {
             roots.push_back(&member);
         }
     }
@@ -1490,23 +1498,28 @@ void draw_family_overlay(const World& world, int selected_faction) {
     const int rows = std::max(1, (static_cast<int>(roots.size()) + columns - 1) / columns);
     const float cell_w = content_w / static_cast<float>(columns);
     const float cell_h = content_h / static_cast<float>(rows);
-    const float node_h = compact ? 66.0f : 76.0f;
+    const float node_h = compact ? 54.0f : 76.0f;
     const float node_w = std::min(290.0f, (cell_w - 48.0f) * 0.5f);
     const float gap = 20.0f;
+    const float child_top = node_h + (compact ? 26.0f : 32.0f);
+    const float child_row_stride = node_h + (compact ? 6.0f : 10.0f);
 
     for (int i = 0; i < static_cast<int>(roots.size()); ++i) {
-        const FamilyMember& root = *roots[static_cast<std::size_t>(i)];
+        const Character& root = *roots[static_cast<std::size_t>(i)];
         const int col = i % columns;
         const int row = i / columns;
         const float x0 = content_x + static_cast<float>(col) * cell_w + 12.0f;
         const float y0 = content_y + static_cast<float>(row) * cell_h + 10.0f;
-        const FamilyMember* spouse = root.spouse >= 0 ? &family_members()[static_cast<std::size_t>(root.spouse)] : nullptr;
+        const Character* spouse = character_by_id(world, root.spouse_id);
         Rectangle root_rect{x0, y0, node_w, node_h};
         Rectangle spouse_rect{x0 + node_w + gap, y0, node_w, node_h};
         std::vector<Rectangle> child_rects;
         for (std::size_t child_index = 0; child_index < root.children.size(); ++child_index) {
-            child_rects.push_back(Rectangle{x0 + static_cast<float>(child_index) * (node_w + 14.0f),
-                                            y0 + node_h + 32.0f, node_w, node_h});
+            const int child_row = static_cast<int>(child_index / 2);
+            const int child_col = static_cast<int>(child_index % 2);
+            child_rects.push_back(Rectangle{x0 + static_cast<float>(child_col) * (node_w + 14.0f),
+                                            y0 + child_top + static_cast<float>(child_row) * child_row_stride,
+                                            node_w, node_h});
         }
         const Color link = Fade(kOldGold, 0.70f);
         if (spouse != nullptr) {
@@ -1514,7 +1527,7 @@ void draw_family_overlay(const World& world, int selected_faction) {
                        Vector2{spouse_rect.x, spouse_rect.y + node_h * 0.5f}, 1.4f, link);
         }
         if (!child_rects.empty()) {
-            const float bus_y = y0 + node_h + 16.0f;
+            const float bus_y = y0 + node_h + (compact ? 13.0f : 16.0f);
             const float root_center = root_rect.x + node_w * 0.5f;
             const float spouse_center = spouse_rect.x + node_w * 0.5f;
             if (spouse != nullptr) {
@@ -1529,27 +1542,28 @@ void draw_family_overlay(const World& world, int selected_faction) {
                 DrawLineEx(Vector2{child_center, child_rect.y}, Vector2{child_center, bus_y}, 1.2f, link);
             }
         }
-        auto commander_name = [&](const std::string& name) {
+        auto commander_name = [&](const Character& member) {
             for (const Army& army : world.armies) {
-                if (army.strength > 0 && army.general == name) {
+                if (army.strength > 0 && army.general_id == member.id) {
                     return army.name;
                 }
             }
             return std::string();
         };
-        const auto current_age = [&](const FamilyMember& member) {
-            return member.age_1508 + std::max(0, world.year - 1508);
-        };
-        const std::string root_army = commander_name(root.name);
-        draw_family_node(root_rect, root, current_age(root), !root_army.empty(), root_army);
+        const std::string root_army = commander_name(root);
+        draw_family_node(root_rect, root, character_age(world, root), !root_army.empty(), root_army);
         if (spouse != nullptr) {
-            const std::string spouse_army = commander_name(spouse->name);
-            draw_family_node(spouse_rect, *spouse, current_age(*spouse), !spouse_army.empty(), spouse_army);
+            const std::string spouse_army = commander_name(*spouse);
+            draw_family_node(spouse_rect, *spouse, character_age(world, *spouse), !spouse_army.empty(), spouse_army);
         }
         for (std::size_t child_index = 0; child_index < root.children.size(); ++child_index) {
-            const FamilyMember& child = family_members()[static_cast<std::size_t>(root.children[child_index])];
-            const std::string child_army = commander_name(child.name);
-            draw_family_node(child_rects[child_index], child, current_age(child), !child_army.empty(), child_army);
+            const Character* child = character_by_id(world, root.children[child_index]);
+            if (child == nullptr) {
+                continue;
+            }
+            const std::string child_army = commander_name(*child);
+            draw_family_node(child_rects[child_index], *child, character_age(world, *child), !child_army.empty(),
+                             child_army);
         }
     }
 

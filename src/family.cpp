@@ -142,6 +142,21 @@ std::vector<FamilyMember> build_family() {
     members[static_cast<std::size_t>(spain_prospero)].children = {spain_marcantonio};
     members[static_cast<std::size_t>(spain_pedro)].children = {spain_pedro_jr};
 
+    // Let gender follow the period names used in the initial data.
+    static const char* female_names[] = {
+        "Jeanne de Rohan", "Gabrielle de Bourbon", "Beatrice d'Avalos", "Guillemette de Saarbrucken",
+        "Anne d'Amboise", "Anne de la Tremoille", "Pantasilea Baglioni", "Isotta d'Alviano",
+        "Elena Orsini", "Benedetta Priuli", "Eleonora Gonzaga", "Agnese da Montefeltro",
+        "Vittoria Colonna", "Beatriz de Herrera", "Elvira de Cordoba",
+    };
+    for (FamilyMember& member : members) {
+        for (const char* name : female_names) {
+            if (member.name == name) {
+                member.female = true;
+                break;
+            }
+        }
+    }
     return members;
 }
 

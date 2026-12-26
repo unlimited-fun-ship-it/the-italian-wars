@@ -41,6 +41,27 @@ struct Province {
     bool capital = false;
 };
 
+// A permanent character record. Armies keep a snapshot of their general's
+// name/command/traits/ancillaries for the battle and panel code, but this is
+// the authoritative record for family links, aging, marriage and succession.
+struct Character {
+    int id = -1;
+    int faction = -1;
+    std::string name;
+    int birth_year = 1508;
+    int command = 1;
+    bool can_command = false;
+    bool female = false;
+    std::vector<std::string> traits;
+    std::vector<std::string> ancillaries;
+    int father_id = -1;
+    int mother_id = -1;
+    int spouse_id = -1;
+    std::vector<int> children;
+    bool alive = true;
+    int death_year = 0;
+};
+
 struct Army {
     int faction = -1;
     int province = -1;
@@ -51,9 +72,11 @@ struct Army {
     // fought battle and a small modifier in auto-resolve. Generals are army
     // commanders, not separate map pieces.
     std::string general;
+    int general_id = -1;
     int command = 1;
-    // Character traits and ancillaries modify the general's effective command
-    // and the starting morale of their companies in a fought battle.
+    // Snapshot of the commanding Character's traits and ancillaries. The
+    // Character record is authoritative; these copies keep the panel and battle
+    // code simple.
     std::vector<std::string> traits;
     std::vector<std::string> ancillaries;
     // Company rosters: Pikes, Swords, Crossbows, Cavalry. Each company is ten
@@ -65,6 +88,8 @@ struct Army {
 constexpr int kCompanyCount = 4;
 constexpr std::array<int, kCompanyCount> kRecruitCosts = {8, 9, 9, 12};
 
+struct World;
+
 // Sum a general's trait and ancillary effects.
 struct CharacterBonus {
     int command = 0;
@@ -73,6 +98,13 @@ struct CharacterBonus {
 CharacterBonus character_bonus(const Army& army);
 int effective_command(const Army& army);      // base command + bonuses, clamped 0-5
 int battle_morale_bonus(const Army& army);    // extra starting morale for a fought battle
+
+const Character* character_by_id(const World& world, int id);
+Character* character_by_id(World& world, int id);
+int character_age(const World& world, const Character& character);
+const Character* army_general_character(const World& world, const Army& army);
+// Yearly character phase: deaths, command succession, marriages and births.
+void advance_characters(World& world);
 
 // The campaign map is the Italian mainland, projected to a 160 x 160 grid.
 // Elevation is stored at (kMapW + 1) x (kMapH + 1) vertices; ownership is per
@@ -100,6 +132,7 @@ struct World {
     std::vector<Province> provinces;
     std::vector<Faction> factions;
     std::vector<Army> armies;
+    std::vector<Character> characters;
 
     // Land-border neighbours of each province, sorted and unique.
     std::vector<std::vector<int>> adjacency;

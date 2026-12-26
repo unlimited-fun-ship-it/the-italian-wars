@@ -1,28 +1,41 @@
-# Family trees
+# Family trees and characters
 
-The Italian Wars now has a **family-tree first slice**. Press **C** in the campaign (or click **FAMILY TREE** above End Turn) to open the family trees of Italy. Use **1–4** to switch between France, Venice, the Papal States and Spain; **C** or **Esc** closes the view.
+The Italian Wars now has a **permanent character system**. Every general is a World-level character with a life, family links, traits, ancillaries and a command history. Press **C** in the campaign (or click **FAMILY TREE** above End Turn) to open the family trees of Italy; use **1–4** to switch between France, Venice, the Papal States and Spain; **C** or **Esc** closes.
 
 ## What the view shows
 
-- Each power has four family groups, rooted at its historical commanders (for example Charles d'Amboise, Louis de la Tremoille, Gian Giacomo Trivulzio and Robert de la Marck for France). Spouses and children sit under their root.
-- A node shows the character's name, age in the current campaign year and, for characters who can command, their base Command. A gold frame marks a character who currently commands an army in the field; the army name is shown on the node. Adult characters not yet commanding are marked **available**.
-- **New armies draw their general from the available family candidates**: the original historical pool first, then adult sons/nephews/relatives. Starting generals and the historical pool names are unchanged.
-- Ages increase with the campaign year. The data is static period-flavoured material, and the links are shown on a parchment card in the walnut/wood interface.
+- Four family groups per power, rooted at its historical commanders (for example Charles d'Amboise, Louis de la Tremoille, Gian Giacomo Trivulzio and Robert de la Marck for France). Spouses and children sit under their root; children may be arranged over two rows as families grow.
+- A node shows the character's name, current age and, for command-capable characters, base Command. A gold frame and the army name mark the character currently commanding an army in the field. Living adult non-commanders are marked **available**.
+- Dead characters remain in the tree, greyed, with **Died YYYY**.
+- New armies draw their general from the available adult family characters (historical pool first, then adult relatives). If no one is available, a Captain with Command 2 is created.
+- Ages follow the campaign year. The family tree is now built from the live character records, not a static table.
 
-## Current limits (important)
+## Character life cycle
 
-- This is **not yet a full character-record system**. Family links are fixed period-flavoured data; some spouses, children and ages are dramatised or invented to give each power a playable family. It is not a complete scholarly genealogy. The historical commanders and the broad Colonna/Vitelli/d'Amboise/Trivulzio/della Rovere/d'Avalos names are used as a starting point.
-- Family relationships are not currently saved as dynamic state, because they do not change yet. What is saved is each army's general (and that general's traits/ancillaries); the family view matches the army's general name to a known family member. Save format is now `ITALIAN_WARS_SAVE 5`; family links remain static data, not a saved dynamic character record.
-- There is no aging death, marriage, birth, wounding, inheritance or succession event yet. The **next character step** is to move these into permanent character records, then add aging/death/marriage and command succession.
-- Traits and ancillaries still live on the army commander (an `Army`), not on non-commanding relatives; they are shown on the province panel and applied in battle/auto-resolve. They will move onto character records when the deeper character system lands.
-- The family view is read-only: you cannot reassign commanders or arrange marriages yet.
+At the turn of each campaign year (after Winter), the character phase runs deterministically:
+
+- **Aging:** every living character's age advances by one year.
+- **Death:** each character has a deterministic lifespan between 62 and 82; at or beyond it they die. Their death is recorded for the family tree.
+- **Command succession:** when a commanding general dies, an adult son (if one is free) takes command; otherwise the next available adult character of that power takes over; if none exists, a new Captain is created. The army keeps its name, strength, roster and position.
+- **Marriage:** unmarried living adults (18–50 for men, 18–45 for women) in the same power may marry within that power's court, excluding parents/children and siblings. Existing spouses are respected.
+- **Births:** married couples may have children (up to four per couple); children are added to the permanent cast with their own names, genders, later traits and family links. Male children become potential commanders at 18.
+
+Death, marriage and birth are automatic and deterministic; the player does not yet arrange marriages or choose heirs. Events appear in the campaign's season message.
+
+## Limits
+
+- The initial family names and links are period-flavoured historical drama, not a complete scholarly genealogy; some relatives and ages are invented. The same is true of generated children and spouses.
+- There is no wounding, capture, ransom, loyalty, office or player-arranged marriage yet; death and succession are automatic. Characters do not have separate 3D models or portraits.
+- Traits and ancillaries are generated deterministically from Command and live on the character; the army carries a snapshot for the panel/battle code. There are no trait-gain, ageing-stat or ancillary-acquisition events yet.
+- Family data now lives in save **v6**; see the README for the save format and compatibility.
+- The family view is read-only.
 
 ## Viewing it
 
 - Campaign: click **FAMILY TREE** (above End Turn) or press **C**.
-- Tabs: **1 France, 2 Venice, 3 Papal States, 4 Spain**; the view always opens on your power.
-- Close: **C** or **Esc**. The game is paused behind the overlay; the campaign state does not change.
+- Tabs: **1 France, 2 Venice, 3 Papal States, 4 Spain**; the view opens on your power.
+- Close: **C** or **Esc**. The game pauses behind the overlay; the campaign state does not change.
 
-## Why this shape
+## Data sources
 
-A full character refactor (World-level character records, army `general_id`, save v5, succession) is a larger change. The first slice gives the player the visual family trees and ties new commander appointments to family members, while keeping save v4 and the existing traits/ancillaries stable. The roadmap records the deeper character system as follow-up work.
+Initial character templates live in `src/family.*`. The live records, yearly phase, succession and save/load code are in `src/world.*`.

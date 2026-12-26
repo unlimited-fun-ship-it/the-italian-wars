@@ -219,35 +219,61 @@ std::string next_army_name(const World& world, int faction) {
     return base + " " + roman_numeral(count + 1);
 }
 
-bool general_name_used(const World& world, const std::string& name) {
-    if (name.empty()) {
-        return false;
-    }
+
+void assign_character_traits(Army& army);
+void assign_character_traits_to(Character& character);
+bool character_is_commanding(const World& world, int character_id) {
     for (const Army& army : world.armies) {
-        if (army.general == name) {
+        if (army.strength > 0 && army.general_id == character_id) {
             return true;
         }
     }
     return false;
 }
 
-// Give an army the next unused general from its faction's pool. If every
-// historical name is already in service, a Captain with Command 2 takes over.
-void assign_general(const World& world, Army& army) {
+void assign_character_to_army(Army& army, const Character& character) {
+    army.general_id = character.id;
+    army.general = character.name;
+    army.command = std::clamp(character.command, 1, 5);
+    army.traits = character.traits;
+    army.ancillaries = character.ancillaries;
+}
+
+// Give an army the next available adult character from its faction, or create
+// a Captain with Command 2 if the family has no one left.
+void assign_general(World& world, Army& army) {
     if (army.faction < 0 || army.faction >= kFactionCount) {
         army.general = "Captain";
+        army.general_id = -1;
         army.command = 2;
         return;
     }
-    for (const FamilyMember& candidate : family_members()) {
-        if (candidate.faction == army.faction && candidate.can_command && !general_name_used(world, candidate.name)) {
-            army.general = candidate.name;
-            army.command = std::clamp(candidate.command, 1, 5);
-            return;
+    for (const Character& candidate : world.characters) {
+        if (candidate.faction != army.faction || !candidate.alive || candidate.female || !candidate.can_command) {
+            continue;
         }
+        if (world.year - candidate.birth_year < 18) {
+            continue;
+        }
+        if (character_is_commanding(world, candidate.id)) {
+            continue;
+        }
+        assign_character_to_army(army, candidate);
+        return;
     }
-    army.general = "Captain";
-    army.command = 2;
+    Character captain;
+    captain.id = static_cast<int>(world.characters.size());
+    captain.faction = army.faction;
+    captain.name = "Captain";
+    captain.birth_year = world.year - 35;
+    captain.command = 2;
+    captain.can_command = true;
+    captain.female = false;
+    captain.alive = true;
+    assign_character_traits_to(captain);
+    world.characters.push_back(std::move(captain));
+    Character& stored = world.characters.back();
+    assign_character_to_army(army, stored);
 }
 
 void add_effect(const CharacterEffectDef* table, std::size_t count, const std::string& name, int& command, int& morale) {
@@ -293,6 +319,38 @@ void assign_character_traits(Army& army) {
     } else {
         army.traits = {"Sickly"};
         army.ancillaries = {"Reliquary"};
+    }
+}
+
+void assign_character_traits_to(Character& character) {
+    Army temporary;
+    temporary.command = std::clamp(character.command, 1, 5);
+    assign_character_traits(temporary);
+    character.traits = temporary.traits;
+    character.ancillaries = temporary.ancillaries;
+}
+
+// Create the initial permanent cast from the period-flavoured family templates.
+// Their ids match the template ids; later births/deaths append to the vector.
+void seed_characters(World& world) {
+    world.characters.clear();
+    world.characters.reserve(family_members().size());
+    for (const FamilyMember& member : family_members()) {
+        Character character;
+        character.id = member.id;
+        character.faction = member.faction;
+        character.name = member.name;
+        character.birth_year = 1508 - member.age_1508;
+        character.command = std::clamp(member.command, 1, 5);
+        character.can_command = member.can_command;
+        character.female = member.female;
+        character.father_id = member.father;
+        character.mother_id = member.mother;
+        character.spouse_id = member.spouse;
+        character.children = member.children;
+        character.alive = true;
+        assign_character_traits_to(character);
+        world.characters.push_back(std::move(character));
     }
 }
 
@@ -424,6 +482,7 @@ World make_world(int player_faction) {
 
     refresh_faction_totals(world);
 
+    seed_characters(world);
     for (int i = 0; i < kFactionCount; ++i) {
         const int capital_id = kFactionCapital[i];
         Province& capital = world.provinces[static_cast<std::size_t>(capital_id)];
@@ -480,6 +539,46 @@ bool are_adjacent(const World& world, int a, int b) {
 
 int army_at(const World& world, int province, int faction) {
     return find_army_in_province(world, province, faction);
+}
+
+const Character* character_by_id(const World& world, int id) {
+    if (id < 0) {
+        return nullptr;
+    }
+    for (const Character& character : world.characters) {
+        if (character.id == id) {
+            return &character;
+        }
+    }
+    return nullptr;
+}
+
+Character* character_by_id(World& world, int id) {
+    if (id < 0) {
+        return nullptr;
+    }
+    for (Character& character : world.characters) {
+        if (character.id == id) {
+            return &character;
+        }
+    }
+    return nullptr;
+}
+
+int character_age(const World& world, const Character& character) {
+    return std::max(0, world.year - character.birth_year);
+}
+
+const Character* army_general_character(const World& world, const Army& army) {
+    if (const Character* character = character_by_id(world, army.general_id)) {
+        return character;
+    }
+    for (const Character& character : world.characters) {
+        if (character.faction == army.faction && character.name == army.general) {
+            return &character;
+        }
+    }
+    return nullptr;
 }
 
 CharacterBonus character_bonus(const Army& army) {
@@ -951,6 +1050,197 @@ void evaluate_result(World& world) {
     }
 }
 
+namespace {
+
+const char* kMaleNames[] = {"Lorenzo", "Giovanni", "Federico", "Ludovico", "Pietro", "Alessandro",
+                            "Carlo", "Francesco", "Galeazzo", "Rinaldo", "Ottaviano", "Ercole"};
+const char* kFemaleNames[] = {"Isabella", "Beatrice", "Lucrezia", "Caterina", "Bianca", "Ippolita",
+                              "Costanza", "Violante", "Ginevra", "Sofonisba", "Diana", "Lavinia"};
+
+std::uint32_t mix3(std::uint32_t a, std::uint32_t b, std::uint32_t c) {
+    std::uint32_t h = a * 374761393u + b * 668265263u + c * 2147483647u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+
+int lifespan_of(const Character& character) {
+    return 62 + ((character.id * 7 + 3) % 21);
+}
+
+std::string last_name_of(const std::string& name) {
+    const std::size_t space = name.rfind(' ');
+    return space == std::string::npos ? name : name.substr(space + 1);
+}
+
+std::string unique_name(const World& world, int faction, const std::string& base) {
+    auto exists = [&](const std::string& candidate) {
+        for (const Character& character : world.characters) {
+            if (character.faction == faction && character.name == candidate) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (!exists(base)) {
+        return base;
+    }
+    for (int suffix = 2; suffix < 100; ++suffix) {
+        const std::string candidate = base + " " + std::to_string(suffix);
+        if (!exists(candidate)) {
+            return candidate;
+        }
+    }
+    return base;
+}
+
+bool near_related(const Character& a, const Character& b) {
+    if (a.id == b.id) {
+        return true;
+    }
+    if ((a.father_id >= 0 && (a.father_id == b.id || a.father_id == b.father_id)) ||
+        (a.mother_id >= 0 && (a.mother_id == b.id || a.mother_id == b.mother_id)) ||
+        (b.father_id >= 0 && b.father_id == a.id) || (b.mother_id >= 0 && b.mother_id == a.id)) {
+        return true;
+    }
+    return false;
+}
+
+bool spouse_alive(const World& world, const Character& character) {
+    if (character.spouse_id < 0) {
+        return false;
+    }
+    const Character* spouse = character_by_id(world, character.spouse_id);
+    return spouse != nullptr && spouse->alive;
+}
+
+void marry(World& world, Character& a, Character& b) {
+    a.spouse_id = b.id;
+    b.spouse_id = a.id;
+    world.last_events.push_back(a.name + " married " + b.name + ".");
+}
+
+}  // namespace
+
+void advance_characters(World& world) {
+    const int year = world.year;
+    for (Character& character : world.characters) {
+        if (!character.alive) {
+            continue;
+        }
+        const int age = year - character.birth_year;
+        if (age >= lifespan_of(character)) {
+            character.alive = false;
+            character.death_year = year;
+            world.last_events.push_back(character.name + " died at the age of " + std::to_string(age) + ".");
+        }
+    }
+
+    // A dead commander is replaced at once, preferring an adult son.
+    for (Army& army : world.armies) {
+        if (army.strength <= 0 || army.general_id < 0) {
+            continue;
+        }
+        const Character* old_general = character_by_id(world, army.general_id);
+        if (old_general != nullptr && old_general->alive) {
+            continue;
+        }
+        const std::string old_name = army.general;
+        bool replaced = false;
+        if (old_general != nullptr) {
+            for (int child_id : old_general->children) {
+                const Character* child = character_by_id(world, child_id);
+                if (child == nullptr || !child->alive || child->female || !child->can_command ||
+                    year - child->birth_year < 18 || character_is_commanding(world, child->id)) {
+                    continue;
+                }
+                assign_character_to_army(army, *child);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            assign_general(world, army);
+        }
+        world.last_events.push_back(old_name + " was succeeded in command of " + army.name + " by " + army.general + ".");
+    }
+
+    // Unmarried adults may find a match within their own power's court.
+    for (std::size_t i = 0; i < world.characters.size(); ++i) {
+        Character& man = world.characters[i];
+        if (!man.alive || man.female || (man.spouse_id >= 0 && spouse_alive(world, man))) {
+            continue;
+        }
+        const int male_age = year - man.birth_year;
+        if (male_age < 18 || male_age > 50) {
+            continue;
+        }
+        for (std::size_t j = 0; j < world.characters.size(); ++j) {
+            Character& woman = world.characters[j];
+            if (&woman == &man || !woman.alive || !woman.female || woman.faction != man.faction) {
+                continue;
+            }
+            if (woman.spouse_id >= 0 && spouse_alive(world, woman)) {
+                continue;
+            }
+            const int female_age = year - woman.birth_year;
+            if (female_age < 18 || female_age > 45 || near_related(man, woman)) {
+                continue;
+            }
+            marry(world, man, woman);
+            break;
+        }
+    }
+
+    // Married couples may have children; the child joins the permanent cast.
+    int births = 0;
+    const std::size_t count = world.characters.size();
+    for (std::size_t i = 0; i < count && births < 3 && world.characters.size() < 100; ++i) {
+        const Character& father = world.characters[i];
+        if (!father.alive || father.female || father.spouse_id < 0) {
+            continue;
+        }
+        const Character* mother = character_by_id(world, father.spouse_id);
+        if (mother == nullptr || !mother->alive || !mother->female) {
+            continue;
+        }
+        const int mother_age = year - mother->birth_year;
+        if (mother_age < 18 || mother_age > 40 || father.children.size() >= 6) {
+            continue;
+        }
+        if (mix3(static_cast<std::uint32_t>(year), static_cast<std::uint32_t>(father.id), 0x9E3779B9u) % 100u >= 20u) {
+            continue;
+        }
+        Character child;
+        child.id = static_cast<int>(world.characters.size());
+        child.faction = father.faction;
+        child.female = (mix3(static_cast<std::uint32_t>(year), static_cast<std::uint32_t>(mother->id), 0x51ED270Bu) & 1u) != 0;
+        const char* first = child.female
+            ? kFemaleNames[mix3(static_cast<std::uint32_t>(year), static_cast<std::uint32_t>(father.id), 7u) %
+                           (sizeof(kFemaleNames) / sizeof(kFemaleNames[0]))]
+            : kMaleNames[mix3(static_cast<std::uint32_t>(year), static_cast<std::uint32_t>(father.id), 7u) %
+                         (sizeof(kMaleNames) / sizeof(kMaleNames[0]))];
+        child.name = unique_name(world, child.faction, std::string(first) + " " + last_name_of(father.name));
+        child.birth_year = year;
+        child.command = 1 + static_cast<int>(mix3(static_cast<std::uint32_t>(year), static_cast<std::uint32_t>(father.id), 11u) % 3u);
+        child.can_command = !child.female;
+        child.father_id = father.id;
+        child.mother_id = mother->id;
+        child.alive = true;
+        const int father_id = father.id;
+        const int mother_id = mother->id;
+        const std::string father_name = father.name;
+        const std::string mother_name = mother->name;
+        assign_character_traits_to(child);
+        world.characters.push_back(std::move(child));
+        const Character& stored = world.characters.back();
+        world.characters[static_cast<std::size_t>(father_id)].children.push_back(stored.id);
+        world.characters[static_cast<std::size_t>(mother_id)].children.push_back(stored.id);
+        world.last_events.push_back("A " + std::string(stored.female ? "daughter" : "son") + ", " + stored.name +
+                                    ", was born to " + father_name + " and " + mother_name + ".");
+        ++births;
+    }
+}
+
 void run_ai_turn(World& world) {
     world.last_events.clear();
     if (world.result != GameResult::Ongoing) {
@@ -1019,6 +1309,7 @@ void end_turn(World& world) {
     if (world.season >= 4) {
         world.season = 0;
         world.year += 1;
+        advance_characters(world);
     }
     evaluate_result(world);
 }
@@ -1036,18 +1327,19 @@ const char* season_name(int season) {
 }
 
 
-// Save format v5:
-//   ITALIAN_WARS_SAVE 5
+// Save format v6:
+//   ITALIAN_WARS_SAVE 6
 //   player <faction> / turn / season / year / result / reason <text>
 //   treasury <t0> ... <t3>
 //   province <id> <owner> <garrison>          (12 lines)
-//   army <faction> <strength> <province> <moves> <command> <name>|<general>|<traits>|<ancillaries>|<pikes>,<swords>,<crossbows>,<cavalry>
-// Trait/ancillary names and company counts are comma-separated inside their
-// pipe field. Versions 1-4 are still accepted on load; missing generals,
-// character details and company rosters are assigned from the pools/defaults.
+//   character <id> <faction> <birth_year> <command> <can_command> <female> <alive> <death_year> <father> <mother> <spouse> <name>|<traits>|<ancillaries>|<children>
+//   army <faction> <strength> <province> <moves> <command> <name>|<general>|<traits>|<ancillaries>|<pikes>,<swords>,<crossbows>,<cavalry>|<general_id>
+// Character/army name, trait, ancillary, company and child lists use comma
+// separators inside their pipe fields. Versions 1-5 are still accepted on
+// load; missing characters, generals, details and rosters are reconstructed.
 std::string serialize_world(const World& world) {
     std::ostringstream out;
-    out << "ITALIAN_WARS_SAVE 5\n";
+    out << "ITALIAN_WARS_SAVE 6\n";
     out << "player " << world.player_faction << "\n";
     out << "turn " << world.turn << "\n";
     out << "season " << world.season << "\n";
@@ -1062,17 +1354,35 @@ std::string serialize_world(const World& world) {
     for (const Province& province : world.provinces) {
         out << "province " << province.id << ' ' << province.owner << ' ' << province.garrison << "\n";
     }
-    for (const Army& army : world.armies) {
-        auto joined = [](const std::vector<std::string>& values) {
-            std::string text;
-            for (std::size_t i = 0; i < values.size(); ++i) {
-                if (i != 0) {
-                    text += ',';
-                }
-                text += values[i];
+    auto joined = [](const std::vector<std::string>& values) {
+        std::string text;
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            if (i != 0) {
+                text += ',';
             }
-            return text;
-        };
+            text += values[i];
+        }
+        return text;
+    };
+    auto joined_ints = [](const std::vector<int>& values) {
+        std::string text;
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            if (i != 0) {
+                text += ',';
+            }
+            text += std::to_string(values[i]);
+        }
+        return text;
+    };
+    for (const Character& character : world.characters) {
+        out << "character " << character.id << ' ' << character.faction << ' ' << character.birth_year << ' '
+            << std::clamp(character.command, 1, 5) << ' ' << (character.can_command ? 1 : 0) << ' '
+            << (character.female ? 1 : 0) << ' ' << (character.alive ? 1 : 0) << ' ' << character.death_year << ' '
+            << character.father_id << ' ' << character.mother_id << ' ' << character.spouse_id << ' ' << character.name
+            << '|' << joined(character.traits) << '|' << joined(character.ancillaries) << '|'
+            << joined_ints(character.children) << "\n";
+    }
+    for (const Army& army : world.armies) {
         std::string companies;
         for (int i = 0; i < kCompanyCount; ++i) {
             if (i != 0) {
@@ -1082,7 +1392,8 @@ std::string serialize_world(const World& world) {
         }
         out << "army " << army.faction << ' ' << army.strength << ' ' << army.province << ' ' << army.moves_left
             << ' ' << std::clamp(army.command, 1, 5) << ' ' << army.name << '|' << army.general << '|'
-            << joined(army.traits) << '|' << joined(army.ancillaries) << '|' << companies << "\n";
+            << joined(army.traits) << '|' << joined(army.ancillaries) << '|' << companies << '|' << army.general_id
+            << "\n";
     }
     return out.str();
 }
@@ -1105,8 +1416,10 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         save_version = 4;
     } else if (line == "ITALIAN_WARS_SAVE 5") {
         save_version = 5;
+    } else if (line == "ITALIAN_WARS_SAVE 6") {
+        save_version = 6;
     } else {
-        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 1 to 5).";
+        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 1 to 6).";
         return false;
     }
 
@@ -1131,8 +1444,28 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         std::vector<std::string> ancillaries;
         std::array<int, 4> companies = {0, 0, 0, 0};
         bool has_companies = false;
+        int general_id = -1;
+        bool has_general_id = false;
     };
     std::vector<ArmySave> armies;
+    struct CharacterSave {
+        int id;
+        int faction;
+        int birth_year;
+        int command;
+        bool can_command;
+        bool female;
+        bool alive;
+        int death_year;
+        int father;
+        int mother;
+        int spouse;
+        std::string name;
+        std::vector<std::string> traits;
+        std::vector<std::string> ancillaries;
+        std::vector<int> children;
+    };
+    std::vector<CharacterSave> character_saves;
 
     while (std::getline(input, line)) {
         if (line.empty()) {
@@ -1170,6 +1503,67 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
                 return false;
             }
             provinces.push_back(save);
+        } else if (key == "character") {
+            CharacterSave save{};
+            int can_command = 0;
+            int female = 0;
+            int alive = 0;
+            if (!(row >> save.id >> save.faction >> save.birth_year >> save.command >> can_command >> female >> alive >>
+                  save.death_year >> save.father >> save.mother >> save.spouse)) {
+                error = "Malformed character line.";
+                return false;
+            }
+            save.can_command = can_command != 0;
+            save.female = female != 0;
+            save.alive = alive != 0;
+            save.command = std::clamp(save.command, 1, 5);
+            std::string rest;
+            std::getline(row, rest);
+            if (!rest.empty() && rest.front() == ' ') {
+                rest.erase(rest.begin());
+            }
+            std::vector<std::string> fields;
+            std::size_t start = 0;
+            while (start <= rest.size()) {
+                const std::size_t separator = rest.find('|', start);
+                fields.push_back(rest.substr(start, separator == std::string::npos ? std::string::npos : separator - start));
+                if (separator == std::string::npos) {
+                    break;
+                }
+                start = separator + 1;
+            }
+            if (fields.size() < 4) {
+                error = "Malformed character line.";
+                return false;
+            }
+            save.name = fields[0];
+            auto split_list = [](const std::string& text) {
+                std::vector<std::string> values;
+                std::size_t at = 0;
+                while (at <= text.size()) {
+                    const std::size_t comma = text.find(',', at);
+                    const std::string value = text.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+                    if (!value.empty()) {
+                        values.push_back(value);
+                    }
+                    if (comma == std::string::npos) {
+                        break;
+                    }
+                    at = comma + 1;
+                }
+                return values;
+            };
+            save.traits = split_list(fields[1]);
+            save.ancillaries = split_list(fields[2]);
+            for (const std::string& value : split_list(fields[3])) {
+                try {
+                    save.children.push_back(std::stoi(value));
+                } catch (...) {
+                    error = "Malformed character children list.";
+                    return false;
+                }
+            }
+            character_saves.push_back(std::move(save));
         } else if (key == "army") {
             ArmySave save{};
             if (!(row >> save.faction >> save.strength >> save.province >> save.moves)) {
@@ -1245,6 +1639,14 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
                             save.has_companies = valid;
                         }
                     }
+                    if (fields.size() >= 6) {
+                        try {
+                            save.general_id = std::stoi(fields[5]);
+                            save.has_general_id = save.general_id >= 0;
+                        } catch (...) {
+                            save.general_id = -1;
+                        }
+                    }
                 } else if (save_version == 3) {
                     const std::size_t separator = rest.rfind('|');
                     if (separator == std::string::npos) {
@@ -1310,6 +1712,43 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         province.owner = save.owner;
         province.garrison = std::max(1, save.garrison);
     }
+    if (save_version >= 6) {
+        if (character_saves.empty()) {
+            error = "Save file has no character records.";
+            return false;
+        }
+        world.characters.clear();
+        world.characters.reserve(character_saves.size());
+        for (std::size_t i = 0; i < character_saves.size(); ++i) {
+            const CharacterSave& save = character_saves[i];
+            if (save.id != static_cast<int>(i) || save.faction < 0 || save.faction >= kFactionCount ||
+                save.birth_year < 1 || save.birth_year > year) {
+                error = "Save file has an invalid character record.";
+                return false;
+            }
+            Character character;
+            character.id = save.id;
+            character.faction = save.faction;
+            character.name = save.name.empty() ? "Unknown" : save.name;
+            character.birth_year = save.birth_year;
+            character.command = std::clamp(save.command, 1, 5);
+            character.can_command = save.can_command;
+            character.female = save.female;
+            character.alive = save.alive;
+            character.death_year = save.death_year;
+            character.father_id = save.father;
+            character.mother_id = save.mother;
+            character.spouse_id = save.spouse;
+            character.children = save.children;
+            character.traits = save.traits;
+            character.ancillaries = save.ancillaries;
+            if (character.traits.empty() && character.ancillaries.empty()) {
+                assign_character_traits_to(character);
+            }
+            world.characters.push_back(std::move(character));
+        }
+    }
+
     world.armies.clear();
     world.armies.reserve(armies.size());
     for (const ArmySave& save : armies) {
@@ -1328,9 +1767,67 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         army.moves_left = std::clamp(save.moves, 0, 1);
         army.name = save.name.empty() ? kArmyNames[save.faction] : save.name;
         army.general = save.general;
+        army.general_id = save.has_general_id ? save.general_id : -1;
         army.command = std::clamp(save.command, 1, 5);
         army.traits = save.traits;
         army.ancillaries = save.ancillaries;
+
+        Character* linked = nullptr;
+        if (save_version >= 6) {
+            linked = character_by_id(world, save.general_id);
+            if (linked == nullptr && !save.general.empty()) {
+                for (Character& character : world.characters) {
+                    if (character.faction == save.faction && character.name == save.general) {
+                        linked = &character;
+                        break;
+                    }
+                }
+            }
+            if (linked != nullptr) {
+                assign_character_to_army(army, *linked);
+            } else if (save.general.empty()) {
+                assign_general(world, army);
+            }
+        } else if (army.general.empty()) {
+            assign_general(world, army);
+        } else {
+            for (Character& character : world.characters) {
+                if (character.faction == save.faction && character.name == save.general) {
+                    linked = &character;
+                    break;
+                }
+            }
+            if (linked != nullptr) {
+                // Older saves did not have character records; preserve their
+                // saved general details on the matching seeded character.
+                linked->command = army.command;
+                linked->traits = army.traits;
+                linked->ancillaries = army.ancillaries;
+                if (linked->traits.empty() && linked->ancillaries.empty()) {
+                    assign_character_traits_to(*linked);
+                }
+                assign_character_to_army(army, *linked);
+            } else {
+                // A custom/Captain name from an old save becomes a character.
+                Character character;
+                character.id = static_cast<int>(world.characters.size());
+                character.faction = save.faction;
+                character.name = army.general;
+                character.birth_year = world.year - 35;
+                character.command = army.command;
+                character.can_command = true;
+                character.traits = army.traits;
+                character.ancillaries = army.ancillaries;
+                if (character.traits.empty() && character.ancillaries.empty()) {
+                    assign_character_traits_to(character);
+                }
+                world.characters.push_back(std::move(character));
+                army.general_id = static_cast<int>(world.characters.size()) - 1;
+            }
+        }
+        if (army.traits.empty() && army.ancillaries.empty()) {
+            assign_character_traits(army);
+        }
         if (save.has_companies) {
             army.companies = save.companies;
             int company_total = 0;
@@ -1344,12 +1841,6 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
             }
         } else {
             army.companies = default_composition(army.strength);
-        }
-        if (army.general.empty()) {
-            assign_general(world, army);
-        }
-        if (army.traits.empty() && army.ancillaries.empty()) {
-            assign_character_traits(army);
         }
         army.pos = army_spot(world, save.province);
         world.armies.push_back(std::move(army));

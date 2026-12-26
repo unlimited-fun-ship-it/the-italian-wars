@@ -5,10 +5,9 @@
 
 namespace italianwars {
 
-// A member of a power's extended family. This is the first family-tree slice:
-// the relationships are static period-flavoured data (some relatives are
-// dramatised); character traits/ancillaries still live on the army that the
-// member commands. Ages are shown at the current campaign year.
+// Initial period-flavoured family data. These are templates used to seed the
+// permanent World characters at the start of a campaign; dynamic relationships,
+// aging, births and deaths live on Character records in world.hpp.
 struct FamilyMember {
     int id = -1;
     int faction = -1;
@@ -16,6 +15,7 @@ struct FamilyMember {
     int age_1508 = 0;
     int command = 0;
     bool can_command = false;
+    bool female = false;
     int father = -1;
     int mother = -1;
     int spouse = -1;
