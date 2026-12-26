@@ -1,10 +1,18 @@
-# The Italian Wars — Release 1 (v1.0.2)
+# The Italian Wars — Release 1 (v1.1.0)
 
 **A small, complete, original 3D historical grand-strategy game for Linux, set in Italy in spring 1508.**
 
-This is a free/gratis, source-available Release 1. v1.0.2 adds the in-game auto-updater. v1.0.1 added the Windows x86_64 build and cleaned up the terminology: "host" was only ever an archaic word for a field army; the game has no separate general/commander entity. Starting armies are now named The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
+This is a free/gratis, source-available Release 1. v1.1.0 fixes the captured-province colour and A/D camera direction, adds a main-menu painting and rethemes the interface around a 1508 Renaissance dispatch. Earlier v1.0.2 added the in-game auto-updater; v1.0.1 added the Windows x86_64 build and cleaned up the terminology: "host" was only ever an archaic word for a field army; the game has no separate general/commander entity. Starting armies are now named The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
 
 ## What is in Release 1
+
+### v1.1.0: playtest fixes and period interface
+
+- **Captured provinces now change colour.** The map mesh stored the original political tint in its vertex-colour buffer and never refreshed it; `sync_terrain_ownership` now compares the province owner list every frame and updates the colour buffer when a battle, AI turn, load or new campaign changes ownership. The faction tint was also strengthened so the new colour is clearly visible on hills and fields. Verified by auto-resolving the capture of Verona and seeing it turn French blue.
+- **A/D panning corrected.** The camera-right vector had the wrong sign, so A/D moved the view opposite the key; it is now screen-right relative to the camera's forward direction (verified by comparing label positions before/after holding D). This affects both campaign and battle panning.
+- **Main-menu background:** the menu now has a 1920x1080 crop of Paolo Uccello's *Niccolò Mauruzi da Tolentino at the Battle of San Romano* (public domain) behind a dark gradient, with the crest and power cards on top.
+- **Period interface:** walnut-grain top bars/cards/dialogs, aged-vellum province and company panels, gold corner flourishes and dividers, Cinzel/Cinzel Decorative/EB Garamond fonts, an antique palette and a themed title screen. All prior information and controls remain; legibility was checked at 1600x900 and 1024x640. The painting and fonts are third-party assets and are credited under [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [docs/ART.md](docs/ART.md).
+- **Noted for later:** the player also likes features from RTW/REX and M2TW/M2EX; this update does not add new campaign systems, only fixes and presentation. Agents, sieges, diplomacy, navies and deeper economy/recruitment remain post-release work.
 
 ### Terminology
 
@@ -19,7 +27,7 @@ Armies are abstract field forces. There are no general/commander units: an army 
 - **Multiple field armies:** each power may have up to four living armies; at most one friendly army per province; Muster reinforces an army at the capital or raises a new strength-4 army at a free capital; new armies get numbered names; no stacking.
 - **Save/load:** F5 saves and F9 loads `~/.local/share/italian-wars/campaign.save`. The file format is `ITALIAN_WARS_SAVE 2` (every army's faction, strength, province, moves and name) and loads legacy v1 saves. Malformed saves are rejected without replacing the current campaign.
 - **Audio:** original synthesized title, campaign and battle music, a battle horn and UI click; M mutes; `--no-audio` starts silently.
-- **Original 2D/3D art:** original faction crests and company icons plus procedural low-poly 3D terrain, settlements, soldiers, horse, banners, shaders and crest billboards. No downloaded art, Total War assets or AI-generated images.
+- **Art:** original faction crests, company icons, procedural UI textures and low-poly 3D terrain/settlements/soldiers/horse/banners/shaders; a public-domain Uccello painting as the main-menu background; OFL Cinzel/Cinzel Decorative/EB Garamond fonts. No Total War assets or AI-generated images.
 
 ### Battles
 
@@ -94,7 +102,7 @@ Controls and mechanics are documented in [README.md](README.md); design notes ar
 ## Verification
 
 - Headless tests: `ctest --test-dir build --output-on-failure` — 3/3 passed (`world_tests`, `battle_tests`, `updater_tests`). They cover map/province data, all four powers, victory/defeat conditions, movement, auto-resolve, multiple armies (raise, reinforce, no stacking, AI replacement), seasons/income, save/load v2 and legacy v1, malformed saves, battle setup/orders/outcomes/determinism the campaign/battle handoff, and the updater version/tag/URL rules.
-- Manual Xvfb smoke tests: start screen and Venice start; campaign actions; both pre-battle paths; a full 3D battle to victory and return to campaign with Verona captured; End Turn and AI toast; F5 save / F9 load; raising a second army at a free capital; audio-device initialisation with the "Sound off." mute toast. Start screen and campaign UI were also checked at 1024 x 640. Audio playback was not audibly evaluated; the audio device initialised under Xvfb. The Windows build was smoke-tested under Wine 9 (campaign screenshot; no native Windows test).
+- Manual Xvfb smoke tests: start screen and Venice start; campaign actions; both pre-battle paths; a full 3D battle to victory and return to campaign with Verona captured; End Turn and AI toast; F5 save / F9 load; raising a second army at a free capital; audio-device initialisation with the "Sound off." mute toast. Start screen and campaign UI were also checked at 1024 x 640 with the themed interface. v1.1.0: auto-resolved the capture of Verona and confirmed the province recoloured to French blue; held D and compared map-label positions to confirm screen-right panning; captured the themed title, campaign, pre-battle dialog and battle screens. Audio playback was not audibly evaluated; the audio device initialised under Xvfb. The Windows build was smoke-tested under Wine 9; no native Windows test.
 - Not yet automated: the client's rendering/input and audio playback are tested manually; the headless rule tests do not use raylib.
 
 ## Known limitations and honesty notes
@@ -102,7 +110,8 @@ Controls and mechanics are documented in [README.md](README.md); design notes ar
 - Historical accuracy is at the level of mainstream historical war games, not a simulation: Tuscany/Florence is grouped under the Papal sphere for the four-power setup; the mainland is compressed to twelve provinces; islands and several historical powers/events are omitted.
 - The battle layer is a first slice: company blocks rather than individual soldiers with full formation/cohesion simulation; a seeded rolling battlefield rather than campaign-province terrain; no artillery or objectives; AI is simple and does not proactively raise second armies.
 - The campaign has one stack per province and no merging. The AI is simple. The player can exploit multiple armies against an AI that usually has one.
-- Art is original but deliberately low-poly/procedural; audio is synthesized loops. No sculpted models or recorded voice/music.
+- Art is mostly original but deliberately low-poly/procedural; the title painting is third-party public-domain art, and the Cinzel/Cinzel Decorative/EB Garamond fonts are under the SIL OFL. Audio is synthesized loops. No sculpted models or recorded voice/music.
+- The title painting is a 15th-century depiction of the Battle of San Romano (1438-40), not a scene from 1508; it is atmosphere, not a historical illustration of this campaign.
 - The game is Linux-focused and has been developed/tested on Linux Mint. Other platforms are not tested.
 - "The Italian Wars" is a descriptive working title; if it conflicts with an existing product, the title can change without changing the setting or code.
 

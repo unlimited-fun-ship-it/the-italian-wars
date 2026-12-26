@@ -6,6 +6,10 @@
 
 ![The Italian Wars — 3D campaign map of Italy](docs/screenshots/campaign-map.png)
 
+After a captured province changes hands, its terrain takes the new owner's colour — Verona in French blue:
+
+![Verona recoloured French blue after capture](docs/screenshots/province-captured.png)
+
 ![The Italian Wars — 3D battle for Verona](docs/screenshots/battle.png)
 
 ![The Italian Wars — choosing to fight or auto-resolve](docs/screenshots/attack-modal.png)
@@ -14,11 +18,13 @@
 
 ## Status
 
-**v1.0.2 — Release 1 plus auto-updater, Windows build and army terminology.** The game opens on a **power-selection screen** with original heraldic crests: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, multiple field armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A power can raise up to four living armies; a new army must be raised at a free capital, and two friendly armies cannot stack in one province. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`). **Original heraldic crests and company icons** now appear on the power cards, top bars, 3D army/battle banners and the battle company panel. **Original music and sound effects** play on the title, campaign and battle screens, with a mute toggle.
+**v1.1.0 — Release 1 with a Renaissance-themed interface, title painting and playtest fixes.** The game opens on a **power-selection screen** with original heraldic crests: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, multiple field armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A power can raise up to four living armies; a new army must be raised at a free capital, and two friendly armies cannot stack in one province. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`). **Original heraldic crests and company icons** now appear on the power cards, top bars, 3D army/battle banners and the battle company panel. **Original music and sound effects** play on the title, campaign and battle screens, with a mute toggle.
 
 A manual Xvfb smoke test verified choosing Venice on the start screen, starting the Venetian campaign with the correct colour, capital and army, moving the Royal Army off Milan, raising **The Royal Army II** at the now-free Milan and seeing it selected, both pre-battle paths (Fight Battle and Auto-Resolve), a full battle to victory with a campaign return, End Turn and the AI toast, F5 save, End Turn, and F9 loading the saved spring 1508 state. Under Xvfb the audio device initialized and **M** produced the expected "Sound off." toast; playback was not audibly evaluated. `--no-audio` disables audio. Headless tests cover all four powers, save/load, the campaign rules, the battle simulation and the campaign/battle handoff.
 
-**Release 1 is complete; v1.0.2 adds the self-updater.** Post-release work: agents/sieges/diplomacy/naval, artillery and deeper battle formations, a settings screen, save slots/autosave, stronger AI, and sculpted 3D models/animations. See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the exact included scope and known limitations, and [docs/DESIGN.md](docs/DESIGN.md) for the design notes.
+**v1.1.0 fixes two playtest bugs and gives the game a period interface.** Captured provinces now visibly change to the new owner's colour (the terrain vertex-colour buffer is refreshed whenever ownership changes, and the political tint is stronger); **A/D** now pan the camera left/right in the direction the player expects; the main menu has a public-domain Uccello painting behind the cards; and the HUD uses carved walnut frames, vellum panels, gold corner flourishes, Cinzel/Cinzel Decorative/EB Garamond type and a heraldic title. The campaign and battle UI remain fully playable at 1600x900 and 1024x640.
+
+**Release 1 is complete; v1.0.2 added the self-updater.** Post-release work: agents/sieges/diplomacy/naval, artillery and deeper battle formations, a settings screen, save slots/autosave, stronger AI, more RTW/M2TW-style campaign features, and sculpted 3D models/animations. See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the exact included scope and known limitations, and [docs/DESIGN.md](docs/DESIGN.md) for the design notes.
 
 This is a free/gratis, source-available game. See [Licence](#licence).
 
@@ -39,7 +45,7 @@ At the start you choose one of the four powers; the other three are AI. Each pow
 
 This is a game, not a scholarly simulation: it follows the period at roughly the level of accuracy expected of historical war games. Tuscany is grouped under the Papal sphere for the four-power setup, the borders and cities are simplified, and several powers and events of the real Italian Wars are deliberately left out. The map uses the real Italian mainland coastline; the relief is a stylised Alpine/Apennine model.
 
-All art, models, UI, writing and code are original. The coastline comes from the public-domain Natural Earth dataset — see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md). No Total War files, maps, data, names, models, UI or audio are used, and no reverse engineering was done for this project.
+All code, writing, 3D art, UI layout and generated 2D art are original. Visual inputs from elsewhere are the public-domain Natural Earth coastline, one public-domain Renaissance painting used as the title-screen background (Uccello's *Battle of San Romano*), and the OFL-licensed Cinzel/Cinzel Decorative/EB Garamond fonts. See [docs/ART.md](docs/ART.md) and [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md). No Total War files, maps, data, names, models, UI or audio are used, and no reverse engineering was done for this project.
 
 ## Play
 
@@ -159,9 +165,14 @@ xvfb-run -a -s "-screen 0 1600x900x24" \
 
 ## Art
 
-All visuals are original. The four power crests and the pike/sword/crossbow/horse company icons are generated from scratch by [`tools/build_art.py`](tools/build_art.py) and committed under `assets/ui/`. They are used on the power-selection cards, campaign and battle top bars, 3D army and battle banners, and the battle selected-company panel; if a texture is missing the client falls back to its earlier procedural circles and text. The 3D world — map terrain and water, low-poly towns, army banners, soldiers, battle terrain, crest billboards and shaders — is built procedurally in C++.
+The visual style is a 1508 Renaissance dispatch: carved walnut, aged vellum, old gold, heraldic roundels and engraved capitals. The interface uses:
 
-No downloaded images, heraldry clip-art, stock art, Total War art or AI image generators are used. See [docs/ART.md](docs/ART.md) for the assets, where they appear, and regeneration.
+- **OFL period fonts:** Cinzel (engraved headings), Cinzel Decorative (main titles/battle results) and EB Garamond (body, labels, buttons, numbers), with DejaVu as fallback. Licences and provenance are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- **Original generated art:** the four power crests, company icons, game icon, and the wood grain, parchment, gold corner flourishes and divider, all produced by [`tools/build_art.py`](tools/build_art.py) in `assets/ui/`.
+- **Title background:** Paolo Uccello, *Niccolò Mauruzi da Tolentino at the Battle of San Romano* (c. 1438-1440), public domain, cropped/resized by [`tools/build_title_art.py`](tools/build_title_art.py) to `assets/ui/title_background.jpg`; it sits behind a dark overlay on the main menu.
+- **3D art:** campaign terrain/water, low-poly towns, army banners, soldiers, battle terrain, crest billboards and shaders are original procedural C++ meshes.
+
+Crests appear on power cards, top bars, 3D army/battle banners, the selected-company panel and the desktop/exe icon. Parchment panels replace the old flat dark boxes for province and company details; walnut frames, corners and dividers are used for cards, top bars, dialogs and toasts. If a texture is missing the client falls back to its earlier procedural UI. No heraldry clip-art, stock art, Total War art or AI image generators are used. See [docs/ART.md](docs/ART.md) for the assets, where they appear, and regeneration.
 
 ## Music and sound
 
@@ -190,10 +201,10 @@ src/battle.cpp      Battlefield, units, orders, morale, melee/missile, routs, re
 src/main.cpp        raylib client: start screen, campaign map, 3D battle screen, UI, camera, input
 src/updater.hpp/.cpp  GitHub release update check, download/stage, install helper
 tests/              Headless campaign and battle tests
-tools/              Map/audio/art generators; Windows cross-build and Linux desktop installers; data provenance
-assets/fonts/       DejaVu fonts (third-party, licensed separately)
+tools/              Map/audio/art/title-art generators; Windows cross-build and Linux desktop installers; data provenance
+assets/fonts/       DejaVu, Cinzel, Cinzel Decorative and EB Garamond fonts (third-party, licensed separately)
 assets/audio/       Original synthesized music and sound effects
-assets/ui/          Original faction crests and company icons (PNG)
+assets/ui/          Original crests/icons/UI textures; public-domain title painting
 docs/               Design, art, audio, data sources, patterns review, clean-room notes, screenshots
 CMakeLists.txt      C++20 + raylib build, tests
 RELEASE_NOTES.md    Release 1 scope, verification and known limitations
@@ -201,14 +212,14 @@ RELEASE_NOTES.md    Release 1 scope, verification and known limitations
 
 ## Release 1
 
-Release 1 is a small, complete game; v1.0.2 adds the auto-updater, the Windows build and the army terminology cleanup. Included:
+Release 1 is a small, complete game; v1.1.0 adds the period interface and playtest fixes; v1.0.2 added the auto-updater, Windows build and army terminology cleanup. Included:
 
 - 3D campaign map from day one (no 2D fallback), with visible terrain, provinces, settlements, armies and borders.
 - Turn-based campaign: choose one of four powers, move multiple armies, muster, collect income, resolve or fight battles, win by taking the enemy capitals.
 - 3D real-time battles: pike blocks, swords, crossbows and horse in company formations; flanking, morale, charges, routs, terrain; auto-resolve available.
 - Campaign/battle handoff: a player attack can be fought or auto-resolved; losses and province ownership return to the campaign.
 - Save/load for the campaign (v2 format; v1 saves accepted).
-- Original low-poly 3D art, original 2D crest/icon art, original music/sound and UI; no Total War assets.
+- Original low-poly 3D art, original 2D crest/icon/UI art, original music/sound and UI, with a public-domain title painting and OFL fonts; no Total War assets.
 - Public source under the licence below; Linux and Windows x86_64 builds; automatic release updates from the title screen.
 
 **Not in Release 1** (post-release): agents, sieges, diplomacy, naval movement; artillery and deeper formation/cohesion mechanics; proactively multi-army AI; a settings screen; sculpted 3D models and animations; autosave/save slots. The full scope, verification record and limitations are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
@@ -219,7 +230,7 @@ See [docs/DESIGN.md](docs/DESIGN.md) and [docs/INSPIRATION.md](docs/INSPIRATION.
 
 **The Italian Wars** is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement** — the same terms used by the author's other public projects. In short: free to use, copy, share and adapt; derivatives must use the same terms; complete source must be available to recipients; nothing may be sold, charged for, paywalled or ad-gated. Read the full [LICENSE](LICENSE) for the exact terms and the legal code.
 
-Third-party components (raylib, DejaVu fonts, Natural Earth data, build tooling) keep their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [assets/fonts/LICENSE-DejaVu.txt](assets/fonts/LICENSE-DejaVu.txt) and [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
+Third-party components (raylib, DejaVu fallback fonts, Cinzel/Cinzel Decorative/EB Garamond fonts, the public-domain Uccello title painting, Natural Earth data and build tooling) keep their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [assets/fonts/LICENSE-DejaVu.txt](assets/fonts/LICENSE-DejaVu.txt) and [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 
 This is free/gratis, source-available and share-alike. It is not OSI/FSF "open source" in the strict sense, because of the non-commercial and no-price terms; the project describes itself that way honestly.
 

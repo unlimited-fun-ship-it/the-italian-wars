@@ -37,7 +37,18 @@ const Color kInkText = {17, 23, 22, 255};
 const Color kWaterTop = {17, 29, 34, 255};
 const Color kWaterBottom = {83, 92, 77, 255};
 
+// Renaissance dispatch palette: vellum, sepia ink, old gold, dark walnut.
+const Color kVellum = {226, 210, 173, 255};
+const Color kVellumDark = {196, 174, 132, 255};
+const Color kSepiaInk = {43, 31, 21, 255};
+const Color kSepiaDim = {99, 76, 51, 255};
+const Color kSepiaGold = {128, 86, 27, 255};
+const Color kWalnut = {40, 28, 19, 255};
+const Color kWalnutEdge = {92, 67, 39, 255};
+const Color kOldGold = {201, 161, 83, 255};
+
 struct Fonts {
+    Font display = {};
     Font serif = {};
     Font sans = {};
     Font sans_bold = {};
@@ -47,6 +58,11 @@ struct Fonts {
 struct ArtState {
     Texture2D crests[4] = {};
     Texture2D icons[4] = {};
+    Texture2D wood = {};
+    Texture2D parchment = {};
+    Texture2D title_background = {};
+    Texture2D corners[4] = {};
+    Texture2D divider = {};
 };
 
 struct CameraRig {
@@ -109,6 +125,7 @@ AudioState g_audio;
 ArtState g_art;
 TerrainScene g_scene;
 std::string g_asset_root = "assets";
+std::vector<int> g_terrain_owners;
 
 Color to_color(Rgb c, unsigned char alpha = 255) {
     return Color{c.r, c.g, c.b, alpha};
@@ -155,9 +172,21 @@ void load_fonts() {
         root = directory + "assets";
     }
     g_asset_root = root;
-    g_fonts.serif = load_font_file(root + "/fonts/DejaVuSerif-Bold.ttf", 64);
-    g_fonts.sans = load_font_file(root + "/fonts/DejaVuSans.ttf", 64);
-    g_fonts.sans_bold = load_font_file(root + "/fonts/DejaVuSans-Bold.ttf", 64);
+    // Period faces (SIL OFL) for the Renaissance-dispatch look; fall back to
+    // the earlier DejaVu faces if a font is missing.
+    const auto load_with_fallback = [&](const std::string& primary, const std::string& fallback, int size) {
+        if (FileExists((root + "/fonts/" + primary).c_str())) {
+            return load_font_file(root + "/fonts/" + primary, size);
+        }
+        return load_font_file(root + "/fonts/" + fallback, size);
+    };
+    g_fonts.display = load_with_fallback("CinzelDecorative-Bold.ttf", "DejaVuSerif-Bold.ttf", 96);
+    g_fonts.serif = load_with_fallback("Cinzel.ttf", "DejaVuSerif-Bold.ttf", 64);
+    g_fonts.sans = load_with_fallback("EBGaramond.ttf", "DejaVuSans.ttf", 64);
+    // Labels, buttons and numbers use the Garamond face: at UI sizes Cinzel's
+    // wide capitals became too small and airy for buttons; Cinzel stays for
+    // headings, map labels and the big numbers that suit engraved capitals.
+    g_fonts.sans_bold = load_with_fallback("EBGaramond.ttf", "DejaVuSans-Bold.ttf", 64);
     g_fonts.loaded = true;
 }
 
@@ -176,6 +205,20 @@ void load_art() {
             SetTextureFilter(g_art.icons[i], TEXTURE_FILTER_BILINEAR);
         }
     }
+    const auto load_ui_texture = [&](Texture2D& texture, const std::string& name) {
+        texture = LoadTexture((g_asset_root + "/ui/" + name).c_str());
+        if (IsTextureValid(texture)) {
+            SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
+        }
+    };
+    load_ui_texture(g_art.wood, "wood.jpg");
+    load_ui_texture(g_art.parchment, "parchment.jpg");
+    load_ui_texture(g_art.title_background, "title_background.jpg");
+    load_ui_texture(g_art.divider, "divider.png");
+    load_ui_texture(g_art.corners[0], "corner_tl.png");
+    load_ui_texture(g_art.corners[1], "corner_tr.png");
+    load_ui_texture(g_art.corners[2], "corner_bl.png");
+    load_ui_texture(g_art.corners[3], "corner_br.png");
 }
 
 void set_window_icon() {
@@ -196,6 +239,13 @@ void unload_art() {
         if (IsTextureValid(g_art.icons[i])) UnloadTexture(g_art.icons[i]);
         g_art.crests[i] = Texture2D{};
         g_art.icons[i] = Texture2D{};
+    }
+    for (Texture2D* texture : {&g_art.wood, &g_art.parchment, &g_art.title_background, &g_art.divider,
+                               &g_art.corners[0], &g_art.corners[1], &g_art.corners[2], &g_art.corners[3]}) {
+        if (IsTextureValid(*texture)) {
+            UnloadTexture(*texture);
+        }
+        *texture = Texture2D{};
     }
 }
 
@@ -365,6 +415,113 @@ void draw_panel(Rectangle rect, Color fill, Color border, float roundness = 0.12
     DrawRectangleRoundedLinesEx(rect, roundness, 8, 1.0f, border);
 }
 
+void draw_text_centered_shadow(Font font, const std::string& text, float center_x, float y, float size, Color color,
+                               float spacing = 0.4f, float offset = 2.0f) {
+    draw_text_centered(font, text, center_x + offset, y + offset, size, Fade(Color{0, 0, 0, 255}, 0.72f), spacing);
+    draw_text_centered(font, text, center_x, y, size, color, spacing);
+}
+
+void draw_texture_rect(Rectangle rect, Texture2D texture, Color fallback, Color tint = WHITE) {
+    if (IsTextureValid(texture)) {
+        DrawTexturePro(texture,
+                       Rectangle{0.0f, 0.0f, static_cast<float>(texture.width), static_cast<float>(texture.height)},
+                       rect, Vector2{0.0f, 0.0f}, 0.0f, tint);
+    } else {
+        DrawRectangleRec(rect, fallback);
+    }
+}
+
+void draw_texture_cover(Texture2D texture, int width, int height, Color tint) {
+    if (!IsTextureValid(texture)) {
+        return;
+    }
+    const float target_aspect = static_cast<float>(width) / static_cast<float>(height);
+    const float image_aspect = static_cast<float>(texture.width) / static_cast<float>(texture.height);
+    Rectangle source{0.0f, 0.0f, static_cast<float>(texture.width), static_cast<float>(texture.height)};
+    if (image_aspect > target_aspect) {
+        source.width = static_cast<float>(texture.height) * target_aspect;
+        source.x = (static_cast<float>(texture.width) - source.width) * 0.5f;
+    } else if (image_aspect < target_aspect) {
+        source.height = static_cast<float>(texture.width) / target_aspect;
+        source.y = (static_cast<float>(texture.height) - source.height) * 0.5f;
+    }
+    DrawTexturePro(texture, source, Rectangle{0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)},
+                   Vector2{0.0f, 0.0f}, 0.0f, tint);
+}
+
+void draw_corner_ornaments(Rectangle rect, float size, Color tint) {
+    if (!IsTextureValid(g_art.corners[0])) {
+        return;
+    }
+    const Rectangle tl{rect.x, rect.y, size, size};
+    const Rectangle tr{rect.x + rect.width - size, rect.y, size, size};
+    const Rectangle bl{rect.x, rect.y + rect.height - size, size, size};
+    const Rectangle br{rect.x + rect.width - size, rect.y + rect.height - size, size, size};
+    const Rectangle source{0.0f, 0.0f, 128.0f, 128.0f};
+    DrawTexturePro(g_art.corners[0], source, tl, Vector2{0.0f, 0.0f}, 0.0f, tint);
+    DrawTexturePro(g_art.corners[1], source, tr, Vector2{0.0f, 0.0f}, 0.0f, tint);
+    DrawTexturePro(g_art.corners[2], source, bl, Vector2{0.0f, 0.0f}, 0.0f, tint);
+    DrawTexturePro(g_art.corners[3], source, br, Vector2{0.0f, 0.0f}, 0.0f, tint);
+}
+
+void draw_wood_panel(Rectangle rect, Color border = kOldGold, bool ornaments = false, float ornament_size = 44.0f,
+                     float darken = 0.18f) {
+    draw_texture_rect(rect, g_art.wood, Color{24, 18, 13, 248});
+    if (darken > 0.0f) {
+        DrawRectangleRec(rect, Fade(Color{0, 0, 0, 255}, darken));
+    }
+    DrawRectangleLinesEx(rect, 2.0f, border);
+    DrawRectangleLinesEx(Rectangle{rect.x + 5.0f, rect.y + 5.0f, rect.width - 10.0f, rect.height - 10.0f}, 1.0f,
+                         Fade(border, 0.55f));
+    if (ornaments) {
+        draw_corner_ornaments(rect, ornament_size, WHITE);
+    }
+}
+
+void draw_parchment_panel(Rectangle rect, Color border = kSepiaGold) {
+    draw_texture_rect(rect, g_art.parchment, kVellum, Color{255, 250, 236, 255});
+    DrawRectangleLinesEx(rect, 2.0f, border);
+    DrawRectangleLinesEx(Rectangle{rect.x + 5.0f, rect.y + 5.0f, rect.width - 10.0f, rect.height - 10.0f}, 1.0f,
+                         Fade(border, 0.65f));
+    // A faint inner shadow gives the vellum a mounted, framed feel.
+    DrawRectangleLinesEx(Rectangle{rect.x + 7.0f, rect.y + 7.0f, rect.width - 14.0f, rect.height - 14.0f}, 2.0f,
+                         Fade(Color{92, 63, 33, 255}, 0.12f));
+}
+
+void draw_ornamental_divider(float center_x, float y, float width) {
+    if (!IsTextureValid(g_art.divider)) {
+        return;
+    }
+    const float height = 16.0f;
+    DrawTexturePro(g_art.divider, Rectangle{0.0f, 0.0f, static_cast<float>(g_art.divider.width),
+                                           static_cast<float>(g_art.divider.height)},
+                   Rectangle{center_x - width * 0.5f, y, width, height}, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+}
+
+void draw_wood_bar(int width, int height) {
+    const Rectangle rect{0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)};
+    draw_texture_rect(rect, g_art.wood, Color{13, 10, 8, 245}, Color{255, 246, 232, 255});
+    DrawRectangle(0, 0, width, height, Fade(Color{5, 8, 9, 255}, 0.20f));
+    DrawRectangle(0, 0, width, 2, Color{7, 9, 8, 255});
+    DrawRectangle(0, height - 3, width, 2, kOldGold);
+    DrawRectangle(0, height - 1, width, 1, Fade(kAmberBright, 0.65f));
+}
+
+void draw_title_backdrop(int width, int height) {
+    if (IsTextureValid(g_art.title_background)) {
+        draw_texture_cover(g_art.title_background, width, height, Color{255, 244, 228, 255});
+        // Keep the painting visible but quiet behind cards and text.
+        DrawRectangle(0, 0, width, height, Color{6, 9, 10, 118});
+        DrawRectangleGradientV(0, 0, width, static_cast<int>(height * 0.34f), Color{5, 8, 9, 190}, Color{5, 8, 9, 0});
+        DrawRectangleGradientV(0, static_cast<int>(height * 0.66f), width, static_cast<int>(height * 0.34f),
+                               Color{5, 8, 9, 0}, Color{5, 8, 9, 205});
+    } else {
+        DrawRectangleGradientV(0, 0, width, height, Color{7, 13, 15, 255}, Color{31, 36, 29, 255});
+        DrawRectangle(0, 0, width, 4, kAmber);
+        DrawRectangleGradientV(0, 0, width, 150, Fade(kAmber, 0.06f), Fade(kInk, 0.0f));
+    }
+}
+
 bool point_in(Rectangle rect, Vector2 point) {
     return CheckCollisionPointRec(point, rect);
 }
@@ -398,7 +555,10 @@ Color terrain_color(const World& world, int cx, int cz) {
 
     const int owner = world.provinces[static_cast<std::size_t>(province_id)].owner;
     const Color faction = to_color(world.factions[static_cast<std::size_t>(owner)].color);
-    const float tint = h < 0.9f ? 0.30f : 0.46f;
+    // Strong enough that a captured province clearly changes colour, even on
+    // the green hills and pale fields where the terrain base would overpower a
+    // light wash of the faction colour.
+    const float tint = h < 0.9f ? 0.42f : 0.58f;
     Color color = mix_color(base, faction, tint);
     const float variation = 0.94f + 0.06f * std::sin(static_cast<float>(cx) * 0.37f + static_cast<float>(cz) * 0.61f);
     color = shade(color, variation);
@@ -470,6 +630,45 @@ Model build_terrain(const World& world, Shader shader) {
     Model model = LoadModelFromMesh(mesh);
     model.materials[0].shader = shader;
     return model;
+}
+
+// The map mesh stores one political colour per cell in its vertex-colour
+// buffer. Ownership changes after a battle, an AI turn, a load or a new
+// campaign; compare the owner list and refresh only that buffer when it has
+// changed, so captured provinces visibly take the new power's colour. This is
+// cheaper than rebuilding the whole terrain model and keeps the shader alive.
+void sync_terrain_ownership(const World& world) {
+    std::vector<int> owners;
+    owners.reserve(world.provinces.size());
+    for (const Province& province : world.provinces) {
+        owners.push_back(province.owner);
+    }
+    if (owners == g_terrain_owners) {
+        return;
+    }
+    g_terrain_owners = std::move(owners);
+    if (g_scene.terrain.meshCount <= 0 || g_scene.terrain.meshes == nullptr) {
+        return;
+    }
+    Mesh& mesh = g_scene.terrain.meshes[0];
+    const int expected = kMapW * kMapH * 6;
+    if (mesh.vertexCount != expected || mesh.colors == nullptr) {
+        return;
+    }
+    std::size_t vertex = 0;
+    for (int cz = 0; cz < kMapH; ++cz) {
+        for (int cx = 0; cx < kMapW; ++cx) {
+            const Color color = terrain_color(world, cx, cz);
+            for (int corner = 0; corner < 6; ++corner) {
+                mesh.colors[vertex * 4 + 0] = color.r;
+                mesh.colors[vertex * 4 + 1] = color.g;
+                mesh.colors[vertex * 4 + 2] = color.b;
+                mesh.colors[vertex * 4 + 3] = 255;
+                ++vertex;
+            }
+        }
+    }
+    UpdateMeshBuffer(mesh, 3, mesh.colors, mesh.vertexCount * 4, 0);
 }
 
 const char* kTerrainVertexShader = R"GLSL(
@@ -641,7 +840,9 @@ void pan_camera(CameraRig& rig, float dt) {
         return;
     }
     forward = Vector3Normalize(forward);
-    const Vector3 right = Vector3Normalize(Vector3{forward.z, 0.0f, -forward.x});
+    // Screen-right for a camera looking along `forward`: with forward = (0,0,-1)
+    // this is (1,0,0), so D/Right pans the view right and A/Left pans left.
+    const Vector3 right = Vector3Normalize(Vector3{-forward.z, 0.0f, forward.x});
     const float speed = 30.0f * dt;
 
     if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) {
@@ -819,7 +1020,7 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
         const bool is_selected = province.id == selected;
         const bool is_capital = province.capital;
         const bool is_reachable = std::find(reachable.begin(), reachable.end(), province.id) != reachable.end();
-        const float font_size = (is_capital || is_selected) ? 17.0f : 16.0f;
+        const float font_size = (is_capital || is_selected) ? 20.0f : 18.5f;
         const Vector2 label_size = measure(g_fonts.serif, province.settlement, font_size, 0.25f);
         const float marker_width = is_capital ? 14.0f : 0.0f;
         Label label;
@@ -897,7 +1098,7 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
                              : (label.reachable ? kAmberBright
                                                 : (label.capital ? Fade(kAmber, 0.50f) : kPanelBorder));
         const Color fill = label.selected ? kAmber
-                           : (label.reachable ? Color{24, 31, 27, 240} : Color{11, 18, 18, 225});
+                           : (label.reachable ? Color{37, 28, 18, 242} : Color{25, 18, 13, 232});
         draw_panel(label.rect, fill, border, 0.28f);
         if (label.capital) {
             DrawPoly(Vector2{label.rect.x + 15.0f, label.rect.y + label.rect.height * 0.5f}, 4, 4.2f, 45.0f,
@@ -905,7 +1106,7 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
         }
         const Color text_color = label.selected ? kInkText
                                 : (label.capital || label.reachable ? kAmberBright : kSand);
-        const float font_size = (label.capital || label.selected) ? 17.0f : 16.0f;
+        const float font_size = (label.capital || label.selected) ? 20.0f : 18.5f;
         draw_text(g_fonts.serif, province.settlement,
                   Vector2{label.rect.x + 10.0f + (label.capital ? 14.0f : 0.0f), label.rect.y + 5.0f},
                   font_size, text_color, 0.25f);
@@ -930,13 +1131,13 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
             const int army_index = army_at(world, selected, player);
             if (army_index >= 0 && selected_army != army_index) {
                 ui.show_army_button = true;
-                ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 160.0f, 170.0f, 28.0f};
+                ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 158.0f, 170.0f, 32.0f};
             }
             const bool at_capital = selected == world.factions[static_cast<std::size_t>(player)].capital_province;
             if (at_capital && can_muster(world, player)) {
                 ui.show_muster_button = true;
                 ui.muster_button = Rectangle{ui.province_panel.x + ui.province_panel.width - 20.0f - 184.0f,
-                                             ui.province_panel.y + 160.0f, 184.0f, 28.0f};
+                                             ui.province_panel.y + 158.0f, 184.0f, 32.0f};
             }
         }
     }
@@ -960,21 +1161,25 @@ bool pointer_over_ui(const UiState& ui, Vector2 mouse) {
 }
 
 void draw_action_button(Rectangle rect, const std::string& label, bool hovered, bool primary) {
-    const Color fill = hovered ? kAmber : (primary ? Color{30, 31, 24, 245} : Color{16, 24, 24, 235});
-    const Color border = hovered ? kAmberBright : Fade(kAmber, 0.75f);
+    const Color fill = hovered ? kAmber : (primary ? Color{37, 27, 17, 250} : Color{24, 18, 12, 242});
+    const Color border = hovered ? kAmberBright : Fade(kOldGold, 0.85f);
     const Color text = hovered ? kInkText : (primary ? kAmberBright : kSand);
-    DrawRectangleRounded(rect, 0.30f, 8, fill);
-    DrawRectangleRoundedLinesEx(rect, 0.30f, 8, 1.0f, border);
-    draw_text_centered(g_fonts.sans_bold, label, rect.x + rect.width * 0.5f, rect.y + 7.0f, 12.0f, text, 0.9f);
+    DrawRectangleRounded(Rectangle{rect.x, rect.y + 2.0f, rect.width, rect.height}, 0.22f, 8, Fade(Color{0, 0, 0, 255}, 0.35f));
+    DrawRectangleRounded(rect, 0.22f, 8, fill);
+    DrawRectangleRoundedLinesEx(rect, 0.22f, 8, 1.4f, border);
+    DrawLineEx(Vector2{rect.x + 10.0f, rect.y + 5.0f}, Vector2{rect.x + rect.width - 10.0f, rect.y + 5.0f}, 1.0f,
+               Fade(kSand, primary || hovered ? 0.45f : 0.25f));
+    const float label_size = rect.height >= 44.0f ? 16.0f : 14.0f;
+    const Vector2 label_extent = measure(g_fonts.sans_bold, label, label_size, 1.1f);
+    draw_text_centered(g_fonts.sans_bold, label, rect.x + rect.width * 0.5f,
+                       rect.y + (rect.height - label_extent.y) * 0.5f, label_size, text, 1.1f);
 }
 
 void draw_top_bar(const World& world, int width) {
     const Faction& faction = world.factions[static_cast<std::size_t>(world.player_faction)];
     const Color faction_color = to_color(faction.color);
 
-    DrawRectangle(0, 0, width, 76, Color{9, 15, 17, 238});
-    DrawRectangle(0, 75, width, 1, Fade(kAmber, 0.55f));
-    DrawRectangle(0, 0, width, 2, Color{5, 8, 9, 255});
+    draw_wood_bar(width, 76);
 
     const Vector2 crest_center{38.0f, 38.0f};
     if (!draw_crest(world.player_faction, crest_center.x, crest_center.y, 48.0f)) {
@@ -984,26 +1189,26 @@ void draw_top_bar(const World& world, int width) {
         draw_text_centered(g_fonts.serif, std::string(1, faction.name[0]), crest_center.x, crest_center.y - 14.0f, 23.0f, kInkText);
     }
 
-    draw_text(g_fonts.serif, "THE ITALIAN WARS", Vector2{72.0f, 10.0f}, 22.0f, kSand, 1.8f);
-    draw_text(g_fonts.sans, faction.name, Vector2{74.0f, 45.0f}, 15.0f, faction_color, 0.5f);
+    draw_text(g_fonts.serif, "THE ITALIAN WARS", Vector2{72.0f, 8.0f}, 23.0f, kSand, 1.8f);
+    draw_text(g_fonts.sans, faction.name, Vector2{74.0f, 45.0f}, 17.5f, mix_color(faction_color, kSand, 0.35f), 0.5f);
     DrawCircleV(Vector2{64.0f, 51.5f}, 3.0f, kAmber);
 
     if (width >= 1280) {
-        draw_text_centered(g_fonts.serif, "ITALY", static_cast<float>(width) * 0.5f, 14.0f, 18.0f, kAmber, 2.2f);
+        draw_text_centered(g_fonts.serif, "ITALY", static_cast<float>(width) * 0.5f, 12.0f, 20.0f, kAmber, 2.2f);
         const std::string date = std::to_string(world.year) + "  -  " + season_name(world.season);
-        draw_text_centered(g_fonts.sans, date, static_cast<float>(width) * 0.5f, 43.0f, 14.0f, kSandDim, 0.7f);
+        draw_text_centered(g_fonts.sans, date, static_cast<float>(width) * 0.5f, 42.0f, 16.0f, kSandDim, 0.7f);
     }
 
     const float stats_right = static_cast<float>(width) - 26.0f;
     const float provinces_x = stats_right - 132.0f;
     const float treasury_x = provinces_x - 190.0f;
 
-    draw_text(g_fonts.sans_bold, "TREASURY", Vector2{treasury_x, 13.0f}, 10.0f, kSandDim, 1.2f);
-    draw_text(g_fonts.sans_bold, std::to_string(faction.treasury), Vector2{treasury_x, 29.0f}, 28.0f, kSand, 0.2f);
-    draw_text(g_fonts.sans, "+" + std::to_string(faction.income) + " / turn", Vector2{treasury_x + 78.0f, 39.0f}, 12.0f, kAmber, 0.2f);
+    draw_text(g_fonts.sans_bold, "TREASURY", Vector2{treasury_x, 12.0f}, 13.0f, kSand, 1.2f);
+    draw_text(g_fonts.sans_bold, std::to_string(faction.treasury), Vector2{treasury_x, 29.0f}, 29.0f, kSand, 0.2f);
+    draw_text(g_fonts.sans, "+" + std::to_string(faction.income) + " / turn", Vector2{treasury_x + 82.0f, 40.0f}, 14.0f, kAmber, 0.2f);
 
-    draw_text(g_fonts.sans_bold, "PROVINCES", Vector2{provinces_x, 13.0f}, 10.0f, kSandDim, 1.2f);
-    draw_text(g_fonts.sans_bold, std::to_string(faction.province_count) + " / 12", Vector2{provinces_x, 29.0f}, 25.0f, kSand, 0.2f);
+    draw_text(g_fonts.sans_bold, "PROVINCES", Vector2{provinces_x, 12.0f}, 13.0f, kSand, 1.2f);
+    draw_text(g_fonts.sans_bold, std::to_string(faction.province_count) + " / 12", Vector2{provinces_x, 29.0f}, 26.0f, kSand, 0.2f);
 }
 
 void draw_end_turn_button(const UiState& ui, Vector2 mouse, bool& hovered) {
@@ -1011,8 +1216,11 @@ void draw_end_turn_button(const UiState& ui, Vector2 mouse, bool& hovered) {
     const Color fill = hovered ? kAmberBright : kAmber;
     DrawRectangleRounded(Rectangle{ui.end_turn.x, ui.end_turn.y + 3.0f, ui.end_turn.width, ui.end_turn.height}, 0.18f, 8, Fade(Color{0, 0, 0, 255}, 0.30f));
     DrawRectangleRounded(ui.end_turn, 0.18f, 8, fill);
-    DrawRectangleRoundedLinesEx(ui.end_turn, 0.18f, 8, 1.2f, hovered ? kSand : Fade(kAmberBright, 0.65f));
-    draw_text_centered(g_fonts.sans_bold, "END TURN", ui.end_turn.x + ui.end_turn.width * 0.5f, ui.end_turn.y + 15.0f, 17.0f, kInkText, 1.4f);
+    DrawRectangleRoundedLinesEx(ui.end_turn, 0.18f, 8, 1.6f, hovered ? kSand : Fade(kAmberBright, 0.65f));
+    DrawLineEx(Vector2{ui.end_turn.x + 18.0f, ui.end_turn.y + 7.0f}, Vector2{ui.end_turn.x + ui.end_turn.width - 18.0f, ui.end_turn.y + 7.0f}, 1.0f, Fade(kSand, 0.55f));
+    const Vector2 end_extent = measure(g_fonts.sans_bold, "END TURN", 19.0f, 1.6f);
+    draw_text_centered(g_fonts.sans_bold, "END TURN", ui.end_turn.x + ui.end_turn.width * 0.5f,
+                       ui.end_turn.y + (ui.end_turn.height - end_extent.y) * 0.5f, 19.0f, kInkText, 1.6f);
 }
 
 void draw_province_panel(const World& world, const UiState& ui, int selected, int selected_army) {
@@ -1023,33 +1231,36 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
     const Faction& owner = world.factions[static_cast<std::size_t>(province.owner)];
     const Color owner_color = to_color(owner.color);
 
-    draw_panel(ui.province_panel, kPanel, kPanelBorder, 0.09f);
-    DrawRectangleRounded(Rectangle{ui.province_panel.x, ui.province_panel.y, 5.0f, ui.province_panel.height}, 0.25f, 5, owner_color);
+    draw_parchment_panel(ui.province_panel);
+    DrawRectangle(ui.province_panel.x + 2.0f, ui.province_panel.y + 2.0f, 6.0f, ui.province_panel.height - 4.0f, owner_color);
+    DrawRectangle(ui.province_panel.x + 8.0f, ui.province_panel.y + 2.0f, 1.0f, ui.province_panel.height - 4.0f,
+                  Fade(kSepiaInk, 0.55f));
 
-    const float x = ui.province_panel.x + 22.0f;
+    const float x = ui.province_panel.x + 24.0f;
     const float y = ui.province_panel.y + 12.0f;
-    draw_text(g_fonts.sans_bold, province.name, Vector2{x, y}, 10.0f, kSandDim, 1.6f);
-    draw_text(g_fonts.serif, province.settlement, Vector2{x, y + 15.0f}, 30.0f, kSand, 0.3f);
+    draw_text(g_fonts.sans_bold, province.name, Vector2{x, y}, 12.0f, kSepiaDim, 1.6f);
+    draw_text(g_fonts.serif, province.settlement, Vector2{x, y + 15.0f}, 34.0f, kSepiaInk, 0.3f);
 
     const std::string owner_label = owner.name;
-    const Vector2 owner_size = measure(g_fonts.sans, owner_label, 13.0f, 0.3f);
-    const Rectangle owner_pill{ui.province_panel.x + ui.province_panel.width - owner_size.x - 44.0f, y + 11.0f,
-                               owner_size.x + 28.0f, 28.0f};
-    DrawRectangleRounded(owner_pill, 0.5f, 8, Fade(owner_color, 0.22f));
-    DrawRectangleRoundedLinesEx(owner_pill, 0.5f, 8, 1.0f, Fade(owner_color, 0.8f));
-    DrawCircleV(Vector2{owner_pill.x + 11.0f, owner_pill.y + 14.0f}, 4.0f, owner_color);
-    draw_text(g_fonts.sans, owner_label, Vector2{owner_pill.x + 20.0f, owner_pill.y + 6.0f}, 13.0f, kSand, 0.3f);
+    const Vector2 owner_size = measure(g_fonts.sans, owner_label, 16.0f, 0.3f);
+    const Rectangle owner_pill{ui.province_panel.x + ui.province_panel.width - owner_size.x - 48.0f, y + 9.0f,
+                               owner_size.x + 32.0f, 32.0f};
+    DrawRectangleRounded(owner_pill, 0.5f, 8, kWalnut);
+    DrawRectangleRoundedLinesEx(owner_pill, 0.5f, 8, 1.2f, mix_color(owner_color, kOldGold, 0.35f));
+    DrawCircleV(Vector2{owner_pill.x + 12.0f, owner_pill.y + 16.0f}, 4.5f, owner_color);
+    draw_text(g_fonts.sans, owner_label, Vector2{owner_pill.x + 23.0f, owner_pill.y + 5.0f}, 16.0f, kSand, 0.3f);
 
-    DrawLineEx(Vector2{x, ui.province_panel.y + 71.0f}, Vector2{ui.province_panel.x + ui.province_panel.width - 20.0f, ui.province_panel.y + 71.0f}, 1.0f, Fade(kSandDim, 0.35f));
+    draw_ornamental_divider(ui.province_panel.x + ui.province_panel.width * 0.5f, ui.province_panel.y + 66.0f,
+                            ui.province_panel.width - 78.0f);
 
     const float stat_y = ui.province_panel.y + 83.0f;
     auto stat = [&](float at_x, const std::string& label, const std::string& value, Color color) {
-        draw_text(g_fonts.sans_bold, label, Vector2{at_x, stat_y}, 10.0f, kSandDim, 1.1f);
-        draw_text(g_fonts.sans_bold, value, Vector2{at_x, stat_y + 15.0f}, 20.0f, color, 0.2f);
+        draw_text(g_fonts.sans_bold, label, Vector2{at_x, stat_y}, 12.0f, kSepiaDim, 1.1f);
+        draw_text(g_fonts.sans_bold, value, Vector2{at_x, stat_y + 17.0f}, 25.0f, color, 0.2f);
     };
-    stat(x, "INCOME", "+" + std::to_string(province.income), kAmber);
-    stat(x + 96.0f, "GARRISON", std::to_string(province.garrison), kSand);
-    stat(x + 204.0f, "STATUS", province.capital ? "CAPITAL" : "PROVINCE", province.capital ? kAmberBright : kSand);
+    stat(x, "INCOME", "+" + std::to_string(province.income), kSepiaGold);
+    stat(x + 96.0f, "GARRISON", std::to_string(province.garrison), kSepiaInk);
+    stat(x + 204.0f, "STATUS", province.capital ? "CAPITAL" : "PROVINCE", kSepiaGold);
 
     const Army* army = nullptr;
     int army_index = -1;
@@ -1065,10 +1276,10 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
         const bool is_selected = army_index == selected_army;
         const std::string line = (is_selected ? "Selected: " : "Army: ") + army->name + "  -  " +
                                  std::to_string(army->strength) + "  |  moves " + std::to_string(army->moves_left);
-        draw_text(g_fonts.sans, line, Vector2{x, ui.province_panel.y + 132.0f}, 12.0f,
-                  is_selected ? kAmberBright : kSandDim, 0.2f);
+        draw_text(g_fonts.sans, line, Vector2{x, ui.province_panel.y + 133.0f}, 16.0f,
+                  is_selected ? kSepiaGold : kSepiaDim, 0.2f);
     } else {
-        draw_text(g_fonts.sans, "No army in the field", Vector2{x, ui.province_panel.y + 132.0f}, 12.0f, kSandDim, 0.2f);
+        draw_text(g_fonts.sans, "No army in the field", Vector2{x, ui.province_panel.y + 133.0f}, 16.0f, kSepiaDim, 0.2f);
     }
 }
 
@@ -1089,8 +1300,11 @@ void draw_controls_hint(float width, float height) {
     const Vector2 size = measure(g_fonts.sans, hint, 12.0f, 0.4f);
     const float x = width * 0.5f - size.x * 0.5f;
     const float y = height - 28.0f;
-    DrawRectangleRounded(Rectangle{x - 14.0f, y - 7.0f, size.x + 28.0f, 26.0f}, 0.5f, 8, Fade(kInk, 0.62f));
-    draw_text(g_fonts.sans, hint, Vector2{x, y}, 12.0f, Fade(kSand, 0.82f), 0.4f);
+    const Rectangle bar{x - 14.0f, y - 7.0f, size.x + 28.0f, 26.0f};
+    draw_texture_rect(bar, g_art.wood, Color{20, 15, 11, 220}, Color{255, 245, 230, 255});
+    DrawRectangleRec(bar, Fade(Color{5, 8, 9, 255}, 0.30f));
+    DrawRectangleLinesEx(bar, 1.0f, Fade(kOldGold, 0.55f));
+    draw_text(g_fonts.sans, hint, Vector2{x, y}, 13.5f, Fade(kSand, 0.95f), 0.4f);
 }
 
 void draw_toast(const std::string& text, float alpha) {
@@ -1099,9 +1313,13 @@ void draw_toast(const std::string& text, float alpha) {
     }
     const float width = static_cast<float>(GetScreenWidth());
     const Vector2 size = measure(g_fonts.sans_bold, text, 15.0f, 0.5f);
-    Rectangle rect{width * 0.5f - size.x * 0.5f - 20.0f, 94.0f, size.x + 40.0f, 40.0f};
-    draw_panel(rect, Fade(kInk, 0.88f * alpha), Fade(kAmber, 0.55f * alpha), 0.45f);
-    draw_text(g_fonts.sans_bold, text, Vector2{rect.x + 20.0f, rect.y + 11.0f}, 15.0f, Fade(kSand, alpha), 0.5f);
+    Rectangle rect{width * 0.5f - size.x * 0.5f - 24.0f, 92.0f, size.x + 48.0f, 42.0f};
+    draw_texture_rect(rect, g_art.wood, Color{20, 15, 11, 238}, Color{255, 245, 230, 255});
+    DrawRectangleRec(rect, Fade(Color{5, 8, 9, 255}, 0.25f * alpha));
+    DrawRectangleLinesEx(rect, 1.5f, Fade(kOldGold, 0.85f * alpha));
+    DrawRectangleLinesEx(Rectangle{rect.x + 4.0f, rect.y + 4.0f, rect.width - 8.0f, rect.height - 8.0f}, 1.0f,
+                         Fade(kOldGold, 0.30f * alpha));
+    draw_text(g_fonts.sans_bold, text, Vector2{rect.x + 24.0f, rect.y + 12.0f}, 15.0f, Fade(kSand, alpha), 0.6f);
 }
 
 void draw_game_over(const World& world, const UiState& ui, Vector2 mouse) {
@@ -1115,14 +1333,15 @@ void draw_game_over(const World& world, const UiState& ui, Vector2 mouse) {
 
     DrawRectangle(0, 0, width, height, Color{4, 7, 8, 196});
     const Rectangle panel{static_cast<float>(width) * 0.5f - 390.0f, static_cast<float>(height) * 0.5f - 190.0f, 780.0f, 300.0f};
-    draw_panel(panel, Color{13, 20, 21, 250}, Fade(accent, 0.65f), 0.06f);
-    DrawRectangleRounded(Rectangle{panel.x, panel.y, panel.width, 6.0f}, 0.4f, 6, accent);
+    draw_wood_panel(panel, accent, true, 56.0f, 0.24f);
+    DrawRectangle(panel.x + 24.0f, panel.y + 3.0f, panel.width - 48.0f, 2.0f, accent);
 
-    draw_text_centered(g_fonts.serif, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, panel.y + 30.0f, 16.0f, kSandDim, 2.2f);
-    draw_text_centered(g_fonts.serif, victory ? "VICTORY" : "DEFEAT", static_cast<float>(width) * 0.5f, panel.y + 65.0f, 66.0f, accent, 4.0f);
+    draw_text_centered(g_fonts.sans_bold, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, panel.y + 27.0f, 16.0f, kSandDim, 2.4f);
+    draw_text_centered_shadow(g_fonts.display, victory ? "VICTORY" : "DEFEAT", static_cast<float>(width) * 0.5f, panel.y + 62.0f, 64.0f, accent, 3.4f, 2.0f);
+    draw_ornamental_divider(static_cast<float>(width) * 0.5f, panel.y + 136.0f, 420.0f);
     draw_text_centered(g_fonts.sans_bold, std::to_string(world.year) + "  -  " + season_name(world.season),
-                       static_cast<float>(width) * 0.5f, panel.y + 148.0f, 14.0f, kSandDim, 0.8f);
-    draw_text_centered(g_fonts.sans, world.result_reason, static_cast<float>(width) * 0.5f, panel.y + 180.0f, 17.0f, kSand, 0.3f);
+                       static_cast<float>(width) * 0.5f, panel.y + 154.0f, 16.0f, kSandDim, 0.8f);
+    draw_text_centered(g_fonts.sans, world.result_reason, static_cast<float>(width) * 0.5f, panel.y + 186.0f, 19.0f, kSand, 0.3f);
     draw_action_button(ui.restart_button, "NEW CAMPAIGN", point_in(ui.restart_button, mouse), true);
 }
 
@@ -1355,15 +1574,15 @@ void draw_battle_labels(const Battle& battle, const CameraRig& rig, int selected
         if (unit.routing) {
             text += "  ROUTING";
         }
-        const Vector2 size = measure(g_fonts.sans_bold, text, 13.0f, 0.3f);
+        const Vector2 size = measure(g_fonts.sans_bold, text, 15.0f, 0.3f);
         Label label;
         label.unit = unit.id;
         label.anchor = anchor;
         label.selected = unit.id == selected;
         label.color = color;
         label.priority = (unit.id == selected ? 1000 : (unit.side == BattleSide::Player ? 300 : 200)) - unit.id;
-        label.rect.width = size.x + 22.0f;
-        label.rect.height = 27.0f;
+        label.rect.width = size.x + 24.0f;
+        label.rect.height = 31.0f;
         candidates.push_back(label);
     }
     std::sort(candidates.begin(), candidates.end(), [](const Label& a, const Label& b) {
@@ -1405,11 +1624,11 @@ void draw_battle_labels(const Battle& battle, const CameraRig& rig, int selected
     for (const Label& label : placed) {
         const BattleUnit& unit = battle.units[static_cast<std::size_t>(label.unit)];
         const Color border = label.selected ? kAmberBright : Fade(label.color, 0.72f);
-        const Color fill = label.selected ? kAmber : Color{11, 18, 18, 232};
+        const Color fill = label.selected ? kAmber : Color{27, 20, 14, 236};
         draw_panel(label.rect, fill, border, 0.30f);
         const std::string text = unit.name + "  " + std::to_string(static_cast<int>(std::lround(unit.men))) +
                                  (unit.routing ? "  ROUTING" : "");
-        draw_text(g_fonts.sans_bold, text, Vector2{label.rect.x + 10.0f, label.rect.y + 6.0f}, 13.0f,
+        draw_text(g_fonts.sans_bold, text, Vector2{label.rect.x + 11.0f, label.rect.y + 6.0f}, 15.0f,
                   label.selected ? kInkText : kSand, 0.3f);
         const float fraction = unit.initial_men > 0.0f ? std::clamp(unit.men / unit.initial_men, 0.0f, 1.0f) : 0.0f;
         DrawRectangleRec(Rectangle{label.rect.x + 5.0f, label.rect.y + label.rect.height - 4.0f, label.rect.width - 10.0f, 2.5f},
@@ -1424,9 +1643,7 @@ Rectangle battle_continue_button(int width, int height) {
 }
 
 void draw_battle_top_bar(const Battle& battle, const BattleScreenInfo& info, int width) {
-    DrawRectangle(0, 0, width, 76, Color{9, 15, 17, 238});
-    DrawRectangle(0, 75, width, 1, Fade(kAmber, 0.55f));
-    DrawRectangle(0, 0, width, 2, Color{5, 8, 9, 255});
+    draw_wood_bar(width, 76);
 
     const Vector2 crest_center{38.0f, 38.0f};
     if (!draw_crest(info.attacker_faction_id, crest_center.x, crest_center.y, 48.0f)) {
@@ -1437,26 +1654,26 @@ void draw_battle_top_bar(const Battle& battle, const BattleScreenInfo& info, int
                            crest_center.x, crest_center.y - 14.0f, 23.0f, kInkText);
     }
 
-    draw_text(g_fonts.serif, "THE ITALIAN WARS", Vector2{72.0f, 10.0f}, 22.0f, kSand, 1.8f);
-    draw_text(g_fonts.sans, info.title, Vector2{74.0f, 45.0f}, 14.0f, kAmber, 1.0f);
+    draw_text(g_fonts.serif, "THE ITALIAN WARS", Vector2{72.0f, 8.0f}, 23.0f, kSand, 1.8f);
+    draw_text(g_fonts.sans, info.title, Vector2{74.0f, 45.0f}, 16.0f, kAmber, 1.0f);
 
     if (width >= 1280) {
         const std::string matchup = info.attacker_faction + "  vs  " + info.defender_faction;
-        draw_text_centered(g_fonts.serif, matchup, static_cast<float>(width) * 0.5f, 12.0f, 19.0f, kSand, 1.0f);
+        draw_text_centered(g_fonts.serif, matchup, static_cast<float>(width) * 0.5f, 10.0f, 21.0f, kSand, 1.0f);
         const std::string forces = info.attacker_name + "  vs  " + info.defender_name;
-        draw_text_centered(g_fonts.sans, forces, static_cast<float>(width) * 0.5f, 44.0f, 13.0f, kSandDim, 0.5f);
+        draw_text_centered(g_fonts.sans, forces, static_cast<float>(width) * 0.5f, 43.0f, 15.0f, kSandDim, 0.5f);
     }
 
     const int seconds = static_cast<int>(battle.elapsed);
     const int limit = static_cast<int>(battle.time_limit);
     char time_buffer[32];
     std::snprintf(time_buffer, sizeof(time_buffer), "%02d:%02d / %02d:%02d", seconds / 60, seconds % 60, limit / 60, limit % 60);
-    draw_text(g_fonts.sans_bold, "TIME", Vector2{static_cast<float>(width) - 155.0f, 13.0f}, 10.0f, kSandDim, 1.2f);
-    draw_text(g_fonts.sans_bold, time_buffer, Vector2{static_cast<float>(width) - 155.0f, 28.0f}, 21.0f, kSand, 0.3f);
+    draw_text(g_fonts.sans_bold, "TIME", Vector2{static_cast<float>(width) - 155.0f, 12.0f}, 13.0f, kSand, 1.2f);
+    draw_text(g_fonts.sans_bold, time_buffer, Vector2{static_cast<float>(width) - 155.0f, 28.0f}, 23.0f, kSand, 0.3f);
     const int player_men = static_cast<int>(std::lround(battle_side_men(battle, BattleSide::Player)));
     const int enemy_men = static_cast<int>(std::lround(battle_side_men(battle, BattleSide::Enemy)));
     const std::string men_line = "MEN  " + std::to_string(player_men) + "  -  " + std::to_string(enemy_men);
-    draw_text(g_fonts.sans, men_line, Vector2{static_cast<float>(width) - 155.0f, 54.0f}, 11.0f, kSandDim, 0.3f);
+    draw_text(g_fonts.sans, men_line, Vector2{static_cast<float>(width) - 155.0f, 54.0f}, 13.0f, kSandDim, 0.3f);
 
     // Small side markers under the matchup make the colours legible even
     // when the player's colour is close to the terrain.
@@ -1469,35 +1686,35 @@ void draw_battle_top_bar(const Battle& battle, const BattleScreenInfo& info, int
 
 void draw_battle_selected_panel(const Battle& battle, int selected, int height) {
     const Rectangle panel{24.0f, static_cast<float>(height) - 198.0f, 390.0f, 174.0f};
-    draw_panel(panel, kPanel, kPanelBorder, 0.09f);
-    const float x = panel.x + 22.0f;
+    draw_parchment_panel(panel);
+    const float x = panel.x + 24.0f;
     const float y = panel.y + 14.0f;
     if (selected < 0 || selected >= static_cast<int>(battle.units.size())) {
-        draw_text(g_fonts.sans_bold, "NO UNIT SELECTED", Vector2{x, y}, 10.0f, kSandDim, 1.2f);
-        draw_text(g_fonts.serif, "Choose a company", Vector2{x, y + 18.0f}, 24.0f, kSand, 0.3f);
-        draw_text(g_fonts.sans, "Click one of your units, then right-click", Vector2{x, y + 61.0f}, 12.0f, kSandDim, 0.2f);
-        draw_text(g_fonts.sans, "the ground to move or an enemy to attack.", Vector2{x, y + 79.0f}, 12.0f, kSandDim, 0.2f);
-        draw_text(g_fonts.sans, "SPACE pauses or resumes the battle.", Vector2{x, y + 106.0f}, 12.0f, kAmber, 0.2f);
+        draw_text(g_fonts.sans_bold, "NO UNIT SELECTED", Vector2{x, y}, 12.0f, kSepiaDim, 1.2f);
+        draw_text(g_fonts.serif, "Choose a company", Vector2{x, y + 18.0f}, 28.0f, kSepiaInk, 0.3f);
+        draw_text(g_fonts.sans, "Click one of your units, then right-click", Vector2{x, y + 62.0f}, 15.5f, kSepiaDim, 0.2f);
+        draw_text(g_fonts.sans, "the ground to move or an enemy to attack.", Vector2{x, y + 83.0f}, 15.5f, kSepiaDim, 0.2f);
+        draw_text(g_fonts.sans, "SPACE pauses or resumes the battle.", Vector2{x, y + 110.0f}, 15.5f, kSepiaGold, 0.2f);
         return;
     }
     const BattleUnit& unit = battle.units[static_cast<std::size_t>(selected)];
-    const Color side = unit.side == BattleSide::Player ? Color{86, 125, 196, 255} : Color{186, 86, 72, 255};
+    const Color side = unit.side == BattleSide::Player ? Color{42, 65, 104, 255} : Color{112, 42, 34, 255};
     if (!draw_unit_icon(static_cast<int>(unit.type), panel.x + panel.width - 58.0f, panel.y + 60.0f, 78.0f)) {
         // The text alone remains readable when the optional icon asset is missing.
     }
-    draw_text(g_fonts.sans_bold, unit.side == BattleSide::Player ? "YOUR COMPANY" : "ENEMY COMPANY", Vector2{x, y}, 10.0f, side, 1.2f);
-    draw_text(g_fonts.serif, unit.name, Vector2{x, y + 17.0f}, 25.0f, kSand, 0.3f);
+    draw_text(g_fonts.sans_bold, unit.side == BattleSide::Player ? "YOUR COMPANY" : "ENEMY COMPANY", Vector2{x, y}, 12.0f, side, 1.2f);
+    draw_text(g_fonts.serif, unit.name, Vector2{x, y + 16.0f}, 29.0f, kSepiaInk, 0.3f);
     const std::string line = std::string(battle_unit_type_name(unit.type)) + "   -   " +
                              std::to_string(static_cast<int>(std::lround(unit.men))) + " / " +
                              std::to_string(static_cast<int>(std::lround(unit.initial_men))) + " men";
-    draw_text(g_fonts.sans, line, Vector2{x, y + 56.0f}, 13.0f, kSandDim, 0.2f);
-    draw_text(g_fonts.sans_bold, "MORALE", Vector2{x, y + 84.0f}, 10.0f, kSandDim, 1.0f);
-    DrawRectangleRec(Rectangle{x + 66.0f, y + 86.0f, 180.0f, 8.0f}, Color{24, 30, 28, 255});
-    DrawRectangleRec(Rectangle{x + 66.0f, y + 86.0f, 180.0f * std::clamp(unit.morale / 100.0f, 0.0f, 1.0f), 8.0f},
-                     unit.morale > 30.0f ? kAmber : Color{196, 82, 62, 255});
+    draw_text(g_fonts.sans, line, Vector2{x, y + 57.0f}, 16.0f, kSepiaDim, 0.2f);
+    draw_text(g_fonts.sans_bold, "MORALE", Vector2{x, y + 85.0f}, 12.0f, kSepiaDim, 1.0f);
+    DrawRectangleRec(Rectangle{x + 66.0f, y + 87.0f, 180.0f, 8.0f}, Color{66, 50, 34, 255});
+    DrawRectangleRec(Rectangle{x + 66.0f, y + 87.0f, 180.0f * std::clamp(unit.morale / 100.0f, 0.0f, 1.0f), 8.0f},
+                     unit.morale > 30.0f ? kSepiaGold : Color{168, 60, 42, 255});
     const std::string status = unit.routing ? "ROUTING" : (unit.destroyed ? "DESTROYED" : (unit.target_unit >= 0 ? "IN COMBAT" : (unit.has_move_order ? "MARCHING" : "HOLDING")));
-    draw_text(g_fonts.sans_bold, status, Vector2{x, y + 110.0f}, 12.0f, unit.routing ? Color{214, 98, 74, 255} : kAmber, 0.6f);
-    draw_text(g_fonts.sans, "Right-click ground to move, an enemy to attack.", Vector2{x, y + 136.0f}, 11.0f, kSandDim, 0.2f);
+    draw_text(g_fonts.sans_bold, status, Vector2{x, y + 111.0f}, 14.0f, unit.routing ? Color{156, 48, 32, 255} : kSepiaGold, 0.6f);
+    draw_text(g_fonts.sans, "Right-click ground to move, an enemy to attack.", Vector2{x, y + 137.0f}, 14.0f, kSepiaDim, 0.2f);
 }
 
 void draw_battle_controls_hint(int width, int height) {
@@ -1508,8 +1725,11 @@ void draw_battle_controls_hint(int width, int height) {
     const Vector2 size = measure(g_fonts.sans, hint, 12.0f, 0.35f);
     const float x = static_cast<float>(width) * 0.5f - size.x * 0.5f;
     const float y = static_cast<float>(height) - 28.0f;
-    DrawRectangleRounded(Rectangle{x - 14.0f, y - 7.0f, size.x + 28.0f, 26.0f}, 0.5f, 8, Fade(kInk, 0.62f));
-    draw_text(g_fonts.sans, hint, Vector2{x, y}, 12.0f, Fade(kSand, 0.82f), 0.35f);
+    const Rectangle bar{x - 14.0f, y - 7.0f, size.x + 28.0f, 26.0f};
+    draw_texture_rect(bar, g_art.wood, Color{20, 15, 11, 220}, Color{255, 245, 230, 255});
+    DrawRectangleRec(bar, Fade(Color{5, 8, 9, 255}, 0.30f));
+    DrawRectangleLinesEx(bar, 1.0f, Fade(kOldGold, 0.55f));
+    draw_text(g_fonts.sans, hint, Vector2{x, y}, 13.5f, Fade(kSand, 0.95f), 0.35f);
 }
 
 void draw_battle_result(const Battle& battle, const BattleScreenInfo& info, Vector2 mouse) {
@@ -1522,21 +1742,22 @@ void draw_battle_result(const Battle& battle, const BattleScreenInfo& info, Vect
     const Color accent = victory ? kAmberBright : Color{214, 98, 74, 255};
     DrawRectangle(0, 0, width, height, Color{4, 7, 8, 196});
     const Rectangle panel{static_cast<float>(width) * 0.5f - 390.0f, static_cast<float>(height) * 0.5f - 190.0f, 780.0f, 300.0f};
-    draw_panel(panel, Color{13, 20, 21, 250}, Fade(accent, 0.65f), 0.06f);
-    DrawRectangleRounded(Rectangle{panel.x, panel.y, panel.width, 6.0f}, 0.4f, 6, accent);
-    draw_text_centered(g_fonts.serif, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, panel.y + 30.0f, 16.0f, kSandDim, 2.2f);
-    draw_text_centered(g_fonts.serif, victory ? "VICTORY" : "DEFEAT", static_cast<float>(width) * 0.5f, panel.y + 65.0f, 66.0f, accent, 4.0f);
-    draw_text_centered(g_fonts.sans_bold, info.title, static_cast<float>(width) * 0.5f, panel.y + 148.0f, 14.0f, kSandDim, 0.8f);
+    draw_wood_panel(panel, accent, true, 56.0f, 0.24f);
+    DrawRectangle(panel.x + 24.0f, panel.y + 3.0f, panel.width - 48.0f, 2.0f, accent);
+    draw_text_centered(g_fonts.sans_bold, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, panel.y + 27.0f, 16.0f, kSandDim, 2.4f);
+    draw_text_centered_shadow(g_fonts.display, victory ? "VICTORY" : "DEFEAT", static_cast<float>(width) * 0.5f, panel.y + 62.0f, 64.0f, accent, 3.4f, 2.0f);
+    draw_ornamental_divider(static_cast<float>(width) * 0.5f, panel.y + 136.0f, 420.0f);
+    draw_text_centered(g_fonts.sans_bold, info.title, static_cast<float>(width) * 0.5f, panel.y + 154.0f, 14.0f, kSandDim, 0.8f);
     const float player_survival = battle_side_survival(battle, BattleSide::Player);
     const float enemy_survival = battle_side_survival(battle, BattleSide::Enemy);
     const std::string losses = info.attacker_faction + " kept " +
                                std::to_string(static_cast<int>(std::lround(player_survival * 100.0f))) + "%   -   " +
                                info.defender_faction + " kept " +
                                std::to_string(static_cast<int>(std::lround(enemy_survival * 100.0f))) + "%";
-    draw_text_centered(g_fonts.sans, losses, static_cast<float>(width) * 0.5f, panel.y + 178.0f, 15.0f, kSand, 0.3f);
+    draw_text_centered(g_fonts.sans, losses, static_cast<float>(width) * 0.5f, panel.y + 180.0f, 17.0f, kSand, 0.3f);
     const std::string sub = victory ? "The field is yours. Continue to the campaign."
                                     : "The attack has failed. Continue to the campaign.";
-    draw_text_centered(g_fonts.sans, sub, static_cast<float>(width) * 0.5f, panel.y + 202.0f, 13.0f, kSandDim, 0.2f);
+    draw_text_centered(g_fonts.sans, sub, static_cast<float>(width) * 0.5f, panel.y + 205.0f, 15.0f, kSandDim, 0.2f);
     draw_action_button(battle_continue_button(width, height), "CONTINUE", point_in(battle_continue_button(width, height), mouse), true);
 }
 
@@ -1774,22 +1995,23 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
 
     DrawRectangle(0, 0, width, height, Color{4, 7, 8, 190});
     const Rectangle panel{static_cast<float>(width) * 0.5f - 410.0f, static_cast<float>(height) * 0.5f - 190.0f, 820.0f, 370.0f};
-    draw_panel(panel, Color{13, 20, 21, 250}, Fade(kAmber, 0.55f), 0.06f);
-    DrawRectangleRounded(Rectangle{panel.x, panel.y, panel.width, 5.0f}, 0.4f, 6, kAmberBright);
-    draw_text_centered(g_fonts.serif, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, panel.y + 26.0f, 14.0f, kSandDim, 2.0f);
-    draw_text_centered(g_fonts.serif, "BATTLE FOR " + target.name, static_cast<float>(width) * 0.5f, panel.y + 56.0f, 44.0f, kSand, 1.6f);
+    draw_wood_panel(panel, kOldGold, true, 56.0f, 0.24f);
+    DrawRectangle(panel.x + 24.0f, panel.y + 3.0f, panel.width - 48.0f, 2.0f, kAmberBright);
+    draw_text_centered(g_fonts.sans_bold, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, panel.y + 23.0f, 15.0f, kSandDim, 2.4f);
+    draw_text_centered_shadow(g_fonts.display, "BATTLE FOR " + target.name, static_cast<float>(width) * 0.5f, panel.y + 52.0f, 42.0f, kSand, 1.6f, 2.0f);
+    draw_ornamental_divider(static_cast<float>(width) * 0.5f, panel.y + 106.0f, 460.0f);
     const std::string armies_line = army.name + "  (" + std::to_string(army.strength) + ")   vs   " +
                                     defender_name + "  (" + std::to_string(defense_strength(world, pending.target)) + ")";
-    draw_text_centered(g_fonts.sans, armies_line, static_cast<float>(width) * 0.5f, panel.y + 122.0f, 17.0f, kSand, 0.3f);
+    draw_text_centered(g_fonts.sans, armies_line, static_cast<float>(width) * 0.5f, panel.y + 124.0f, 18.0f, kSand, 0.3f);
     draw_text_centered(g_fonts.sans, "Fight the companies in real time, or let the captains settle it.",
-                       static_cast<float>(width) * 0.5f, panel.y + 154.0f, 13.0f, kSandDim, 0.2f);
+                       static_cast<float>(width) * 0.5f, panel.y + 156.0f, 14.0f, kSandDim, 0.2f);
     draw_text_centered(g_fonts.sans_bold, "A 3D BATTLE TAKES A FEW MINUTES AND YOUR ORDERS MATTER.",
-                       static_cast<float>(width) * 0.5f, panel.y + 178.0f, 10.0f, kAmber, 1.0f);
+                       static_cast<float>(width) * 0.5f, panel.y + 180.0f, 14.0f, kAmber, 1.0f);
     draw_action_button(layout.fight, "FIGHT BATTLE", point_in(layout.fight, mouse), true);
     draw_action_button(layout.auto_resolve, "AUTO-RESOLVE", point_in(layout.auto_resolve, mouse), false);
     draw_action_button(layout.cancel, "CANCEL", point_in(layout.cancel, mouse), false);
     draw_text_centered(g_fonts.sans, "F  fight   |   A  auto-resolve   |   Esc  cancel",
-                       static_cast<float>(width) * 0.5f, panel.y + 346.0f, 11.0f, kSandDim, 0.3f);
+                       static_cast<float>(width) * 0.5f, panel.y + 342.0f, 14.0f, kSandDim, 0.3f);
 }
 
 
@@ -1851,17 +2073,17 @@ StartLayout start_layout(int width, int height) {
 void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
     const int width = GetScreenWidth();
     const int height = GetScreenHeight();
-    DrawRectangleGradientV(0, 0, width, height, Color{7, 13, 15, 255}, Color{31, 36, 29, 255});
-    DrawRectangle(0, 0, width, 4, kAmber);
-    DrawRectangleGradientV(0, 0, width, 150, Fade(kAmber, 0.06f), Fade(kInk, 0.0f));
+    draw_title_backdrop(width, height);
+    DrawRectangle(0, 0, width, 3, Fade(kOldGold, 0.80f));
 
-    const float title_size = layout.compact ? 38.0f : 64.0f;
-    const float title_y = layout.compact ? 24.0f : 72.0f;
-    draw_text_centered(g_fonts.serif, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, title_y, title_size, kSand, layout.compact ? 2.4f : 5.0f);
-    draw_text_centered(g_fonts.serif, "ITALY, 1508", static_cast<float>(width) * 0.5f, layout.compact ? 72.0f : 154.0f,
-                       layout.compact ? 15.0f : 20.0f, kAmber, layout.compact ? 2.4f : 4.0f);
-    draw_text_centered(g_fonts.sans_bold, "CHOOSE A POWER", static_cast<float>(width) * 0.5f, layout.compact ? 108.0f : 204.0f,
-                       layout.compact ? 12.0f : 15.0f, kSandDim, 2.0f);
+    const float title_size = layout.compact ? 40.0f : 68.0f;
+    const float title_y = layout.compact ? 22.0f : 66.0f;
+    draw_text_centered_shadow(g_fonts.display, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, title_y, title_size,
+                              Color{238, 221, 181, 255}, layout.compact ? 2.0f : 4.4f, layout.compact ? 1.5f : 3.0f);
+    draw_text_centered(g_fonts.serif, "ITALY, 1508", static_cast<float>(width) * 0.5f, layout.compact ? 72.0f : 158.0f,
+                       layout.compact ? 16.0f : 24.0f, kAmber, layout.compact ? 2.4f : 4.0f);
+    draw_text_centered(g_fonts.sans_bold, "CHOOSE A POWER", static_cast<float>(width) * 0.5f, layout.compact ? 108.0f : 207.0f,
+                       layout.compact ? 14.0f : 18.0f, kSand, 2.2f);
 
     for (int i = 0; i < 4; ++i) {
         const StartCard& card = kStartCards[i];
@@ -1869,43 +2091,46 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
         const bool chosen = i == selected;
         const bool hovered = point_in(rect, mouse);
         const Color faction = to_color(card.color);
-        const Color border = chosen ? kAmberBright : (hovered ? Fade(kAmber, 0.75f) : kPanelBorder);
-        const Color fill = chosen ? Color{23, 27, 23, 248} : Color{13, 20, 21, 244};
-        draw_panel(rect, fill, border, 0.05f);
-        DrawRectangleRounded(Rectangle{rect.x + 1.0f, rect.y + 1.0f, rect.width - 2.0f, 7.0f}, 0.3f, 6, faction);
+        const Color border = chosen ? kAmberBright : (hovered ? kOldGold : Color{105, 82, 51, 255});
+        draw_wood_panel(rect, border, true, layout.compact ? 30.0f : 44.0f, chosen ? 0.06f : 0.24f);
+        DrawRectangle(rect.x + 6.0f, rect.y + 6.0f, rect.width - 12.0f, 5.0f, faction);
+        DrawRectangle(rect.x + 6.0f, rect.y + 11.0f, rect.width - 12.0f, 1.0f, Fade(kOldGold, 0.70f));
 
         const float crest_x = rect.x + (layout.compact ? 34.0f : 44.0f);
-        const float crest_y = rect.y + (layout.compact ? 46.0f : 66.0f);
+        const float crest_y = rect.y + (layout.compact ? 46.0f : 64.0f);
         const float crest_r = layout.compact ? 16.0f : 22.0f;
-        if (!draw_crest(i, crest_x, crest_y, layout.compact ? 58.0f : 82.0f)) {
+        if (!draw_crest(i, crest_x, crest_y, layout.compact ? 54.0f : 76.0f)) {
             DrawCircleV(Vector2{crest_x, crest_y}, crest_r, faction);
             DrawRing(Vector2{crest_x, crest_y}, crest_r + 1.0f, crest_r + 3.5f, 0.0f, 360.0f, 40, chosen ? kAmberBright : Fade(faction, 0.8f));
             draw_text_centered(g_fonts.serif, std::string(1, card.name[0]), crest_x, crest_y - crest_r * 0.62f,
                                layout.compact ? 19.0f : 26.0f, kInkText);
         }
 
-        const float text_x = rect.x + (layout.compact ? 64.0f : 80.0f);
+        const float text_x = rect.x + (layout.compact ? 66.0f : 86.0f);
         draw_text(g_fonts.serif, card.name, Vector2{text_x, rect.y + (layout.compact ? 22.0f : 34.0f)},
-                  layout.compact ? 23.0f : 31.0f, chosen ? kAmberBright : kSand, 0.3f);
-        draw_text(g_fonts.sans_bold, std::string("Seat: ") + card.seat, Vector2{text_x, rect.y + (layout.compact ? 56.0f : 82.0f)},
-                  layout.compact ? 10.0f : 12.0f, faction, 0.5f);
+                  layout.compact ? 23.0f : 30.0f, chosen ? kAmberBright : kSand, 0.3f);
+        draw_text(g_fonts.sans, std::string("Seat: ") + card.seat, Vector2{text_x, rect.y + (layout.compact ? 56.0f : 82.0f)},
+                  layout.compact ? 13.0f : 16.5f, faction, 0.4f);
 
         const float desc_y = rect.y + (layout.compact ? 88.0f : 132.0f);
-        const float line_gap = layout.compact ? 16.0f : 21.0f;
-        const float desc_size = layout.compact ? 11.0f : 13.0f;
+        const float line_gap = layout.compact ? 17.0f : 25.0f;
+        const float desc_size = layout.compact ? 13.5f : 18.5f;
         draw_text(g_fonts.sans, card.line1, Vector2{rect.x + 22.0f, desc_y}, desc_size, kSand, 0.2f);
         draw_text(g_fonts.sans, card.line2, Vector2{rect.x + 22.0f, desc_y + line_gap}, desc_size, kSandDim, 0.2f);
         draw_text(g_fonts.sans, card.line3, Vector2{rect.x + 22.0f, desc_y + line_gap * 2.0f}, desc_size, kSandDim, 0.2f);
 
+        if (!layout.compact) {
+            draw_ornamental_divider(rect.x + rect.width * 0.5f, rect.y + 271.0f, rect.width - 54.0f);
+        }
         const std::string detail = "Army " + std::to_string(card.army) + "   |   3 provinces";
         draw_text(g_fonts.sans, detail, Vector2{rect.x + 22.0f, rect.y + (layout.compact ? 156.0f : 300.0f)},
-                  layout.compact ? 10.0f : 12.0f, kSandDim, 0.2f);
+                  layout.compact ? 12.0f : 16.5f, kSandDim, 0.2f);
         draw_text(g_fonts.sans_bold, chosen ? "CHOSEN" : "CLICK TO CHOOSE",
-                  Vector2{rect.x + 22.0f, rect.y + (layout.compact ? 177.0f : 346.0f)},
-                  layout.compact ? 9.0f : 10.0f, chosen ? kAmberBright : Fade(kSandDim, 0.8f), 1.0f);
+                  Vector2{rect.x + (layout.compact ? 40.0f : 46.0f), rect.y + (layout.compact ? 177.0f : 346.0f)},
+                  layout.compact ? 11.5f : 13.0f, chosen ? kAmberBright : Fade(kSandDim, 0.8f), 1.0f);
 
         if (chosen) {
-            DrawRectangleRoundedLinesEx(rect, 0.05f, 8, 2.0f, kAmberBright);
+            DrawRectangleLinesEx(Rectangle{rect.x + 1.0f, rect.y + 1.0f, rect.width - 2.0f, rect.height - 2.0f}, 2.0f, kAmberBright);
         }
     }
 
@@ -1914,8 +2139,12 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
     DrawRectangleRounded(Rectangle{layout.begin.x, layout.begin.y + 3.0f, layout.begin.width, layout.begin.height}, 0.22f, 8, Fade(Color{0, 0, 0, 255}, 0.30f));
     DrawRectangleRounded(layout.begin, 0.22f, 8, begin_fill);
     DrawRectangleRoundedLinesEx(layout.begin, 0.22f, 8, 1.2f, begin_hovered ? kSand : Fade(kAmberBright, 0.65f));
-    draw_text_centered(g_fonts.sans_bold, "BEGIN CAMPAIGN", layout.begin.x + layout.begin.width * 0.5f, layout.begin.y + 14.0f,
-                       layout.compact ? 15.0f : 17.0f, kInkText, 1.4f);
+    DrawLineEx(Vector2{layout.begin.x + 22.0f, layout.begin.y + 7.0f},
+               Vector2{layout.begin.x + layout.begin.width - 22.0f, layout.begin.y + 7.0f}, 1.0f, Fade(kSand, 0.55f));
+    const float begin_size = layout.compact ? 18.0f : 23.0f;
+    const Vector2 begin_extent = measure(g_fonts.sans_bold, "BEGIN CAMPAIGN", begin_size, 1.8f);
+    draw_text_centered(g_fonts.sans_bold, "BEGIN CAMPAIGN", layout.begin.x + layout.begin.width * 0.5f,
+                       layout.begin.y + (layout.begin.height - begin_extent.y) * 0.5f, begin_size, kInkText, 1.8f);
 
     std::string footer = "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   -   original game, original assets   v" + current_version();
     Color footer_color = Fade(kSandDim, 0.85f);
@@ -1926,9 +2155,11 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
         footer = "Update v" + update.version + " downloaded - press U to restart and install";
         footer_color = kAmberBright;
     }
+    DrawRectangle(0, layout.compact ? height - 24 : height - 56, width, layout.compact ? 24 : 56,
+                  Fade(Color{5, 8, 9, 255}, 0.55f));
     draw_text_centered(g_fonts.sans, footer,
-                       static_cast<float>(width) * 0.5f, layout.compact ? static_cast<float>(height) - 22.0f : 852.0f,
-                       layout.compact ? 10.0f : 12.0f, footer_color, 0.3f);
+                       static_cast<float>(width) * 0.5f, layout.compact ? static_cast<float>(height) - 23.0f : 852.0f,
+                       layout.compact ? 12.0f : 14.5f, footer_color, 0.3f);
 }
 
 int run_start_screen(bool check_updates) {
@@ -2054,6 +2285,7 @@ int main(int argc, char** argv) {
         if (player_faction < 0) {
             close_audio();
             unload_art();
+            UnloadFont(g_fonts.display);
             UnloadFont(g_fonts.serif);
             UnloadFont(g_fonts.sans);
             UnloadFont(g_fonts.sans_bold);
@@ -2073,6 +2305,8 @@ int main(int argc, char** argv) {
     rig.camera.projection = CAMERA_PERSPECTIVE;
 
     g_scene.terrain = build_terrain(world, g_scene.terrain_shader);
+    g_terrain_owners.clear();
+    sync_terrain_ownership(world);
     {
         Mesh water_mesh = GenMeshPlane(520.0f, 520.0f, 1, 1);
         g_scene.water = LoadModelFromMesh(water_mesh);
@@ -2336,6 +2570,7 @@ int main(int argc, char** argv) {
             }
         }
         update_camera(rig);
+        sync_terrain_ownership(world);
         toast_timer = std::max(0.0f, toast_timer - dt);
 
         BeginDrawing();
@@ -2428,6 +2663,7 @@ int main(int argc, char** argv) {
     UnloadShader(g_scene.water_shader);
     close_audio();
     unload_art();
+    UnloadFont(g_fonts.display);
     UnloadFont(g_fonts.serif);
     UnloadFont(g_fonts.sans);
     UnloadFont(g_fonts.sans_bold);

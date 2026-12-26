@@ -15,6 +15,11 @@ The Italian Wars uses original code, art, UI and writing, plus the public-domain
 - **Historical setting:** the conflict and its broad 1508 powers (France, Venice, the Papal States, Spain). Historical names are facts; all game text, rules, UI, code and art are original. Tuscany is grouped under the Papal sphere for the four-power map; this is documented in [DESIGN.md](DESIGN.md).
 - **No modern map tiles, OpenStreetMap, Google, Total War maps or engine map files** are used.
 
+## Fonts and title painting
+
+- **Cinzel / Cinzel Decorative / EB Garamond** — Google Fonts (SIL Open Font License 1.1). Files and OFL texts in `assets/fonts/`; used for the period UI typography. Not original project work.
+- **Title-screen painting** — Paolo Uccello, *Niccolò Mauruzi da Tolentino at the Battle of San Romano* (c. 1438-1440), National Gallery, London; public domain. Wikimedia Commons file `File:San Romano Battle (Paolo Uccello, London) 01.jpg`; cropped/resized to 1920x1080 in `assets/ui/title_background.jpg` by `tools/build_title_art.py`. Used only as a darkened main-menu background; not relicensed by the project. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and [ART.md](ART.md).
+
 ## Generated header format
 
 `src/italy_map.hpp` is produced by the generator and contains:
@@ -38,7 +43,7 @@ These are development-only tools; they are not shipped, linked into the game, or
 
 ## Map generation dependencies vs. game dependencies
 
-The game itself depends on raylib (zlib licence) and the DejaVu fonts (Bitstream Vera / Arev / DejaVu licence). See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). CMake, the compiler and the X11/OpenGL development packages are build tools, not shipped.
+The game itself depends on raylib (zlib licence), the DejaVu fallback fonts (Bitstream Vera / Arev / DejaVu licence), the OFL Cinzel/Cinzel Decorative/EB Garamond fonts, and one public-domain Uccello painting. See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). CMake, the compiler and the X11/OpenGL development packages are build tools, not shipped.
 
 ## Licence compatibility
 

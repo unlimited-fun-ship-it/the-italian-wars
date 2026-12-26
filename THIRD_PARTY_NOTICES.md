@@ -16,6 +16,13 @@ The Italian Wars' own code, writing, models, textures, UI and audio are licensed
 - License: Bitstream Vera / Arev / DejaVu license terms. Full text: [assets/fonts/LICENSE-DejaVu.txt](assets/fonts/LICENSE-DejaVu.txt).
 - The fonts are third-party assets; they are not original The Italian Wars work and are not relicensed under CC BY-NC-SA 4.0.
 
+## Period fonts (Cinzel, Cinzel Decorative, EB Garamond)
+
+- Files: `assets/fonts/Cinzel.ttf` (Cinzel variable), `assets/fonts/CinzelDecorative-Bold.ttf`, `assets/fonts/EBGaramond.ttf` (EB Garamond variable).
+- Source: Google Fonts, https://github.com/google/fonts/tree/main/ofl/cinzel , https://github.com/google/fonts/tree/main/ofl/cinzeldecorative , https://github.com/google/fonts/tree/main/ofl/ebgaramond (downloaded 2026-12-26).
+- Licences: SIL Open Font License 1.1. Full texts: [assets/fonts/OFL-Cinzel.txt](assets/fonts/OFL-Cinzel.txt), [assets/fonts/OFL-CinzelDecorative.txt](assets/fonts/OFL-CinzelDecorative.txt), [assets/fonts/OFL-EBGaramond.txt](assets/fonts/OFL-EBGaramond.txt).
+- Used for: Cinzel for engraved headings/map labels; Cinzel Decorative for main titles/battle results; EB Garamond for body text, labels, buttons and numbers. DejaVu remains the fallback.
+
 ## Natural Earth map data
 
 - Dataset: Natural Earth 1:50m Admin 0 – Countries (`ne_50m_admin_0_countries`), https://www.naturalearthdata.com/ — public domain.
@@ -28,12 +35,20 @@ The Italian Wars' own code, writing, models, textures, UI and audio are licensed
 - `tools/build_italy_map.py` uses NumPy (BSD-3-Clause), SciPy (BSD-3-Clause) and Shapely (BSD-3-Clause) when regenerating the map header. These packages are not shipped with the game and do not affect the game's licence.
 - The Natural Earth GeoJSON is downloaded from the Natural Earth Vector repository at generation time; it is not committed.
 
-## Original 2D art
+## Original 2D art and UI textures
 
-- Files: `assets/ui/crest_france.png`, `crest_venice.png`, `crest_papal.png`, `crest_spain.png`, `icon_pikes.png`, `icon_swords.png`, `icon_crossbows.png`, `icon_cavalry.png`, `game_icon.png`, `game_icon.ico`.
-- Source: drawn from scratch by `tools/build_art.py` (Pillow used for development reproduction). No downloaded images, clip-art or third-party art. The art is stylised, not a reproduction of specific historical coats of arms.
+- Files: `assets/ui/crest_france.png`, `crest_venice.png`, `crest_papal.png`, `crest_spain.png`, `icon_pikes.png`, `icon_swords.png`, `icon_crossbows.png`, `icon_cavalry.png`, `game_icon.png`, `game_icon.ico`, `wood.jpg`, `parchment.jpg`, `corner_tl.png`, `corner_tr.png`, `corner_bl.png`, `corner_br.png`, `divider.png`.
+- Source: drawn from scratch by `tools/build_art.py` (Pillow and NumPy used for development reproduction). No downloaded images, clip-art or third-party art. The crests are stylised, not reproductions of specific historical coats of arms. The wood and parchment textures are procedural noise/grain, not photographs.
 - Licence: original project work, CC BY-NC-SA 4.0 + the source-availability requirement in [LICENSE](LICENSE). See [docs/ART.md](docs/ART.md).
 - 3D campaign/battle art is built procedurally in `src/main.cpp`; the crest PNGs are also used there as billboards.
+
+## Title-screen painting
+
+- File: `assets/ui/title_background.jpg` (1920 x 1080 crop of the original).
+- Work: Paolo Uccello, *Niccolò Mauruzi da Tolentino at the Battle of San Romano* (c. 1438-1440), National Gallery, London.
+- Source: Wikimedia Commons, [File:San Romano Battle (Paolo Uccello, London) 01.jpg](https://commons.wikimedia.org/wiki/File:San_Romano_Battle_(Paolo_Uccello,_London)_01.jpg); original is 6074 x 3435. The crop/resize can be reproduced with `tools/build_title_art.py`.
+- Status: **public domain** (the artist died in 1475; the Wikimedia Commons metadata records "Public domain"). The painting is a third-party visual asset and is not relicensed under CC BY-NC-SA 4.0; the original painting remains public domain.
+- Used only as a darkened background on the main menu. It is a 15th-century Italian painting, not a depiction of the exact 1508 campaign.
 
 ## Original audio
 

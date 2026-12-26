@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import pathlib
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -298,6 +299,111 @@ def game_icon():
     print("wrote game_icon.png and game_icon.ico")
 
 
+def wood_texture():
+    """Dark walnut grain for bars, cards and dialog frames (512x512 JPEG)."""
+    n = 512
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    rng = np.random.default_rng(1508)
+    # Long horizontal grain with slow waves and fine fibre noise.
+    grain = (
+        0.55 * np.sin(yy * 0.19 + 1.4 * np.sin(xx * 0.013) + 0.5 * np.sin(xx * 0.043))
+        + 0.25 * np.sin(yy * 0.47 + 0.8 * np.sin(xx * 0.021))
+        + 0.20 * np.random.default_rng(1509).normal(0.0, 1.0, (n, n))
+    )
+    grain = (grain - grain.min()) / (grain.max() - grain.min())
+    base = np.array([52, 37, 25], dtype=np.float32)
+    highlight = np.array([22, 14, 8], dtype=np.float32)
+    colour = base[None, None, :] + (grain[..., None] - 0.5) * highlight[None, None, :]
+    # Gentle vignette and knots.
+    vignette = 0.82 + 0.18 * (1.0 - np.sqrt(((xx - n / 2) / (n / 2)) ** 2 + ((yy - n / 2) / (n / 2)) ** 2) / 1.5)
+    colour *= np.clip(vignette, 0.6, 1.0)[..., None]
+    img = Image.fromarray(np.clip(colour, 0, 255).astype(np.uint8), "RGB")
+    img.save(OUT / "wood.jpg", quality=92)
+    print("wrote wood.jpg")
+
+
+def parchment_texture():
+    """Aged vellum with mottling and fibres (512x512 JPEG)."""
+    n = 512
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    rng = np.random.default_rng(1510)
+    # Barely visible low-frequency stains and fine grain.
+    low = rng.normal(0.0, 1.0, (32, 32))
+    low_img = Image.fromarray(((low - low.min()) / (low.max() - low.min()) * 255).astype(np.uint8), "L").resize((n, n), Image.Resampling.BICUBIC)
+    stain = (np.asarray(low_img).astype(np.float32) / 255.0 - 0.5) * 0.10
+    grain = rng.normal(0.0, 1.0, (n, n)) * 0.025
+    fibres = 0.025 * np.sin(xx * 0.9 + 2.0 * np.sin(yy * 0.03)) * np.sin(yy * 0.2)
+    base = np.array([226, 210, 173], dtype=np.float32)
+    colour = base[None, None, :] * (1.0 + stain + grain + fibres)[..., None]
+    # Brown edge burn.
+    edge = np.minimum(np.minimum(xx, n - 1 - xx), np.minimum(yy, n - 1 - yy)) / (n * 0.5)
+    burn = np.clip((0.10 - edge) * 5.0, 0.0, 1.0) * 0.22
+    colour *= (1.0 - burn)[..., None]
+    img = Image.fromarray(np.clip(colour, 0, 255).astype(np.uint8), "RGB")
+    img.save(OUT / "parchment.jpg", quality=93)
+    print("wrote parchment.jpg")
+
+
+def corner_ornaments():
+    """Gold corner flourishes for panels; one image per corner."""
+    n = 128
+    S2 = 4
+    m = n * S2
+    img = Image.new("RGBA", (m, m), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    u = S2
+
+    def L(x0, y0, x1, y1, width, col):
+        d.line((x0 * u, y0 * u, x1 * u, y0 * u), fill=rgba(col), width=width * u)
+        d.line((x0 * u, y0 * u, x0 * u, y1 * u), fill=rgba(col), width=width * u)
+
+    def diamond(cx, cy, r, col):
+        d.polygon([((cx - r) * u, cy * u), (cx * u, (cy - r) * u), ((cx + r) * u, cy * u), (cx * u, (cy + r) * u)], fill=rgba(col))
+
+    # Main L bracket and a thinner inner echo.
+    L(6, 8, 118, 118, 4, GOLD)
+    L(17, 18, 106, 106, 2, DARK_GOLD)
+    # Corner boss.
+    d.ellipse((4 * u, 4 * u, 30 * u, 30 * u), fill=rgba(GOLD))
+    d.ellipse((9 * u, 9 * u, 25 * u, 25 * u), fill=rgba(DARK))
+    diamond(17, 17, 6, LIGHT_GOLD)
+    # Scroll ends: a leaf at the end of each arm and a small spiral.
+    d.polygon([(92 * u, 4 * u), (112 * u, 4 * u), (121 * u, 11 * u), (111 * u, 20 * u), (98 * u, 14 * u), (101 * u, 9 * u)], fill=rgba(GOLD))
+    d.polygon([(4 * u, 92 * u), (4 * u, 112 * u), (11 * u, 121 * u), (20 * u, 111 * u), (14 * u, 98 * u), (9 * u, 101 * u)], fill=rgba(GOLD))
+    d.polygon([(98 * u, 8 * u), (111 * u, 11 * u), (104 * u, 16 * u)], fill=rgba(LIGHT_GOLD))
+    d.polygon([(8 * u, 98 * u), (11 * u, 111 * u), (16 * u, 104 * u)], fill=rgba(LIGHT_GOLD))
+    d.arc((30 * u, 6 * u, 62 * u, 38 * u), 180, 300, fill=rgba(LIGHT_GOLD), width=2 * u)
+    d.arc((6 * u, 30 * u, 38 * u, 62 * u), 270, 390, fill=rgba(LIGHT_GOLD), width=2 * u)
+    img = img.resize((n, n), Image.Resampling.LANCZOS)
+    img.save(OUT / "corner_tl.png")
+    img.transpose(Image.Transpose.FLIP_LEFT_RIGHT).save(OUT / "corner_tr.png")
+    img.transpose(Image.Transpose.FLIP_TOP_BOTTOM).save(OUT / "corner_bl.png")
+    img.transpose(Image.Transpose.ROTATE_180).save(OUT / "corner_br.png")
+    print("wrote corner ornaments")
+
+
+def divider():
+    """A small gold rule with a central diamond, for panel headers."""
+    w, h = 512, 32
+    S2 = 4
+    img = Image.new("RGBA", (w * S2, h * S2), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    u = S2
+    cy = h / 2.0
+    for x0, x1 in ((10, 232), (280, 502)):
+        d.line((x0 * u, cy * u, x1 * u, cy * u), fill=rgba(GOLD), width=1 * u)
+        d.line((x0 * u, (cy + 3) * u, x1 * u, (cy + 3) * u), fill=rgba(DARK_GOLD), width=1 * u)
+    for cx, r, col in ((256, 9, GOLD), (256, 4, DARK), (244, 3, LIGHT_GOLD), (268, 3, LIGHT_GOLD)):
+        if r == 4 and col == DARK:
+            d.ellipse(((cx - r) * u, (cy - r) * u, (cx + r) * u, (cy + r) * u), fill=rgba(col))
+        elif r < 5:
+            d.ellipse(((cx - r) * u, (cy - r) * u, (cx + r) * u, (cy + r) * u), fill=rgba(col))
+        else:
+            d.polygon([((cx - r) * u, cy * u), (cx * u, (cy - r) * u), ((cx + r) * u, cy * u), (cx * u, (cy + r) * u)], fill=rgba(col))
+    img.resize((w, h), Image.Resampling.LANCZOS).save(OUT / "divider.png")
+    print("wrote divider.png")
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     crest("france", (54, 96, 178), fleur_de_lis, 1.65)
@@ -309,6 +415,10 @@ def main():
     icon_crossbows()
     icon_cavalry()
     game_icon()
+    wood_texture()
+    parchment_texture()
+    corner_ornaments()
+    divider()
 
 
 if __name__ == "__main__":
