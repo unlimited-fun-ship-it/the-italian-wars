@@ -295,6 +295,33 @@ int main() {
         CHECK(world.provinces[static_cast<std::size_t>(target)].garrison >= 1);
     }
 
+    // Every power can be the player, with its own capital and win/loss
+    // conditions.
+    for (int faction = 0; faction < 4; ++faction) {
+        World world = make_world(faction);
+        CHECK(world.player_faction == faction);
+        const int capital = world.factions[static_cast<std::size_t>(faction)].capital_province;
+        CHECK(world.provinces[static_cast<std::size_t>(capital)].owner == faction);
+        CHECK(world.armies[static_cast<std::size_t>(faction)].province == capital);
+        evaluate_result(world);
+        CHECK(world.result == GameResult::Ongoing);
+
+        World winning = make_world(faction);
+        for (int other = 0; other < 4; ++other) {
+            if (other == faction) {
+                continue;
+            }
+            winning.provinces[static_cast<std::size_t>(winning.factions[static_cast<std::size_t>(other)].capital_province)].owner = faction;
+        }
+        evaluate_result(winning);
+        CHECK(winning.result == GameResult::Victory);
+
+        World losing = make_world(faction);
+        losing.provinces[static_cast<std::size_t>(capital)].owner = (faction + 1) % 4;
+        evaluate_result(losing);
+        CHECK(losing.result == GameResult::Defeat);
+    }
+
     // A non-French player faction can be created and saved.
     {
         World world = make_world(2);

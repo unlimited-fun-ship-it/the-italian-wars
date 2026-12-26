@@ -1557,6 +1557,177 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
                        static_cast<float>(width) * 0.5f, panel.y + 346.0f, 11.0f, kSandDim, 0.3f);
 }
 
+
+struct StartCard {
+    const char* name;
+    const char* seat;
+    const char* line1;
+    const char* line2;
+    const char* line3;
+    int army;
+    Rgb color;
+};
+
+const StartCard kStartCards[4] = {
+    {"France", "Milan", "The Valois claim to Italy.", "Gendarmes, Swiss pikes", "and the finest horse.", 9, {54, 96, 178}},
+    {"Venice", "Venice", "The Serene Republic.", "Stradiots, condottieri", "and crossbow companies.", 8, {46, 146, 132}},
+    {"Papal States", "Rome", "The Pope's temporal power.", "Swiss Guard, pikes", "and condottieri.", 8, {226, 214, 176}},
+    {"Spain", "Naples", "Aragon's Italian inheritance.", "Tercios, light horse", "and shot.", 9, {178, 58, 52}},
+};
+
+struct StartLayout {
+    Rectangle cards[4] = {};
+    Rectangle begin = {};
+    bool compact = false;
+};
+
+StartLayout start_layout(int width, int height) {
+    StartLayout layout;
+    if (width >= 1280) {
+        layout.compact = false;
+        const float gap = 24.0f;
+        const float card_w = 340.0f;
+        const float total = 4.0f * card_w + 3.0f * gap;
+        const float start_x = (static_cast<float>(width) - total) * 0.5f;
+        const float top = 250.0f;
+        const float card_h = 390.0f;
+        for (int i = 0; i < 4; ++i) {
+            layout.cards[i] = Rectangle{start_x + static_cast<float>(i) * (card_w + gap), top, card_w, card_h};
+        }
+        layout.begin = Rectangle{static_cast<float>(width) * 0.5f - 140.0f, 670.0f, 280.0f, 54.0f};
+    } else {
+        layout.compact = true;
+        const float margin = 40.0f;
+        const float gap = 20.0f;
+        const float card_w = (static_cast<float>(width) - margin * 2.0f - gap) * 0.5f;
+        const float top = 132.0f;
+        const float card_h = 200.0f;
+        for (int i = 0; i < 4; ++i) {
+            const int column = i % 2;
+            const int row = i / 2;
+            layout.cards[i] = Rectangle{margin + static_cast<float>(column) * (card_w + gap),
+                                        top + static_cast<float>(row) * (card_h + gap), card_w, card_h};
+        }
+        layout.begin = Rectangle{static_cast<float>(width) * 0.5f - 130.0f, static_cast<float>(height) - 70.0f, 260.0f, 46.0f};
+    }
+    return layout;
+}
+
+void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
+    const int width = GetScreenWidth();
+    const int height = GetScreenHeight();
+    DrawRectangleGradientV(0, 0, width, height, Color{7, 13, 15, 255}, Color{31, 36, 29, 255});
+    DrawRectangle(0, 0, width, 4, kAmber);
+    DrawRectangleGradientV(0, 0, width, 150, Fade(kAmber, 0.06f), Fade(kInk, 0.0f));
+
+    const float title_size = layout.compact ? 38.0f : 64.0f;
+    const float title_y = layout.compact ? 24.0f : 72.0f;
+    draw_text_centered(g_fonts.serif, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, title_y, title_size, kSand, layout.compact ? 2.4f : 5.0f);
+    draw_text_centered(g_fonts.serif, "ITALY, 1508", static_cast<float>(width) * 0.5f, layout.compact ? 72.0f : 154.0f,
+                       layout.compact ? 15.0f : 20.0f, kAmber, layout.compact ? 2.4f : 4.0f);
+    draw_text_centered(g_fonts.sans_bold, "CHOOSE A POWER", static_cast<float>(width) * 0.5f, layout.compact ? 108.0f : 204.0f,
+                       layout.compact ? 12.0f : 15.0f, kSandDim, 2.0f);
+
+    for (int i = 0; i < 4; ++i) {
+        const StartCard& card = kStartCards[i];
+        const Rectangle rect = layout.cards[i];
+        const bool chosen = i == selected;
+        const bool hovered = point_in(rect, mouse);
+        const Color faction = to_color(card.color);
+        const Color border = chosen ? kAmberBright : (hovered ? Fade(kAmber, 0.75f) : kPanelBorder);
+        const Color fill = chosen ? Color{23, 27, 23, 248} : Color{13, 20, 21, 244};
+        draw_panel(rect, fill, border, 0.05f);
+        DrawRectangleRounded(Rectangle{rect.x + 1.0f, rect.y + 1.0f, rect.width - 2.0f, 7.0f}, 0.3f, 6, faction);
+
+        const float crest_x = rect.x + (layout.compact ? 34.0f : 44.0f);
+        const float crest_y = rect.y + (layout.compact ? 46.0f : 66.0f);
+        const float crest_r = layout.compact ? 16.0f : 22.0f;
+        DrawCircleV(Vector2{crest_x, crest_y}, crest_r, faction);
+        DrawRing(Vector2{crest_x, crest_y}, crest_r + 1.0f, crest_r + 3.5f, 0.0f, 360.0f, 40, chosen ? kAmberBright : Fade(faction, 0.8f));
+        draw_text_centered(g_fonts.serif, std::string(1, card.name[0]), crest_x, crest_y - crest_r * 0.62f,
+                           layout.compact ? 19.0f : 26.0f, kInkText);
+
+        const float text_x = rect.x + (layout.compact ? 64.0f : 80.0f);
+        draw_text(g_fonts.serif, card.name, Vector2{text_x, rect.y + (layout.compact ? 22.0f : 34.0f)},
+                  layout.compact ? 23.0f : 31.0f, chosen ? kAmberBright : kSand, 0.3f);
+        draw_text(g_fonts.sans_bold, std::string("Seat: ") + card.seat, Vector2{text_x, rect.y + (layout.compact ? 56.0f : 82.0f)},
+                  layout.compact ? 10.0f : 12.0f, faction, 0.5f);
+
+        const float desc_y = rect.y + (layout.compact ? 88.0f : 132.0f);
+        const float line_gap = layout.compact ? 16.0f : 21.0f;
+        const float desc_size = layout.compact ? 11.0f : 13.0f;
+        draw_text(g_fonts.sans, card.line1, Vector2{rect.x + 22.0f, desc_y}, desc_size, kSand, 0.2f);
+        draw_text(g_fonts.sans, card.line2, Vector2{rect.x + 22.0f, desc_y + line_gap}, desc_size, kSandDim, 0.2f);
+        draw_text(g_fonts.sans, card.line3, Vector2{rect.x + 22.0f, desc_y + line_gap * 2.0f}, desc_size, kSandDim, 0.2f);
+
+        const std::string detail = "Army " + std::to_string(card.army) + "   |   3 provinces";
+        draw_text(g_fonts.sans, detail, Vector2{rect.x + 22.0f, rect.y + (layout.compact ? 156.0f : 300.0f)},
+                  layout.compact ? 10.0f : 12.0f, kSandDim, 0.2f);
+        draw_text(g_fonts.sans_bold, chosen ? "CHOSEN" : "CLICK TO CHOOSE",
+                  Vector2{rect.x + 22.0f, rect.y + (layout.compact ? 177.0f : 346.0f)},
+                  layout.compact ? 9.0f : 10.0f, chosen ? kAmberBright : Fade(kSandDim, 0.8f), 1.0f);
+
+        if (chosen) {
+            DrawRectangleRoundedLinesEx(rect, 0.05f, 8, 2.0f, kAmberBright);
+        }
+    }
+
+    const bool begin_hovered = point_in(layout.begin, mouse);
+    const Color begin_fill = begin_hovered ? kAmberBright : kAmber;
+    DrawRectangleRounded(Rectangle{layout.begin.x, layout.begin.y + 3.0f, layout.begin.width, layout.begin.height}, 0.22f, 8, Fade(Color{0, 0, 0, 255}, 0.30f));
+    DrawRectangleRounded(layout.begin, 0.22f, 8, begin_fill);
+    DrawRectangleRoundedLinesEx(layout.begin, 0.22f, 8, 1.2f, begin_hovered ? kSand : Fade(kAmberBright, 0.65f));
+    draw_text_centered(g_fonts.sans_bold, "BEGIN CAMPAIGN", layout.begin.x + layout.begin.width * 0.5f, layout.begin.y + 14.0f,
+                       layout.compact ? 15.0f : 17.0f, kInkText, 1.4f);
+
+    draw_text_centered(g_fonts.sans, "1 - 4 choose   |   Enter begin   |   Esc quit   -   original game, original assets",
+                       static_cast<float>(width) * 0.5f, layout.compact ? static_cast<float>(height) - 22.0f : 852.0f,
+                       layout.compact ? 10.0f : 12.0f, Fade(kSandDim, 0.85f), 0.3f);
+}
+
+int run_start_screen() {
+    int selected = 0;
+    while (!WindowShouldClose()) {
+        const int width = GetScreenWidth();
+        const int height = GetScreenHeight();
+        const Vector2 mouse = GetMousePosition();
+        const StartLayout layout = start_layout(width, height);
+
+        if (IsKeyPressed(KEY_ONE)) selected = 0;
+        if (IsKeyPressed(KEY_TWO)) selected = 1;
+        if (IsKeyPressed(KEY_THREE)) selected = 2;
+        if (IsKeyPressed(KEY_FOUR)) selected = 3;
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
+            return selected;
+        }
+        if (IsKeyPressed(KEY_ESCAPE)) {
+            return -1;
+        }
+        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+            for (int i = 0; i < 4; ++i) {
+                if (point_in(layout.cards[i], mouse)) {
+                    selected = i;
+                }
+            }
+            if (point_in(layout.begin, mouse)) {
+                return selected;
+            }
+        }
+
+        BeginDrawing();
+        ClearBackground(Color{7, 13, 15, 255});
+        draw_start_screen(selected, layout, mouse);
+        EndDrawing();
+
+        bool pointer = point_in(layout.begin, mouse);
+        for (const Rectangle& card : layout.cards) {
+            pointer = pointer || point_in(card, mouse);
+        }
+        SetMouseCursor(pointer ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
+    }
+    return -1;
+}
+
 std::string default_save_path() {
     const char* home = std::getenv("HOME");
     if (home != nullptr && *home != '\0') {
@@ -1568,6 +1739,7 @@ std::string default_save_path() {
 int main(int argc, char** argv) {
     std::string screenshot_path;
     int initial_selection = -1;
+    int initial_faction = -1;
     bool initial_army = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
@@ -1576,6 +1748,8 @@ int main(int argc, char** argv) {
             initial_selection = std::atoi(argv[++i]);
         } else if (std::strcmp(argv[i], "--army") == 0) {
             initial_army = true;
+        } else if (std::strcmp(argv[i], "--faction") == 0 && i + 1 < argc) {
+            initial_faction = std::atoi(argv[++i]);
         }
     }
 
@@ -1585,11 +1759,27 @@ int main(int argc, char** argv) {
     SetWindowMinSize(1024, 640);
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);
+    const bool screenshot_mode = !screenshot_path.empty();
 
     load_fonts();
+    int player_faction = initial_faction;
+    const bool started_from_menu = !screenshot_mode && player_faction < 0;
+    if (started_from_menu) {
+        player_faction = run_start_screen();
+        if (player_faction < 0) {
+            UnloadFont(g_fonts.serif);
+            UnloadFont(g_fonts.sans);
+            UnloadFont(g_fonts.sans_bold);
+            CloseWindow();
+            return 0;
+        }
+    }
+    if (player_faction < 0 || player_faction > 3) {
+        player_faction = 0;
+    }
     setup_shaders();
 
-    World world = make_world();
+    World world = make_world(player_faction);
     const CameraRig initial_camera;
     CameraRig rig = initial_camera;
     rig.camera.projection = CAMERA_PERSPECTIVE;
@@ -1601,19 +1791,19 @@ int main(int argc, char** argv) {
         g_scene.water.materials[0].shader = g_scene.water_shader;
     }
 
-    int selected = initial_selection >= 0 ? initial_selection : 1;
+    int selected = initial_selection >= 0 ? initial_selection : world.factions[static_cast<std::size_t>(world.player_faction)].capital_province;
     int selected_army = -1;
     if (initial_army && selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
         selected_army = army_at(world, selected, world.player_faction);
     }
-    bool screenshot_mode = !screenshot_path.empty();
     if (screenshot_mode && initial_selection < 0) {
-        selected = 1;
+        selected = world.factions[static_cast<std::size_t>(world.player_faction)].capital_province;
     }
     float toast_timer = 0.0f;
     std::string toast_text;
     const std::string save_path = default_save_path();
     PendingAttack pending;
+    int input_guard_frames = started_from_menu ? 2 : 0;
     int frame = 0;
 
     const Color sky_top = kWaterTop;
@@ -1630,6 +1820,10 @@ int main(int argc, char** argv) {
         const bool game_over = world.result != GameResult::Ongoing;
         const AttackModalLayout attack_layout = attack_modal_layout(width, height);
         const bool modal = pending.active;
+        const bool guard_input = input_guard_frames > 0;
+        if (input_guard_frames > 0) {
+            --input_guard_frames;
+        }
 
         if (selected_army >= 0) {
             if (selected_army >= static_cast<int>(world.armies.size()) || world.armies[static_cast<std::size_t>(selected_army)].strength <= 0) {
@@ -1758,11 +1952,12 @@ int main(int argc, char** argv) {
                 }
             }
 
-            if (!modal && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+            if (!modal && !guard_input && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
                 if (game_over) {
                     if (point_in(ui.restart_button, mouse)) {
-                        world = make_world();
-                        selected = 1;
+                        const int faction = world.player_faction;
+                        world = make_world(faction);
+                        selected = world.factions[static_cast<std::size_t>(world.player_faction)].capital_province;
                         selected_army = -1;
                         pending.active = false;
                         toast_timer = 0.0f;

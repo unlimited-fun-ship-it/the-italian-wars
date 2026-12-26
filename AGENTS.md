@@ -12,7 +12,7 @@ Read [docs/DESIGN.md](docs/DESIGN.md), [docs/INSPIRATION.md](docs/INSPIRATION.md
 - **Dependencies and data:** MIT / Apache-2.0 / BSD / zlib / CC0 / public-domain-compatible only. Do not add GPL or CC BY-SA code, assets or data. Keep source available and the project free. New map/geodata must be public-domain or compatibly licensed, and recorded in [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 - **3D campaign map from day one.** The campaign map stays a real 3D terrain map; do not replace it with a 2D placeholder. Battles are 3D too.
 - **Keep simulation headless.** `src/world.*` (and future `campaign/`, `battle/` sim code) must not depend on raylib, DOM, or rendering. The client samples simulation state.
-- **No fabricated claims.** Do not describe auto-resolve as a 3D battle, and do not claim features, faction selection, multiple armies, or historical completeness that are not implemented.
+- **No fabricated claims.** Do not describe auto-resolve as a 3D battle, and do not claim features, multiple armies, or historical completeness that are not implemented.
 
 ## Build, run, test
 
@@ -37,6 +37,8 @@ cmake --build build-tests -j4
 Screenshots:
 
 ```sh
+./build/italian-wars --faction 1                      # skip the start screen; play Venice
+./build/italian-wars --faction 1 --select 3           # ... and start on Venice
 ./build/italian-wars --screenshot out.png --select 1
 ./build/italian-wars --screenshot out.png --select 1 --army
 xvfb-run -a -s "-screen 0 1600x900x24" env LIBGL_ALWAYS_SOFTWARE=1 \
@@ -61,12 +63,12 @@ xvfb-run -a -s "-screen 0 1600x900x24" env LIBGL_ALWAYS_SOFTWARE=1 \
 - Keep the UI readable: faction colour, big settlement labels, few numbers. 1600×900 is the reference layout; keep 1024×640 usable.
 - raylib text currently loads the default font character set (ASCII). Avoid non-ASCII glyphs in in-game text unless you also load those codepoints.
 - Original art direction: original low-poly 3D settlements, armies, terrain shaders, UI and writing. Real historical place/person names are fine; never copy Total War UI, models, icons or text.
-- Map rules: Natural Earth public-domain coastline; relief is a stylised original Alpine/Apennine model; 12 provinces and 4 factions; capitals France/Milan, Venice/Venice, Papal/Rome, Spain/Naples. The UI still starts as France; the model (`make_world(player_faction)`) and saves support any of the four, but no start screen exists yet. Keep the map playable and connected by land; no naval layer yet.
+- Map rules: Natural Earth public-domain coastline; relief is a stylised original Alpine/Apennine model; 12 provinces and 4 factions; capitals France/Milan, Venice/Venice, Papal/Rome, Spain/Naples. The start screen chooses any of the four (mouse or keys 1-4, Enter or BEGIN CAMPAIGN); `--faction N` and screenshot mode skip it. The player starts on their own capital. Keep the map playable and connected by land; no naval layer yet.
 - Campaign rules: one army per faction, one move per season; a player attack opens a pre-battle choice (Fight Battle = 3D battle, Auto-Resolve = campaign formula, Cancel); AI attacks auto-resolve; muster at the capital; AI acts on End Turn; victory by holding all enemy capitals; defeat if the player's capital falls.
 - Battle rules: the player is always the attacker; the pre-battle panel offers Fight Battle (F), Auto-Resolve (A) and Cancel (Esc); four companies a side (Pikes, Swords, Crossbows, Horse); four core types; no artillery yet; the battle starts paused and real-time runs only when unpaused; SPACE toggles; LMB selects a player company; RMB ground moves, RMB/LMB on an enemy attacks; Q orders all player companies to attack nearest; TAB cycles; Esc deselects. The result returns survival fractions through `apply_battle_result`, which updates the campaign. Do not claim more than four companies a side, campaign-terrain blending, an objective system, an in-battle auto-resolve/retreat, or faction-specific battle stats: none exist yet.
 - Any new third-party asset needs its license recorded in `THIRD_PARTY_NOTICES.md` (and `docs/DATA_SOURCES.md` for geodata), with a copy of the license if required.
 - Save/load: `serialize_world`, `deserialize_world`, `save_world_file` and `load_world_file` in `src/world.*` use the versioned `ITALIAN_WARS_SAVE 1` text format. F5 saves and F9 loads `~/.local/share/italian-wars/campaign.save`. The format stores dynamic campaign state only; static map/faction data is rebuilt. Validate on load and never replace the campaign with a malformed save. Extend tests for any new dynamic field; bump the format version if it changes incompatibly.
-- Make_world(player_faction) and saves already support all four powers, but the UI start screen for choosing a power does not exist yet; the player is still fixed to France at startup. Do not claim faction selection is playable.
-- If you add a feature, add or extend a headless test where the rule allows it, and update the screenshot/docs if the visible game changes. (`docs/screenshots/campaign-map.png`, `docs/screenshots/battle.png` and `docs/screenshots/attack-modal.png` are the reference screenshots.)
+- Start screen and player choice: `make_world(player_faction)`, saves, victory/defeat and headless tests support all four powers. The start screen is in `src/main.cpp` (`run_start_screen`, `start_layout`, `draw_start_screen`). Keep all four powers' capitals, colours, army strengths and win/loss conditions consistent with `kFactionCapital`, `kFactionColors` and the start cards. A first campaign frame must not treat the start-screen click as a map click (there is a short input guard).
+- If you add a feature, add or extend a headless test where the rule allows it, and update the screenshot/docs if the visible game changes. (`docs/screenshots/choose-power.png`, `docs/screenshots/campaign-map.png`, `docs/screenshots/battle.png` and `docs/screenshots/attack-modal.png` are the reference screenshots.)
 - Battle balance and AI are first-slice quality. Do not present the Q/all-attack convenience order as a substitute for real orders or an AI player; keep battle claims conservative.
 - Keep the project runnable at every commit: build + tests should pass before calling work done.

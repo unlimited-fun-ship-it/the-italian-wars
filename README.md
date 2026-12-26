@@ -10,13 +10,15 @@
 
 ![The Italian Wars — choosing to fight or auto-resolve](docs/screenshots/attack-modal.png)
 
+![The Italian Wars — choose a power](docs/screenshots/choose-power.png)
+
 ## Status
 
-**v0.4.0 — campaign, battle choice and saves.** The 3D campaign map and campaign loop are playable: four powers, twelve provinces, a 3D map of the Italian mainland, moving armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve.
+**v0.5.0 — choose a power, campaign, battles and saves.** The game opens on a **power-selection screen**: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, moving armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`).
 
-The campaign can now be **saved and loaded** (F5 / F9, or the save file at `~/.local/share/italian-wars/campaign.save`). A manual Xvfb smoke test verified the pre-battle choice (both Fight Battle and Auto-Resolve), selecting a company, ordering an attack, running the battle to victory, returning to the campaign with Verona captured, End Turn, the AI event toast, F5 save, End Turn, and F9 loading the saved spring 1508 state back. The headless tests cover the campaign rules, save/load, the battle simulation and the campaign/battle handoff.
+A manual Xvfb smoke test verified choosing Venice on the start screen, starting the Venetian campaign with the correct colour, capital and army, both pre-battle paths (Fight Battle and Auto-Resolve), a full battle to victory with a campaign return, End Turn and the AI toast, F5 save, End Turn, and F9 loading the saved spring 1508 state. Headless tests cover all four powers, save/load, the campaign rules, the battle simulation and the campaign/battle handoff.
 
-Still to come for Release 1: faction selection, multiple armies, battle depth, sound, and a final art/asset pass. See [docs/DESIGN.md](docs/DESIGN.md).
+Still to come for Release 1: multiple armies, battle depth, sound, and a final art/asset pass. See [docs/DESIGN.md](docs/DESIGN.md).
 
 This is a free/gratis, source-available game. See [Licence](#licence).
 
@@ -33,7 +35,7 @@ The Italian Wars are about to pull Italy apart. Four powers hold the field:
 
 Twelve provinces: **Piedmont** (Turin), **Lombardy** (Milan), **Liguria** (Genoa), **Venetia** (Venice), **Verona** (Verona), **Friuli** (Aquileia), **Romagna** (Bologna), **Tuscany** (Florence), **Latium** (Rome), **Naples** (Naples), **Apulia** (Bari), **Calabria** (Cosenza).
 
-The player commands **France**. The campaign runs from spring 1508. Take Venice, Rome and Naples to win; lose Milan and the campaign is over.
+At the start you choose one of the four powers; the other three are AI. Each power begins with its own capital, army and three provinces. The campaign runs from spring 1508. Take the three enemy capitals to win; lose your own capital and the campaign is over.
 
 This is a game, not a scholarly simulation: it follows the period at roughly the level of accuracy expected of historical war games. Tuscany is grouped under the Papal sphere for the four-power setup, the borders and cities are simplified, and several powers and events of the real Italian Wars are deliberately left out. The map uses the real Italian mainland coastline; the relief is a stylised Alpine/Apennine model.
 
@@ -74,6 +76,8 @@ Requirements: C++20 compiler, CMake ≥ 3.20, and network access the first time 
 | Esc | Cancel army orders / clear selection |
 | Window close | Quit |
 
+At the start screen: **1-4** or click a power card to choose, **Enter** or **BEGIN CAMPAIGN** to start, **Esc** to quit. After starting, the campaign controls above apply; the player's capital is selected initially and the top-left crest shows the chosen power.
+
 Armies have one move per season. A player attack opens a pre-battle panel: **FIGHT BATTLE** enters the real-time 3D battle, **AUTO-RESOLVE** uses the campaign formula, and **CANCEL** leaves the army selected. The keyboard shortcuts in that panel are F (fight), A (auto-resolve) and Esc (cancel). AI attacks are resolved by the headless auto-resolve. If an army is destroyed, the capital can raise a new host with Muster.
 
 The save file is versioned text (`ITALIAN_WARS_SAVE 1`) and stores the campaign state, not the static map, faction names or colours. F5 writes it; F9 loads it and selects the player's capital. If there is no save, F9 reports an error instead of changing the campaign. There is no autosave yet.
@@ -100,9 +104,10 @@ The first battle slice has four companies per side, drawn as original procedural
 Useful development flags:
 
 ```sh
-./build/italian-wars --select 1                      # start with Lombardy/Milan selected
-./build/italian-wars --select 1 --army               # ... and the French army selected
-./build/italian-wars --screenshot out.png --select 1 # render a frame and exit
+./build/italian-wars --faction 1                     # skip the start screen; play Venice
+./build/italian-wars --faction 2 --select 8          # Papal States, start on Rome
+./build/italian-wars --faction 3 --army              # Spain, with the army selected
+./build/italian-wars --screenshot out.png --faction 0 --select 1 # render a frame and exit
 ```
 
 The screenshot helper needs a display; under Xvfb:
@@ -119,7 +124,7 @@ xvfb-run -a -s "-screen 0 1600x900x24" \
 ctest --test-dir build --output-on-failure
 ```
 
-The headless tests cover deterministic world loading, province ownership, the Italian province graph, movement, auto-resolved attacks, mustering, the AI turn, seasonal turns, income, victory/defeat, save/load round-trips and malformed-save rejection, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff.
+The headless tests cover deterministic world loading, all four playable powers with their capitals and victory/defeat conditions, province ownership, the Italian province graph, movement, auto-resolved attacks, mustering, the AI turn, seasonal turns, income, victory/defeat, save/load round-trips and malformed-save rejection, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff.
 
 Two test executables are built: `italian-wars_tests` (campaign) and `italian-wars_battle_tests` (battle).
 
@@ -131,7 +136,7 @@ src/world.hpp       Campaign model and world API (no raylib)
 src/world.cpp       Factions, provinces, armies, movement, AI, auto-resolve, turns
 src/battle.hpp      Headless real-time battle model (no raylib)
 src/battle.cpp      Battlefield, units, orders, morale, melee/missile, routs, result
-src/main.cpp        raylib client: campaign map, 3D battle screen, UI, camera, input
+src/main.cpp        raylib client: start screen, campaign map, 3D battle screen, UI, camera, input
 tests/              Headless campaign and battle tests
 tools/              The map-generation script (Natural Earth coastline -> header)
 assets/fonts/       DejaVu fonts (third-party, licensed separately)
@@ -151,7 +156,7 @@ The first release is planned as a small, complete game:
 - Original low-poly art, sound and UI; no Total War assets.
 - Public source under the licence below.
 
-Current gaps toward that release: the battle layer is a first slice (four companies, four types, no artillery, no siege), player faction is fixed to France, there is no faction-selection screen yet, there is only one field army per faction, and sound and the final art pass are still open.
+Current gaps toward that release: the battle layer is a first slice (four companies, four types, no artillery, no siege), there is only one field army per faction, there is no audio yet, and a final art/asset pass is still open.
 
 See [docs/DESIGN.md](docs/DESIGN.md) and [docs/INSPIRATION.md](docs/INSPIRATION.md), and read [AGENTS.md](AGENTS.md) before making changes.
 
