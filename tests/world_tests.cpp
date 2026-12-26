@@ -243,6 +243,27 @@ int main() {
         CHECK(world.provinces[static_cast<std::size_t>(target)].garrison >= 1);
     }
 
+    // Starting rosters cover every arm and sum to strength.
+    {
+        World world = make_world();
+        for (const Army& army : world.armies) {
+            int total = 0;
+            for (int count : army.companies) {
+                CHECK(count > 0);
+                total += count;
+            }
+            CHECK(total == army.strength);
+            CHECK(army.companies == default_composition(army.strength));
+        }
+        CHECK((default_composition(4) == std::array<int, 4>{1, 1, 1, 1}));
+        CHECK((default_composition(8) == std::array<int, 4>{2, 2, 2, 2}));
+        int total = 0;
+        for (int count : default_composition(9)) {
+            total += count;
+        }
+        CHECK(total == 9);
+    }
+
     // Muster at the capital costs gold, raises strength and respects the cap.
     {
         World world = make_world();
@@ -256,7 +277,66 @@ int main() {
         CHECK(can_muster(world, 0));
         muster_army(world, 0);
         CHECK(world.armies[0].strength == kMaxArmyStrength);
+        int reinforced_total = 0;
+        for (int count : world.armies[0].companies) {
+            reinforced_total += count;
+        }
+        CHECK(reinforced_total == kMaxArmyStrength);
         CHECK(!can_muster(world, 0));
+    }
+
+    // Recruiting individual companies at the capital uses the roster, costs
+    // gold and respects the cap; errors do not spend gold.
+    {
+        World world = make_world();
+        world.factions[0].treasury = 100;
+        const std::array<int, 4> before = world.armies[0].companies;
+        CHECK(recruit_cost(0) == 8);
+        CHECK(recruit_cost(1) == 9);
+        CHECK(recruit_cost(2) == 9);
+        CHECK(recruit_cost(3) == 12);
+        const std::string recruit_message = recruit_company(world, 0, 0);
+        CHECK(!recruit_message.empty());
+        CHECK(world.armies[0].companies[0] == before[0] + 1);
+        CHECK(world.armies[0].strength == 10);
+        CHECK(world.factions[0].treasury == 92);
+        recruit_company(world, 0, 3);
+        CHECK(world.armies[0].companies[3] == before[3] + 1);
+        CHECK(world.armies[0].strength == 11);
+        CHECK(world.factions[0].treasury == 80);
+        int total = 0;
+        for (int count : world.armies[0].companies) {
+            total += count;
+        }
+        CHECK(total == world.armies[0].strength);
+
+        world.factions[0].treasury = 0;
+        const std::string poor_message = recruit_company(world, 0, 1);
+        CHECK(!poor_message.empty());
+        CHECK(world.armies[0].strength == 11);
+
+        world.factions[0].treasury = 1000;
+        world.armies[0].strength = kMaxArmyStrength;
+        world.armies[0].companies = default_composition(kMaxArmyStrength);
+        const std::string full_message = recruit_company(world, 0, 2);
+        CHECK(!full_message.empty());
+        CHECK(world.armies[0].strength == kMaxArmyStrength);
+        CHECK(world.factions[0].treasury == 1000);
+
+        // No army at the capital means no recruitment.
+        int neighbour = -1;
+        for (int candidate : world.adjacency[1]) {
+            if (world.provinces[static_cast<std::size_t>(candidate)].owner == 0) {
+                neighbour = candidate;
+                break;
+            }
+        }
+        CHECK(neighbour >= 0);
+        world.armies[0].strength = 9;
+        world.armies[0].companies = default_composition(9);
+        order_army_move(world, 0, neighbour);
+        const std::string no_army_message = recruit_company(world, 0, 0);
+        CHECK(!no_army_message.empty());
     }
 
     // The AI turn is deterministic and produces reportable events.
@@ -314,6 +394,7 @@ int main() {
         CHECK(new_army.faction == 0);
         CHECK(new_army.province == world.factions[0].capital_province);
         CHECK(new_army.strength == kMusterGain);
+        CHECK((new_army.companies == std::array<int, 4>{1, 1, 1, 1}));
         CHECK(new_army.moves_left == 0);
         CHECK(new_army.name == "The Royal Army II");
         CHECK(!new_army.general.empty());
@@ -324,6 +405,11 @@ int main() {
         const std::string reinforce_message = muster_army(world, 0);
         CHECK(!reinforce_message.empty());
         CHECK(world.armies.back().strength == kMusterGain * 2);
+        int reinforced_total = 0;
+        for (int count : world.armies.back().companies) {
+            reinforced_total += count;
+        }
+        CHECK(reinforced_total == kMusterGain * 2);
         CHECK(world.armies.size() == 5);
 
         // End the season, then try to march the new army onto the first one.
@@ -425,6 +511,36 @@ int main() {
             CHECK(!v3_loaded.armies.back().ancillaries.empty());
         }
 
+        // A version-4 save (character details, no company rosters) still
+        // loads; companies are derived from strength.
+        {
+            std::istringstream v5_stream(serialized);
+            std::string v4_line;
+            std::string v4_text;
+            bool v4_first = true;
+            while (std::getline(v5_stream, v4_line)) {
+                if (v4_first) {
+                    v4_text += "ITALIAN_WARS_SAVE 4\n";
+                    v4_first = false;
+                    continue;
+                }
+                if (v4_line.rfind("army ", 0) == 0) {
+                    const std::size_t last_pipe = v4_line.rfind('|');
+                    if (last_pipe != std::string::npos) {
+                        v4_line.erase(last_pipe);
+                    }
+                }
+                v4_text += v4_line + "\n";
+            }
+            World v4_loaded;
+            CHECK(deserialize_world(v4_text, v4_loaded, error));
+            CHECK(error.empty());
+            CHECK(v4_loaded.armies.size() == world.armies.size());
+            CHECK(v4_loaded.armies.back().general == world.armies.back().general);
+            CHECK(v4_loaded.armies[0].traits == world.armies[0].traits);
+            CHECK(v4_loaded.armies[0].companies == default_composition(world.armies[0].strength));
+        }
+
         // A version-1 save (four nameless armies) still loads.
         std::istringstream old_format(serialized);
         std::string line;
@@ -484,6 +600,11 @@ int main() {
         CHECK(world.armies[0].province == target);
         CHECK(world.armies[0].moves_left == 0);
         CHECK(world.armies[0].strength >= 1 && world.armies[0].strength <= 9);
+        int roster_total = 0;
+        for (int count : world.armies[0].companies) {
+            roster_total += count;
+        }
+        CHECK(roster_total == world.armies[0].strength);
         CHECK(world.factions[1].province_count == 2);
         CHECK(world.factions[0].province_count == 4);
         CHECK(world.provinces[static_cast<std::size_t>(target)].garrison >= 1);
@@ -508,6 +629,16 @@ int main() {
         CHECK(world.armies[0].moves_left == 0);
         CHECK(world.armies[0].strength <= army_before);
         CHECK(world.armies[1].strength <= defender_before);
+        int attacker_total = 0;
+        int defender_total = 0;
+        for (int count : world.armies[0].companies) {
+            attacker_total += count;
+        }
+        for (int count : world.armies[1].companies) {
+            defender_total += count;
+        }
+        CHECK(attacker_total == world.armies[0].strength);
+        CHECK(defender_total == world.armies[1].strength);
         CHECK(world.provinces[static_cast<std::size_t>(target)].garrison >= 1);
     }
 
@@ -588,6 +719,7 @@ int main() {
         world.provinces[4].owner = 3;
         world.provinces[4].garrison = 2;
         world.armies[0].strength = 4;
+        world.armies[0].companies = default_composition(4);
         world.armies[0].province = 10;
         world.armies[0].moves_left = 0;
 

@@ -2,6 +2,7 @@
 
 #include "italy_map.hpp"
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -55,8 +56,14 @@ struct Army {
     // and the starting morale of their companies in a fought battle.
     std::vector<std::string> traits;
     std::vector<std::string> ancillaries;
+    // Company rosters: Pikes, Swords, Crossbows, Cavalry. Each company is ten
+    // men; their sum is strength and is capped at kMaxArmyStrength.
+    std::array<int, 4> companies = {0, 0, 0, 0};
     MapPos pos;
 };
+
+constexpr int kCompanyCount = 4;
+constexpr std::array<int, kCompanyCount> kRecruitCosts = {8, 9, 9, 12};
 
 // Sum a general's trait and ancillary effects.
 struct CharacterBonus {
@@ -124,6 +131,13 @@ int defense_strength(const World& world, int province);
 int faction_income(const World& world, int faction);
 bool can_muster(const World& world, int faction);
 std::string muster_army(World& world, int faction);
+
+// Recruitment / unit rosters. Company types are indices 0-3:
+// Pikes, Swords, Crossbows, Cavalry.
+std::array<int, 4> default_composition(int strength);
+int recruit_cost(int type);
+const char* company_name(int type);
+std::string recruit_company(World& world, int faction, int type);
 
 // Move the army to an adjacent province. If the target is owned by another
 // faction, resolve an auto-battle. Returns a player-facing message; an empty

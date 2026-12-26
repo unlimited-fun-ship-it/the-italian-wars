@@ -273,11 +273,32 @@ Battle make_battle(const BattleSetup& setup) {
 
     const float attacker_men = static_cast<float>(std::clamp(setup.attacker_strength, 1, 40)) * 10.0f;
     const float defender_men = static_cast<float>(std::clamp(setup.defender_strength, 1, 40)) * 10.0f;
-    battle.initial_player_men = attacker_men;
-    battle.initial_enemy_men = defender_men;
 
     const BattleUnitType types[4] = {BattleUnitType::Pikes, BattleUnitType::Swords, BattleUnitType::Crossbows, BattleUnitType::Cavalry};
     const float shares[4] = {0.32f, 0.28f, 0.20f, 0.20f};
+    // Campaign battles use each army's real company roster (one company = ten
+    // men). If a roster is absent, fall back to the original fixed shares.
+    const auto men_by_type = [&](const std::array<int, 4>& companies, float total_men) {
+        std::array<float, 4> result = {0.0f, 0.0f, 0.0f, 0.0f};
+        int company_total = 0;
+        for (int count : companies) {
+            company_total += std::max(0, count);
+        }
+        if (company_total > 0) {
+            for (int i = 0; i < 4; ++i) {
+                result[static_cast<std::size_t>(i)] = static_cast<float>(std::max(0, companies[static_cast<std::size_t>(i)])) * 10.0f;
+            }
+        } else {
+            for (int i = 0; i < 4; ++i) {
+                result[static_cast<std::size_t>(i)] = std::round(total_men * shares[i]);
+            }
+        }
+        return result;
+    };
+    const std::array<float, 4> attacker_unit_men = men_by_type(setup.attacker_companies, attacker_men);
+    const std::array<float, 4> defender_unit_men = men_by_type(setup.defender_companies, defender_men);
+    battle.initial_player_men = attacker_unit_men[0] + attacker_unit_men[1] + attacker_unit_men[2] + attacker_unit_men[3];
+    battle.initial_enemy_men = defender_unit_men[0] + defender_unit_men[1] + defender_unit_men[2] + defender_unit_men[3];
     const float player_x[4] = {-12.0f, -4.0f, 4.0f, 12.0f};
     const float enemy_x[4] = {-12.0f, -4.0f, 4.0f, 12.0f};
     const float player_z = 15.0f;
@@ -288,6 +309,9 @@ Battle make_battle(const BattleSetup& setup) {
     const float defender_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.defender_command, 0, 5)) +
                                         static_cast<float>(std::clamp(setup.defender_morale_bonus, -10, 10));
     for (int i = 0; i < 4; ++i) {
+        if (attacker_unit_men[static_cast<std::size_t>(i)] <= 0.0f) {
+            continue;
+        }
         BattleUnit unit;
         unit.id = static_cast<int>(battle.units.size());
         unit.side = BattleSide::Player;
@@ -296,13 +320,16 @@ Battle make_battle(const BattleSetup& setup) {
         unit.x = player_x[i];
         unit.z = player_z;
         unit.facing = 3.14159265f;  // facing -z, towards the enemy
-        unit.men = std::round(attacker_men * shares[i]);
+        unit.men = attacker_unit_men[static_cast<std::size_t>(i)];
         unit.initial_men = unit.men;
         unit.morale = std::clamp(stats_for(types[i]).morale + attacker_morale_bonus, 0.0f, 100.0f);
         unit.auto_engage = true;
         battle.units.push_back(unit);
     }
     for (int i = 0; i < 4; ++i) {
+        if (defender_unit_men[static_cast<std::size_t>(i)] <= 0.0f) {
+            continue;
+        }
         BattleUnit unit;
         unit.id = static_cast<int>(battle.units.size());
         unit.side = BattleSide::Enemy;
@@ -311,7 +338,7 @@ Battle make_battle(const BattleSetup& setup) {
         unit.x = enemy_x[i];
         unit.z = enemy_z;
         unit.facing = 0.0f;  // facing +z, towards the player
-        unit.men = std::round(defender_men * shares[i]);
+        unit.men = defender_unit_men[static_cast<std::size_t>(i)];
         unit.initial_men = unit.men;
         unit.morale = std::clamp(stats_for(types[i]).morale + defender_morale_bonus, 0.0f, 100.0f);
         unit.auto_engage = true;

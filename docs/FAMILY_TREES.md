@@ -12,7 +12,7 @@ The Italian Wars now has a **family-tree first slice**. Press **C** in the campa
 ## Current limits (important)
 
 - This is **not yet a full character-record system**. Family links are fixed period-flavoured data; some spouses, children and ages are dramatised or invented to give each power a playable family. It is not a complete scholarly genealogy. The historical commanders and the broad Colonna/Vitelli/d'Amboise/Trivulzio/della Rovere/d'Avalos names are used as a starting point.
-- Family relationships are not currently saved as dynamic state, because they do not change yet. What is saved is each army's general (and that general's traits/ancillaries); the family view matches the army's general name to a known family member. Save format remains `ITALIAN_WARS_SAVE 4`.
+- Family relationships are not currently saved as dynamic state, because they do not change yet. What is saved is each army's general (and that general's traits/ancillaries); the family view matches the army's general name to a known family member. Save format is now `ITALIAN_WARS_SAVE 5`; family links remain static data, not a saved dynamic character record.
 - There is no aging death, marriage, birth, wounding, inheritance or succession event yet. The **next character step** is to move these into permanent character records, then add aging/death/marriage and command succession.
 - Traits and ancillaries still live on the army commander (an `Army`), not on non-commanding relatives; they are shown on the province panel and applied in battle/auto-resolve. They will move onto character records when the deeper character system lands.
 - The family view is read-only: you cannot reassign commanders or arrange marriages yet.

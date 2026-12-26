@@ -82,9 +82,11 @@ struct UiState {
     Rectangle muster_button = {};
     Rectangle family_button = {};
     Rectangle restart_button = {};
+    Rectangle recruit_buttons[4] = {};
     bool show_province_panel = false;
     bool show_army_button = false;
     bool show_muster_button = false;
+    bool show_recruit_row = false;
     bool game_over = false;
 };
 
@@ -1141,7 +1143,7 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
 
     if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
         ui.show_province_panel = true;
-        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 310.0f, 418.0f, 286.0f};
+        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 354.0f, 418.0f, 330.0f};
         if (!ui.game_over) {
             const int player = world.player_faction;
             const int army_index = army_at(world, selected, player);
@@ -1154,6 +1156,14 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
                 ui.show_muster_button = true;
                 ui.muster_button = Rectangle{ui.province_panel.x + ui.province_panel.width - 20.0f - 184.0f,
                                              ui.province_panel.y + 228.0f, 184.0f, 32.0f};
+            }
+            if (at_capital && army_index >= 0) {
+                ui.show_recruit_row = true;
+                const float width_each = (ui.province_panel.width - 44.0f - 18.0f) / 4.0f;
+                for (int i = 0; i < 4; ++i) {
+                    ui.recruit_buttons[i] = Rectangle{ui.province_panel.x + 22.0f + static_cast<float>(i) * (width_each + 6.0f),
+                                                      ui.province_panel.y + 270.0f, width_each, 30.0f};
+                }
             }
         }
     }
@@ -1175,6 +1185,13 @@ bool pointer_over_ui(const UiState& ui, Vector2 mouse) {
     }
     if (ui.family_button.width > 0.0f && point_in(ui.family_button, mouse)) {
         return true;
+    }
+    if (ui.show_recruit_row) {
+        for (const Rectangle& button : ui.recruit_buttons) {
+            if (point_in(button, mouse)) {
+                return true;
+            }
+        }
     }
     return false;
 }
@@ -1307,6 +1324,15 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
                       kSepiaDim, 0.2f);
             draw_text(g_fonts.sans, "Ancillaries: " + ancillaries, Vector2{x, ui.province_panel.y + 189.0f}, 13.5f,
                       kSepiaDim, 0.2f);
+            std::string companies = "Companies: ";
+            for (int i = 0; i < kCompanyCount; ++i) {
+                if (i != 0) {
+                    companies += ", ";
+                }
+                companies += std::string(company_name(i)) + " " +
+                             std::to_string(army->companies[static_cast<std::size_t>(i)]);
+            }
+            draw_text(g_fonts.sans, companies, Vector2{x, ui.province_panel.y + 207.0f}, 13.0f, kSepiaDim, 0.2f);
         }
     } else {
         draw_text(g_fonts.sans, "No army in the field", Vector2{x, ui.province_panel.y + 133.0f}, 16.0f, kSepiaDim, 0.2f);
@@ -1319,6 +1345,14 @@ void draw_province_actions(const UiState& ui, Vector2 mouse) {
     }
     if (ui.show_muster_button) {
         draw_action_button(ui.muster_button, "MUSTER  -" + std::to_string(kMusterCost), point_in(ui.muster_button, mouse), true);
+    }
+    if (ui.show_recruit_row) {
+        static const char* labels[4] = {"PIKE", "SWORD", "CROSSBOW", "HORSE"};
+        for (int i = 0; i < kCompanyCount; ++i) {
+            draw_action_button(ui.recruit_buttons[i],
+                               std::string(labels[i]) + " " + std::to_string(recruit_cost(i)),
+                               point_in(ui.recruit_buttons[i], mouse), false);
+        }
     }
 }
 
@@ -2178,6 +2212,13 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     setup.attacker_morale_bonus = battle_morale_bonus(army);
     setup.defender_morale_bonus = defender_army >= 0
         ? battle_morale_bonus(world.armies[static_cast<std::size_t>(defender_army)]) : 0;
+    setup.attacker_companies = army.companies;
+    setup.defender_companies = defender_army >= 0
+        ? world.armies[static_cast<std::size_t>(defender_army)].companies : std::array<int, 4>{0, 0, 0, 0};
+    const std::array<int, 4> garrison_companies = default_composition(target.garrison);
+    for (int i = 0; i < kCompanyCount; ++i) {
+        setup.defender_companies[static_cast<std::size_t>(i)] += garrison_companies[static_cast<std::size_t>(i)];
+    }
     setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
                                            target_province * 101 + army_index * 7 + army.strength * 13);
     Battle battle = make_battle(setup);
@@ -2763,6 +2804,25 @@ int main(int argc, char** argv) {
                         toast_text = message;
                         toast_timer = 3.0f;
                         selected_army = army_at(world, selected, world.player_faction);
+                    }
+                } else if (ui.show_recruit_row && [&]() {
+                               for (int i = 0; i < kCompanyCount; ++i) {
+                                   if (point_in(ui.recruit_buttons[i], mouse)) {
+                                       return true;
+                                   }
+                               }
+                               return false;
+                           }()) {
+                    play_click();
+                    for (int i = 0; i < kCompanyCount; ++i) {
+                        if (point_in(ui.recruit_buttons[i], mouse)) {
+                            const std::string message = recruit_company(world, world.player_faction, i);
+                            if (!message.empty()) {
+                                toast_text = message;
+                                toast_timer = 3.0f;
+                            }
+                            break;
+                        }
                     }
                 } else if (over_ui) {
                     // Consumed by the interface.

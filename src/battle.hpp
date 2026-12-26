@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -69,6 +70,11 @@ struct BattleSetup {
     // Extra starting morale from character traits/ancillaries.
     int attacker_morale_bonus = 0;
     int defender_morale_bonus = 0;
+    // Optional company rosters (Pikes, Swords, Crossbows, Cavalry). If both
+    // arrays are zero the old fixed shares are used. In the campaign each
+    // company is ten men and the array sums to the side's strength.
+    std::array<int, 4> attacker_companies = {0, 0, 0, 0};
+    std::array<int, 4> defender_companies = {0, 0, 0, 0};
 };
 
 struct Battle {

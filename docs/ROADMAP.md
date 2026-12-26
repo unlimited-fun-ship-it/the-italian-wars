@@ -9,17 +9,17 @@ The Italian Wars is a small, finished Release 1. This is the informal order for 
 4. **Generals and command (v1.2.0)** — named commanders per army, Command 1–5, province/pre-battle/battle UI, morale and auto-resolve effects, save v3, 1920x1080 layout check.
 5. **Character traits and ancillaries (v1.3.0)** — traits (Bold, Cautious, Drillmaster, Sickly, Pious) and ancillaries (Warhorse, Spyglass, Chronicler, Reliquary) on each general; they modify effective Command and starting battle morale, are shown on the province panel and saved in v4.
 6. **Family trees — first slice (v1.4.0)** — family groups for each power, spouses/children, ages shown by year, commander markers, and new generals drawn from available family candidates (historical pool first, then adult relatives). Press C or click FAMILY TREE. Family links are static period-flavoured data; full character records, marriage/death/succession remain follow-up work. See [FAMILY_TREES.md](FAMILY_TREES.md).
+7. **Recruitment and unit rosters (v1.5.0)** — each army carries Pikes/Swords/Crossbows/Cavalry companies (one company = ten men); recruit individual companies at the capital for 8/9/9/12 gold, or Muster for a balanced reinforcement. Battles use the actual rosters, including the garrison's companies; losses scale rosters proportionally. Save v5 stores the companies; v1-v4 still load. See the README for costs, starting rosters and limits.
 
 ## Next feature batches
 
-1. **Recruitment and unit rosters** — replace the abstract Muster strength with recruited companies (pikes, swords, crossbows, horse), a unit pool/roster per power, recruitment cost/time, and battles that use the actual companies in each army.
-2. **Character records and succession** — move generals, traits, ancillaries and family links into permanent World-level character records; add aging/death, marriage, birth and command succession; save v5. This completes the deep family-tree system.
-3. **Construction and economy** — province buildings (market, barracks, walls, etc.), build turns/costs, and the income/garrison/muster or defence effects that go with them.
-4. **Sieges** — field battles vs. siege battles, walls/garrison, siege choice and resolution.
-5. **Diplomacy** — relations, peace/war/alliance, perhaps tribute; kept small and readable.
-6. **Agents** — a small agent layer (e.g. captain/diplomat/spy-like roles) that supports the campaign without becoming a second game.
-7. **Fleets and naval movement** — a later, larger change; the current campaign is mainland-only.
-8. **Stronger AI** — proactively multiple armies, better recruitment/construction choices, and less predictable campaigns; refine alongside the batches above.
+1. **Character records and succession** — move generals, traits, ancillaries and family links into permanent World-level character records; add aging/death, marriage, birth and command succession; save v6. This completes the deep family-tree system.
+2. **Construction and economy** — province buildings (market, barracks, walls, etc.), build turns/costs, and the income/garrison/muster or defence effects that go with them.
+3. **Sieges** — field battles vs. siege battles, walls/garrison, siege choice and resolution.
+4. **Diplomacy** — relations, peace/war/alliance, perhaps tribute; kept small and readable.
+5. **Agents** — a small agent layer (e.g. captain/diplomat/spy-like roles) that supports the campaign without becoming a second game.
+6. **Fleets and naval movement** — a later, larger change; the current campaign is mainland-only.
+7. **Stronger AI** — proactively multiple armies, better recruitment/construction choices, and less predictable campaigns; refine alongside the batches above.
 
 ## Community
 
