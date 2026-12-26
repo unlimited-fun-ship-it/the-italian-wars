@@ -184,7 +184,8 @@ void refresh_faction_totals(World& world) {
     }
     for (const Province& province : world.provinces) {
         if (province.owner >= 0 && province.owner < static_cast<int>(world.factions.size())) {
-            world.factions[static_cast<std::size_t>(province.owner)].income += province.income;
+            world.factions[static_cast<std::size_t>(province.owner)].income +=
+                province.income + province.market * 3;
             world.factions[static_cast<std::size_t>(province.owner)].province_count += 1;
         }
     }
@@ -639,7 +640,138 @@ std::array<int, 4> default_composition(int strength) {
     return counts;
 }
 
+int province_income(const World& world, int province) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return 0;
+    }
+    const Province& p = world.provinces[static_cast<std::size_t>(province)];
+    return p.income + p.market * 3;
+}
+
+int walls_bonus(const Province& province) {
+    return std::clamp(province.walls, 0, kMaxBuildingLevel) * 2;
+}
+
+const char* building_name(int type) {
+    static const char* names[3] = {"Market", "Walls", "Barracks"};
+    return (type >= 0 && type < kBuildingCount) ? names[type] : "Building";
+}
+
+int building_cost(int type, int target_level) {
+    static const int costs[3][3] = {{40, 80, 140}, {50, 95, 160}, {35, 75, 125}};
+    if (type < 0 || type >= kBuildingCount || target_level < 1 || target_level > kMaxBuildingLevel) {
+        return 0;
+    }
+    return costs[type][target_level - 1];
+}
+
+int building_turns(int type, int target_level) {
+    if (type < 0 || type >= kBuildingCount || target_level < 1 || target_level > kMaxBuildingLevel) {
+        return 0;
+    }
+    return target_level + 1;
+}
+
+int recruit_cost_at(const World& world, int province, int type) {
+    int cost = recruit_cost(type);
+    if (cost == 0 || province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return cost;
+    }
+    const int discount = std::max(0, std::clamp(world.provinces[static_cast<std::size_t>(province)].barracks, 0,
+                                                kMaxBuildingLevel) - 1);
+    return std::max(4, cost - discount);
+}
+
+bool can_start_build(const World& world, int province, int faction, int type) {
+    if (world.result != GameResult::Ongoing || type < 0 || type >= kBuildingCount || province < 0 ||
+        province >= static_cast<int>(world.provinces.size()) || faction < 0 ||
+        faction >= static_cast<int>(world.factions.size())) {
+        return false;
+    }
+    const Province& p = world.provinces[static_cast<std::size_t>(province)];
+    if (p.owner != faction || p.build_type >= 0) {
+        return false;
+    }
+    const int level = type == kBuildingMarket ? p.market : (type == kBuildingWalls ? p.walls : p.barracks);
+    if (level >= kMaxBuildingLevel) {
+        return false;
+    }
+    return world.factions[static_cast<std::size_t>(faction)].treasury >= building_cost(type, level + 1);
+}
+
+std::string start_build(World& world, int province, int faction, int type) {
+    if (world.result != GameResult::Ongoing) {
+        return "The campaign is over.";
+    }
+    if (faction < 0 || faction >= static_cast<int>(world.factions.size())) {
+        return "There is no such power.";
+    }
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return "There is no such province.";
+    }
+    if (type < 0 || type >= kBuildingCount) {
+        return "There is no such building.";
+    }
+    Province& p = world.provinces[static_cast<std::size_t>(province)];
+    Faction& f = world.factions[static_cast<std::size_t>(faction)];
+    if (p.owner != faction) {
+        return "That province is not ours.";
+    }
+    if (p.build_type >= 0) {
+        return p.settlement + " is already building " + building_name(p.build_type) + " " +
+               std::to_string(p.build_target) + ".";
+    }
+    const int level = type == kBuildingMarket ? p.market : (type == kBuildingWalls ? p.walls : p.barracks);
+    if (level >= kMaxBuildingLevel) {
+        return std::string(building_name(type)) + " is already at maximum level.";
+    }
+    const int target = level + 1;
+    const int cost = building_cost(type, target);
+    if (f.treasury < cost) {
+        return "Not enough gold.";
+    }
+    f.treasury -= cost;
+    p.build_type = type;
+    p.build_target = target;
+    p.build_turns = building_turns(type, target);
+    return f.name + " started " + building_name(type) + " " + std::to_string(target) + " in " + p.settlement + ".";
+}
+
+void advance_construction(World& world) {
+    for (Province& p : world.provinces) {
+        if (p.build_type < 0) {
+            continue;
+        }
+        p.build_turns -= 1;
+        if (p.build_turns > 0) {
+            continue;
+        }
+        const int type = p.build_type;
+        const int level = p.build_target;
+        if (type == kBuildingMarket) {
+            p.market = level;
+        } else if (type == kBuildingWalls) {
+            p.walls = level;
+        } else if (type == kBuildingBarracks) {
+            p.barracks = level;
+        }
+        p.build_type = -1;
+        p.build_target = 0;
+        p.build_turns = 0;
+        world.last_events.push_back(p.settlement + " completed " + building_name(type) + " " +
+                                    std::to_string(level) + ".");
+    }
+    refresh_faction_totals(world);
+}
+
 std::string recruit_company(World& world, int faction, int type) {
+    if (faction < 0 || faction >= static_cast<int>(world.factions.size())) {
+        return "There is no such power.";
+    }
+    return recruit_company_at(world, world.factions[static_cast<std::size_t>(faction)].capital_province, faction, type);
+}
+
+std::string recruit_company_at(World& world, int province, int faction, int type) {
     if (world.result != GameResult::Ongoing) {
         return "The campaign is over.";
     }
@@ -649,27 +781,39 @@ std::string recruit_company(World& world, int faction, int type) {
     if (type < 0 || type >= kCompanyCount) {
         return "There is no such company.";
     }
-    Faction& f = world.factions[static_cast<std::size_t>(faction)];
-    const Province& capital = world.provinces[static_cast<std::size_t>(f.capital_province)];
-    if (capital.owner != faction) {
-        return "The capital is not ours.";
+    if (faction < 0 || faction >= static_cast<int>(world.factions.size())) {
+        return "There is no such power.";
     }
-    const int army_index = find_army_in_province(world, capital.id, faction);
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return "There is no such province.";
+    }
+    if (type < 0 || type >= kCompanyCount) {
+        return "There is no such company.";
+    }
+    Faction& f = world.factions[static_cast<std::size_t>(faction)];
+    Province& p = world.provinces[static_cast<std::size_t>(province)];
+    if (p.owner != faction) {
+        return "That province is not ours.";
+    }
+    if (province != f.capital_province && p.barracks <= 0) {
+        return "Recruitment needs a Barracks outside the capital.";
+    }
+    const int army_index = find_army_in_province(world, province, faction);
     if (army_index < 0) {
-        return "No army is at the capital to receive recruits.";
+        return "No army is here to receive recruits.";
     }
     Army& army = world.armies[static_cast<std::size_t>(army_index)];
     if (army.strength >= kMaxArmyStrength) {
         return "That army is at full strength.";
     }
-    const int cost = recruit_cost(type);
+    const int cost = recruit_cost_at(world, province, type);
     if (f.treasury < cost) {
         return "Not enough gold.";
     }
     f.treasury -= cost;
     army.companies[static_cast<std::size_t>(type)] += 1;
     army.strength += 1;
-    return f.name + " recruited " + company_name(type) + " at " + capital.name + ".";
+    return f.name + " recruited " + company_name(type) + " at " + p.name + ".";
 }
 
 int defense_strength(const World& world, int province) {
@@ -682,7 +826,7 @@ int defense_strength(const World& world, int province) {
     if (defender >= 0) {
         strength += world.armies[static_cast<std::size_t>(defender)].strength;
     }
-    return strength;
+    return strength + walls_bonus(target);
 }
 
 int faction_income(const World& world, int faction) {
@@ -1301,6 +1445,7 @@ void end_turn(World& world) {
     for (Faction& faction : world.factions) {
         faction.treasury += faction.income;
     }
+    advance_construction(world);
     for (Army& army : world.armies) {
         army.moves_left = 1;
     }
@@ -1327,19 +1472,20 @@ const char* season_name(int season) {
 }
 
 
-// Save format v6:
-//   ITALIAN_WARS_SAVE 6
+// Save format v7:
+//   ITALIAN_WARS_SAVE 7
 //   player <faction> / turn / season / year / result / reason <text>
 //   treasury <t0> ... <t3>
-//   province <id> <owner> <garrison>          (12 lines)
+//   province <id> <owner> <garrison> <market> <walls> <barracks> <build_type> <build_target> <build_turns>
 //   character <id> <faction> <birth_year> <command> <can_command> <female> <alive> <death_year> <father> <mother> <spouse> <name>|<traits>|<ancillaries>|<children>
 //   army <faction> <strength> <province> <moves> <command> <name>|<general>|<traits>|<ancillaries>|<pikes>,<swords>,<crossbows>,<cavalry>|<general_id>
 // Character/army name, trait, ancillary, company and child lists use comma
 // separators inside their pipe fields. Versions 1-5 are still accepted on
-// load; missing characters, generals, details and rosters are reconstructed.
+// load; missing characters, generals, details, buildings and rosters are
+// reconstructed.
 std::string serialize_world(const World& world) {
     std::ostringstream out;
-    out << "ITALIAN_WARS_SAVE 6\n";
+    out << "ITALIAN_WARS_SAVE 7\n";
     out << "player " << world.player_faction << "\n";
     out << "turn " << world.turn << "\n";
     out << "season " << world.season << "\n";
@@ -1352,7 +1498,9 @@ std::string serialize_world(const World& world) {
     }
     out << "\n";
     for (const Province& province : world.provinces) {
-        out << "province " << province.id << ' ' << province.owner << ' ' << province.garrison << "\n";
+        out << "province " << province.id << ' ' << province.owner << ' ' << province.garrison << ' '
+            << province.market << ' ' << province.walls << ' ' << province.barracks << ' ' << province.build_type << ' '
+            << province.build_target << ' ' << province.build_turns << "\n";
     }
     auto joined = [](const std::vector<std::string>& values) {
         std::string text;
@@ -1418,8 +1566,10 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         save_version = 5;
     } else if (line == "ITALIAN_WARS_SAVE 6") {
         save_version = 6;
+    } else if (line == "ITALIAN_WARS_SAVE 7") {
+        save_version = 7;
     } else {
-        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 1 to 6).";
+        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 1 to 7).";
         return false;
     }
 
@@ -1430,7 +1580,17 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
     int result = 0;
     std::string reason;
     std::vector<int> treasuries;
-    struct ProvinceSave { int id; int owner; int garrison; };
+    struct ProvinceSave {
+        int id;
+        int owner;
+        int garrison;
+        int market = 0;
+        int walls = 0;
+        int barracks = 0;
+        int build_type = -1;
+        int build_target = 0;
+        int build_turns = 0;
+    };
     std::vector<ProvinceSave> provinces;
     struct ArmySave {
         int faction;
@@ -1501,6 +1661,13 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
             if (!(row >> save.id >> save.owner >> save.garrison)) {
                 error = "Malformed province line.";
                 return false;
+            }
+            if (save_version >= 7) {
+                if (!(row >> save.market >> save.walls >> save.barracks >> save.build_type >> save.build_target >>
+                      save.build_turns)) {
+                    error = "Malformed province line.";
+                    return false;
+                }
             }
             provinces.push_back(save);
         } else if (key == "character") {
@@ -1711,6 +1878,20 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         Province& province = world.provinces[static_cast<std::size_t>(save.id)];
         province.owner = save.owner;
         province.garrison = std::max(1, save.garrison);
+        if (save_version >= 7) {
+            province.market = std::clamp(save.market, 0, kMaxBuildingLevel);
+            province.walls = std::clamp(save.walls, 0, kMaxBuildingLevel);
+            province.barracks = std::clamp(save.barracks, 0, kMaxBuildingLevel);
+            if (save.build_type >= 0 && save.build_type < kBuildingCount) {
+                province.build_type = save.build_type;
+                province.build_target = std::clamp(save.build_target, 1, kMaxBuildingLevel);
+                province.build_turns = std::clamp(save.build_turns, 1, 10);
+            } else {
+                province.build_type = -1;
+                province.build_target = 0;
+                province.build_turns = 0;
+            }
+        }
     }
     if (save_version >= 6) {
         if (character_saves.empty()) {

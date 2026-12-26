@@ -36,9 +36,18 @@ struct Province {
     std::string name;        // region name, e.g. Lombardy
     std::string settlement;  // city name, e.g. Milan
     MapPos seed;             // settlement position on the 3D map
-    int income = 0;
+    int income = 0;          // base income before buildings
     int garrison = 0;
     bool capital = false;
+    // Province development. Market adds income, walls add fortification,
+    // barracks enable recruitment away from the capital (and discount it).
+    int market = 0;
+    int walls = 0;
+    int barracks = 0;
+    // One project per province; build_type < 0 means nothing is being built.
+    int build_type = -1;
+    int build_target = 0;
+    int build_turns = 0;
 };
 
 // A permanent character record. Armies keep a snapshot of their general's
@@ -117,6 +126,11 @@ constexpr float kSeaLevel = 0.40f;
 
 constexpr int kMusterCost = 35;
 constexpr int kMusterGain = 4;
+constexpr int kMaxBuildingLevel = 3;
+constexpr int kBuildingMarket = 0;
+constexpr int kBuildingWalls = 1;
+constexpr int kBuildingBarracks = 2;
+constexpr int kBuildingCount = 3;
 constexpr int kMaxArmyStrength = 14;
 constexpr int kMaxArmies = 4;  // living field armies per faction
 
@@ -163,14 +177,26 @@ int defense_strength(const World& world, int province);
 
 int faction_income(const World& world, int faction);
 bool can_muster(const World& world, int faction);
+
+// Construction and province economy.
+int province_income(const World& world, int province);
+int walls_bonus(const Province& province);
+int building_cost(int type, int target_level);
+int building_turns(int type, int target_level);
+const char* building_name(int type);
+bool can_start_build(const World& world, int province, int faction, int type);
+std::string start_build(World& world, int province, int faction, int type);
+void advance_construction(World& world);
 std::string muster_army(World& world, int faction);
 
 // Recruitment / unit rosters. Company types are indices 0-3:
 // Pikes, Swords, Crossbows, Cavalry.
 std::array<int, 4> default_composition(int strength);
 int recruit_cost(int type);
+int recruit_cost_at(const World& world, int province, int type);
 const char* company_name(int type);
 std::string recruit_company(World& world, int faction, int type);
+std::string recruit_company_at(World& world, int province, int faction, int type);
 
 // Move the army to an adjacent province. If the target is owned by another
 // faction, resolve an auto-battle. Returns a player-facing message; an empty

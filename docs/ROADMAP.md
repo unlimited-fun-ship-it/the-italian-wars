@@ -11,15 +11,15 @@ The Italian Wars is a small, finished Release 1. This is the informal order for 
 6. **Family trees — first slice (v1.4.0)** — family groups for each power, spouses/children, ages shown by year, commander markers, and new generals drawn from available family candidates (historical pool first, then adult relatives). Press C or click FAMILY TREE. Family links are static period-flavoured data; full character records, marriage/death/succession remain follow-up work. See [FAMILY_TREES.md](FAMILY_TREES.md).
 7. **Recruitment and unit rosters (v1.5.0)** — each army carries Pikes/Swords/Crossbows/Cavalry companies (one company = ten men); recruit individual companies at the capital for 8/9/9/12 gold, or Muster for a balanced reinforcement. Battles use the actual rosters, including the garrison's companies; losses scale rosters proportionally. Save v5 stores the companies; v1-v4 still load. See the README for costs, starting rosters and limits.
 8. **Character records and succession (v1.6.0)** — permanent World-level Character records for generals, traits, ancillaries and family links; yearly aging, death, command succession (adult son → next available adult → Captain), marriages within each court and births; live family-tree view; save v6 stores all characters and general ids. Initial family data is period-flavoured drama, not a complete genealogy; player-arranged marriage and heir choice are not in yet. See [FAMILY_TREES.md](FAMILY_TREES.md).
+9. **Construction and economy (v1.7.0)** — province Market/Walls/Barracks lines (levels 0–3) with upfront costs and 2–4 turn projects, one project per province; markets add income, walls add fortification/defenders, barracks enable recruitment away from the capital and discount companies. Build overlay (B/BUILD) and province building line; save v7 stores buildings. See [CONSTRUCTION.md](CONSTRUCTION.md).
 
 ## Next feature batches
 
-1. **Construction and economy** — province buildings (market, barracks, walls, etc.), build turns/costs, and the income/garrison/muster or defence effects that go with them.
-2. **Sieges** — field battles vs. siege battles, walls/garrison, siege choice and resolution.
-3. **Diplomacy** — relations, peace/war/alliance, perhaps tribute; kept small and readable.
-4. **Agents** — a small agent layer (e.g. captain/diplomat/spy-like roles) that supports the campaign without becoming a second game.
-5. **Fleets and naval movement** — a later, larger change; the current campaign is mainland-only.
-6. **Stronger AI** — proactively multiple armies, better recruitment/construction choices, and less predictable campaigns; refine alongside the batches above.
+1. **Sieges** — field battles vs. siege battles, walls/garrison, siege choice and resolution; Walls already add fortification and defender companies.
+2. **Diplomacy** — relations, peace/war/alliance, perhaps tribute; kept small and readable.
+3. **Agents** — a small agent layer (e.g. captain/diplomat/spy-like roles) that supports the campaign without becoming a second game.
+4. **Fleets and naval movement** — a later, larger change; the current campaign is mainland-only.
+5. **Stronger AI** — proactively multiple armies, better recruitment/construction choices, and less predictable campaigns; refine alongside the batches above.
 
 ## Community
 

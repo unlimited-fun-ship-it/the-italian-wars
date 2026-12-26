@@ -489,6 +489,94 @@ int main() {
         CHECK(!no_army_message.empty());
     }
 
+    // Buildings: one project per province, paid up front, completed after the
+    // listed turns; markets add income, walls add defence.
+    {
+        World world = make_world();
+        world.factions[0].treasury = 200;
+        const int base_income = province_income(world, 1);
+        CHECK(can_start_build(world, 1, 0, kBuildingMarket));
+        const std::string start_message = start_build(world, 1, 0, kBuildingMarket);
+        CHECK(!start_message.empty());
+        CHECK(world.factions[0].treasury == 160);
+        CHECK(world.provinces[1].build_type == kBuildingMarket);
+        CHECK(world.provinces[1].build_target == 1);
+        CHECK(world.provinces[1].build_turns == 2);
+        CHECK(!can_start_build(world, 1, 0, kBuildingWalls));
+        CHECK(!start_build(world, 1, 0, kBuildingWalls).empty());
+        advance_construction(world);
+        CHECK(world.provinces[1].market == 0);
+        CHECK(world.provinces[1].build_turns == 1);
+        advance_construction(world);
+        CHECK(world.provinces[1].market == 1);
+        CHECK(world.provinces[1].build_type == -1);
+        CHECK(world.provinces[1].build_turns == 0);
+        CHECK(province_income(world, 1) == base_income + 3);
+        // The faction total is recomputed, so compare against the provinces.
+        int expected_income = 0;
+        for (const Province& province : world.provinces) {
+            if (province.owner == 0) {
+                expected_income += province_income(world, province.id);
+            }
+        }
+        CHECK(world.factions[0].income == expected_income);
+
+        // Walls add two defence per level and do not change the base garrison.
+        world.factions[0].treasury = 500;
+        const int defence_before = defense_strength(world, 1);
+        CHECK(can_start_build(world, 1, 0, kBuildingWalls));
+        start_build(world, 1, 0, kBuildingWalls);
+        advance_construction(world);
+        advance_construction(world);
+        CHECK(world.provinces[1].walls == 1);
+        CHECK(defense_strength(world, 1) == defence_before + 2);
+        CHECK(walls_bonus(world.provinces[1]) == 2);
+    }
+
+    // Barracks allow recruitment in a non-capital province; higher levels
+    // discount the company cost.
+    {
+        World world = make_world();
+        world.factions[0].treasury = 500;
+        int province = -1;
+        for (const Province& candidate : world.provinces) {
+            if (candidate.owner == 0 && !candidate.capital) {
+                province = candidate.id;
+                break;
+            }
+        }
+        CHECK(province >= 0);
+        if (province >= 0) {
+            world.armies[0].province = province;
+            world.armies[0].pos = world.provinces[static_cast<std::size_t>(province)].seed;
+            // Without a barracks, recruitment outside the capital is refused.
+            CHECK(!recruit_company_at(world, province, 0, 0).empty());
+            CHECK(world.factions[0].treasury == 500);
+            CHECK(can_start_build(world, province, 0, kBuildingBarracks));
+            start_build(world, province, 0, kBuildingBarracks);
+            advance_construction(world);
+            advance_construction(world);
+            CHECK(world.provinces[static_cast<std::size_t>(province)].barracks == 1);
+            const int treasury_before = world.factions[0].treasury;
+            const std::string recruit_message = recruit_company_at(world, province, 0, 0);
+            CHECK(!recruit_message.empty());
+            CHECK(world.factions[0].treasury == treasury_before - recruit_cost(0));
+            CHECK(world.armies[0].strength == 10);
+            CHECK(world.provinces[static_cast<std::size_t>(province)].barracks == 1);
+            CHECK(recruit_cost_at(world, province, 0) == recruit_cost(0));
+
+            // Barracks level 2 discounts every company by 1 (minimum 4).
+            world.factions[0].treasury = 500;
+            start_build(world, province, 0, kBuildingBarracks);
+            advance_construction(world);
+            advance_construction(world);
+            advance_construction(world);
+            CHECK(world.provinces[static_cast<std::size_t>(province)].barracks == 2);
+            CHECK(recruit_cost_at(world, province, 0) == recruit_cost(0) - 1);
+            CHECK(recruit_cost_at(world, province, 3) == recruit_cost(3) - 1);
+        }
+    }
+
     // The AI turn is deterministic and produces reportable events.
     {
         World world_a = make_world();
@@ -659,6 +747,40 @@ int main() {
             CHECK(v3_loaded.armies.back().general == world.armies.back().general);
             CHECK(!v3_loaded.armies.back().traits.empty());
             CHECK(!v3_loaded.armies.back().ancillaries.empty());
+        }
+
+        // A version-6 save (permanent characters, no building fields) still
+        // loads; buildings start at zero and characters are preserved.
+        {
+            std::istringstream v7_stream(serialized);
+            std::string v6_line;
+            std::string v6_text;
+            bool v6_first = true;
+            while (std::getline(v7_stream, v6_line)) {
+                if (v6_first) {
+                    v6_text += "ITALIAN_WARS_SAVE 6\n";
+                    v6_first = false;
+                    continue;
+                }
+                if (v6_line.rfind("province ", 0) == 0) {
+                    std::istringstream province_row(v6_line);
+                    std::string key;
+                    int id = 0, owner = 0, garrison = 0;
+                    province_row >> key >> id >> owner >> garrison;
+                    v6_line = "province " + std::to_string(id) + " " + std::to_string(owner) + " " +
+                              std::to_string(garrison);
+                }
+                v6_text += v6_line + "\n";
+            }
+            World v6_loaded;
+            CHECK(deserialize_world(v6_text, v6_loaded, error));
+            CHECK(error.empty());
+            CHECK(v6_loaded.armies.size() == world.armies.size());
+            CHECK(v6_loaded.characters.size() == world.characters.size());
+            CHECK(v6_loaded.armies[0].general_id == world.armies[0].general_id);
+            CHECK(v6_loaded.provinces[1].market == 0);
+            CHECK(v6_loaded.provinces[1].build_type == -1);
+            CHECK(v6_loaded.provinces[1].garrison == world.provinces[1].garrison);
         }
 
         // A version-5 save (character snapshots and rosters, but no permanent
@@ -908,6 +1030,12 @@ int main() {
         world.factions[3].treasury = 77;
         world.provinces[4].owner = 3;
         world.provinces[4].garrison = 2;
+        world.provinces[4].market = 2;
+        world.provinces[4].walls = 1;
+        world.provinces[4].barracks = 2;
+        world.provinces[4].build_type = kBuildingMarket;
+        world.provinces[4].build_target = 3;
+        world.provinces[4].build_turns = 2;
         world.armies[0].strength = 4;
         world.armies[0].companies = default_composition(4);
         world.armies[0].province = 10;
@@ -926,6 +1054,12 @@ int main() {
         CHECK(loaded.factions[3].treasury == 77);
         CHECK(loaded.provinces[4].owner == 3);
         CHECK(loaded.provinces[4].garrison == 2);
+        CHECK(loaded.provinces[4].market == 2);
+        CHECK(loaded.provinces[4].walls == 1);
+        CHECK(loaded.provinces[4].barracks == 2);
+        CHECK(loaded.provinces[4].build_type == kBuildingMarket);
+        CHECK(loaded.provinces[4].build_target == 3);
+        CHECK(loaded.provinces[4].build_turns == 2);
         CHECK(loaded.armies[0].strength == 4);
         CHECK(loaded.armies[0].province == 10);
         CHECK(loaded.armies[0].moves_left == 0);
@@ -933,7 +1067,7 @@ int main() {
         int expected_income = 0;
         for (const Province& province : world.provinces) {
             if (province.owner == 3) {
-                expected_income += province.income;
+                expected_income += province_income(world, province.id);
             }
         }
         CHECK(loaded.factions[3].income == expected_income);

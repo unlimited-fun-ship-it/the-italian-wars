@@ -81,8 +81,10 @@ struct UiState {
     Rectangle army_button = {};
     Rectangle muster_button = {};
     Rectangle family_button = {};
+    Rectangle build_button = {};
     Rectangle restart_button = {};
     Rectangle recruit_buttons[4] = {};
+    int recruit_costs[4] = {0, 0, 0, 0};
     bool show_province_panel = false;
     bool show_army_button = false;
     bool show_muster_button = false;
@@ -1139,30 +1141,33 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
     ui.restart_button = Rectangle{static_cast<float>(width) * 0.5f - 112.0f, static_cast<float>(height) * 0.5f + 62.0f, 224.0f, 50.0f};
     if (!ui.game_over) {
         ui.family_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 122.0f, 184.0f, 40.0f};
+        ui.build_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 170.0f, 184.0f, 40.0f};
     }
 
     if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
         ui.show_province_panel = true;
-        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 354.0f, 418.0f, 330.0f};
+        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 370.0f, 418.0f, 346.0f};
         if (!ui.game_over) {
             const int player = world.player_faction;
             const int army_index = army_at(world, selected, player);
             if (army_index >= 0 && selected_army != army_index) {
                 ui.show_army_button = true;
-                ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 228.0f, 170.0f, 32.0f};
+                ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 246.0f, 170.0f, 32.0f};
             }
             const bool at_capital = selected == world.factions[static_cast<std::size_t>(player)].capital_province;
             if (at_capital && can_muster(world, player)) {
                 ui.show_muster_button = true;
                 ui.muster_button = Rectangle{ui.province_panel.x + ui.province_panel.width - 20.0f - 184.0f,
-                                             ui.province_panel.y + 228.0f, 184.0f, 32.0f};
+                                             ui.province_panel.y + 246.0f, 184.0f, 32.0f};
             }
-            if (at_capital && army_index >= 0) {
+            const bool can_recruit_here = at_capital || world.provinces[static_cast<std::size_t>(selected)].barracks > 0;
+            if (can_recruit_here && army_index >= 0) {
                 ui.show_recruit_row = true;
                 const float width_each = (ui.province_panel.width - 44.0f - 18.0f) / 4.0f;
                 for (int i = 0; i < 4; ++i) {
                     ui.recruit_buttons[i] = Rectangle{ui.province_panel.x + 22.0f + static_cast<float>(i) * (width_each + 6.0f),
-                                                      ui.province_panel.y + 270.0f, width_each, 30.0f};
+                                                      ui.province_panel.y + 288.0f, width_each, 30.0f};
+                    ui.recruit_costs[i] = recruit_cost_at(world, selected, i);
                 }
             }
         }
@@ -1186,6 +1191,9 @@ bool pointer_over_ui(const UiState& ui, Vector2 mouse) {
     if (ui.family_button.width > 0.0f && point_in(ui.family_button, mouse)) {
         return true;
     }
+    if (ui.build_button.width > 0.0f && point_in(ui.build_button, mouse)) {
+        return true;
+    }
     if (ui.show_recruit_row) {
         for (const Rectangle& button : ui.recruit_buttons) {
             if (point_in(button, mouse)) {
@@ -1196,7 +1204,8 @@ bool pointer_over_ui(const UiState& ui, Vector2 mouse) {
     return false;
 }
 
-void draw_action_button(Rectangle rect, const std::string& label, bool hovered, bool primary) {
+void draw_action_button(Rectangle rect, const std::string& label, bool hovered, bool primary,
+                        float label_size_override = 0.0f) {
     const Color fill = hovered ? kAmber : (primary ? Color{37, 27, 17, 250} : Color{24, 18, 12, 242});
     const Color border = hovered ? kAmberBright : Fade(kOldGold, 0.85f);
     const Color text = hovered ? kInkText : (primary ? kAmberBright : kSand);
@@ -1205,7 +1214,8 @@ void draw_action_button(Rectangle rect, const std::string& label, bool hovered, 
     DrawRectangleRoundedLinesEx(rect, 0.22f, 8, 1.4f, border);
     DrawLineEx(Vector2{rect.x + 10.0f, rect.y + 5.0f}, Vector2{rect.x + rect.width - 10.0f, rect.y + 5.0f}, 1.0f,
                Fade(kSand, primary || hovered ? 0.45f : 0.25f));
-    const float label_size = rect.height >= 44.0f ? 16.0f : 14.0f;
+    const float label_size = label_size_override > 0.0f ? label_size_override
+                             : (rect.height >= 44.0f ? 16.0f : 14.0f);
     const Vector2 label_extent = measure(g_fonts.sans_bold, label, label_size, 1.1f);
     draw_text_centered(g_fonts.sans_bold, label, rect.x + rect.width * 0.5f,
                        rect.y + (rect.height - label_extent.y) * 0.5f, label_size, text, 1.1f);
@@ -1337,6 +1347,13 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
     } else {
         draw_text(g_fonts.sans, "No army in the field", Vector2{x, ui.province_panel.y + 133.0f}, 16.0f, kSepiaDim, 0.2f);
     }
+    std::string buildings = "Buildings: M " + std::to_string(province.market) + "  W " +
+                            std::to_string(province.walls) + "  B " + std::to_string(province.barracks);
+    if (province.build_type >= 0) {
+        buildings += "  |  " + std::string(building_name(province.build_type)) + " " +
+                     std::to_string(province.build_target) + " (" + std::to_string(province.build_turns) + "t)";
+    }
+    draw_text(g_fonts.sans, buildings, Vector2{x, ui.province_panel.y + 225.0f}, 13.0f, kSepiaDim, 0.2f);
 }
 
 void draw_province_actions(const UiState& ui, Vector2 mouse) {
@@ -1350,7 +1367,7 @@ void draw_province_actions(const UiState& ui, Vector2 mouse) {
         static const char* labels[4] = {"PIKE", "SWORD", "CROSSBOW", "HORSE"};
         for (int i = 0; i < kCompanyCount; ++i) {
             draw_action_button(ui.recruit_buttons[i],
-                               std::string(labels[i]) + " " + std::to_string(recruit_cost(i)),
+                               std::string(labels[i]) + " " + std::to_string(ui.recruit_costs[i]),
                                point_in(ui.recruit_buttons[i], mouse), false);
         }
     }
@@ -1360,7 +1377,7 @@ void draw_controls_hint(float width, float height) {
     if (width < 1280) {
         return;
     }
-    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click a province, then Select Army   |   C family   |   F5 save   |   F9 load   |   M mute";
+    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click a province, then Select Army   |   B build   |   C family   |   F5 save   |   F9 load   |   M mute";
     const Vector2 size = measure(g_fonts.sans, hint, 12.0f, 0.4f);
     const float x = width * 0.5f - size.x * 0.5f;
     const float y = height - 28.0f;
@@ -1586,6 +1603,136 @@ void run_family_overlay(const World& world, int initial_faction) {
         BeginDrawing();
         ClearBackground(Color{7, 13, 15, 255});
         draw_family_overlay(world, selected);
+        EndDrawing();
+    }
+}
+
+struct BuildOverlayLayout {
+    Rectangle panel = {};
+    Rectangle cards[3] = {};
+    Rectangle buttons[3] = {};
+    float status_y = 0.0f;
+};
+
+BuildOverlayLayout build_overlay_layout(int width, int height) {
+    BuildOverlayLayout layout;
+    const float panel_w = std::min(static_cast<float>(width) - 80.0f, 1120.0f);
+    const float panel_h = std::min(static_cast<float>(height) - 90.0f, 700.0f);
+    layout.panel = Rectangle{(static_cast<float>(width) - panel_w) * 0.5f,
+                             (static_cast<float>(height) - panel_h) * 0.5f, panel_w, panel_h};
+    const float card_x = layout.panel.x + 40.0f;
+    const float card_w = layout.panel.width - 80.0f;
+    const float content_y = layout.panel.y + 112.0f;
+    const float row_h = (layout.panel.height - 168.0f) / 3.0f;
+    for (int i = 0; i < 3; ++i) {
+        const float y = content_y + static_cast<float>(i) * row_h;
+        layout.cards[i] = Rectangle{card_x, y, card_w, row_h - 14.0f};
+        layout.buttons[i] = Rectangle{card_x + card_w - 252.0f, y + (row_h - 14.0f - 38.0f) * 0.5f, 232.0f, 38.0f};
+    }
+    layout.status_y = layout.panel.y + layout.panel.height - 30.0f;
+    return layout;
+}
+
+void run_build_overlay(World& world, int province, int faction) {
+    std::string status = "Choose a building. One project per province; it finishes at the end of the season.";
+    static const char* labels[3] = {"MARKET", "WALLS", "BARRACKS"};
+    while (!WindowShouldClose()) {
+        update_audio();
+        if (IsKeyPressed(KEY_B) || IsKeyPressed(KEY_ESCAPE)) {
+            break;
+        }
+        const int width = GetScreenWidth();
+        const int height = GetScreenHeight();
+        const Vector2 mouse = GetMousePosition();
+        const BuildOverlayLayout layout = build_overlay_layout(width, height);
+        Province& p = world.provinces[static_cast<std::size_t>(province)];
+        Faction& f = world.factions[static_cast<std::size_t>(faction)];
+        for (int type = 0; type < 3; ++type) {
+            if (point_in(layout.buttons[type], mouse) && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+                play_click();
+                status = start_build(world, province, faction, type);
+            }
+        }
+        BeginDrawing();
+        ClearBackground(Color{7, 13, 15, 255});
+        DrawRectangle(0, 0, width, height, Color{4, 7, 8, 214});
+        draw_wood_panel(layout.panel, kOldGold, true, 58.0f, 0.22f);
+        const bool compact = layout.panel.height < 620.0f;
+        draw_text_centered_shadow(g_fonts.display, "THE WORKSHOPS OF ITALY", static_cast<float>(width) * 0.5f,
+                                  layout.panel.y + (compact ? 14.0f : 20.0f), compact ? 31.0f : 42.0f, kSand, 2.0f, 2.0f);
+        const std::string subtitle = p.settlement + "  -  " + p.name + "     Treasury " + std::to_string(f.treasury) +
+                                     "     Income +" + std::to_string(province_income(world, province)) + " / turn";
+        draw_text_centered(g_fonts.sans, subtitle, static_cast<float>(width) * 0.5f,
+                           layout.panel.y + (compact ? 50.0f : 66.0f), compact ? 18.0f : 21.0f, kAmber, 0.8f);
+        if (p.build_type >= 0) {
+            const std::string project = "Under construction: " + std::string(building_name(p.build_type)) + " " +
+                                        std::to_string(p.build_target) + "  -  " +
+                                        std::to_string(p.build_turns) + " turn(s) left";
+            draw_text_centered(g_fonts.sans_bold, project, static_cast<float>(width) * 0.5f,
+                               layout.panel.y + (compact ? 78.0f : 93.0f), compact ? 16.0f : 18.0f, kSand, 0.5f);
+        } else {
+            draw_text_centered(g_fonts.sans, "No project in progress", static_cast<float>(width) * 0.5f,
+                               layout.panel.y + (compact ? 78.0f : 93.0f), compact ? 16.0f : 18.0f, kSandDim, 0.5f);
+        }
+        for (int type = 0; type < 3; ++type) {
+            const Rectangle card = layout.cards[type];
+            const int level = type == kBuildingMarket ? p.market : (type == kBuildingWalls ? p.walls : p.barracks);
+            const bool building_this = p.build_type == type;
+            DrawRectangleRec(card, building_this ? Color{243, 226, 185, 255} : kVellum);
+            DrawRectangleLinesEx(card, building_this ? 2.0f : 1.2f, building_this ? kAmberBright : kSepiaGold);
+            DrawRectangleRec(Rectangle{card.x, card.y, 5.0f, card.height}, type == kBuildingMarket ? kSepiaGold
+                                                                         : type == kBuildingWalls ? kSepiaInk : kAmber);
+            draw_text(g_fonts.display, labels[type], Vector2{card.x + 22.0f, card.y + 6.0f}, compact ? 26.0f : 35.0f,
+                      kSepiaInk, 0.4f);
+            draw_text(g_fonts.sans_bold, "Level " + std::to_string(level) + " / " + std::to_string(kMaxBuildingLevel),
+                      Vector2{card.x + (compact ? 205.0f : 290.0f), card.y + (compact ? 18.0f : 24.0f)},
+                      compact ? 15.0f : 18.0f, kSepiaGold, 0.4f);
+            std::string effect;
+            std::string next;
+            if (type == kBuildingMarket) {
+                effect = "Income +" + std::to_string(level * 3) + " per turn (base " + std::to_string(p.income) + ")";
+                next = level >= kMaxBuildingLevel ? "Maximum level"
+                                                  : "Next: +3 income  -  " + std::to_string(building_cost(type, level + 1)) +
+                                                        " gold, " + std::to_string(building_turns(type, level + 1)) + " turns";
+            } else if (type == kBuildingWalls) {
+                effect = "Fortification +" + std::to_string(level * 2) + " defence  -  adds defender companies in battle";
+                next = level >= kMaxBuildingLevel ? "Maximum level"
+                                                  : "Next: +2 defence  -  " + std::to_string(building_cost(type, level + 1)) +
+                                                        " gold, " + std::to_string(building_turns(type, level + 1)) + " turns";
+            } else {
+                effect = level > 0 ? "Recruitment enabled here; " + std::to_string(std::max(0, level - 1)) +
+                                         " gold discount on companies"
+                                   : "Enables recruitment in this province (capital can always recruit)";
+                next = level >= kMaxBuildingLevel ? "Maximum level"
+                                                  : "Next: enables recruitment / discount  -  " +
+                                                        std::to_string(building_cost(type, level + 1)) + " gold, " +
+                                                        std::to_string(building_turns(type, level + 1)) + " turns";
+            }
+            draw_text(g_fonts.sans, effect, Vector2{card.x + 22.0f, card.y + (compact ? 44.0f : 56.0f)},
+                      compact ? 14.5f : 18.0f, kSepiaDim, 0.2f);
+            draw_text(g_fonts.sans, next, Vector2{card.x + 22.0f, card.y + (compact ? 68.0f : 84.0f)},
+                      compact ? 14.0f : 17.0f, kSepiaDim, 0.2f);
+            std::string button_label;
+            if (building_this) {
+                button_label = "BUILDING " + std::to_string(p.build_target) + " (" + std::to_string(p.build_turns) + "t)";
+            } else if (p.build_type >= 0) {
+                button_label = "BUSY";
+            } else if (level >= kMaxBuildingLevel) {
+                button_label = "MAX LEVEL";
+            } else {
+                button_label = "BUILD " + std::to_string(building_cost(type, level + 1)) + " (" +
+                               std::to_string(building_turns(type, level + 1)) + "t)";
+            }
+            const bool clickable = !building_this && p.build_type < 0 && level < kMaxBuildingLevel;
+            draw_action_button(layout.buttons[type], button_label,
+                               clickable && point_in(layout.buttons[type], mouse), clickable,
+                               compact ? 14.5f : 17.0f);
+        }
+        draw_text_centered(g_fonts.sans, status, static_cast<float>(width) * 0.5f, layout.status_y,
+                           compact ? 15.0f : 18.0f, kSepiaDim, 0.3f);
+        draw_text_centered(g_fonts.sans, "B or Esc close   |   markets add income, walls add defenders, barracks allow recruitment away from the capital",
+                           static_cast<float>(width) * 0.5f, layout.panel.y + layout.panel.height - (compact ? 48.0f : 56.0f),
+                           compact ? 13.0f : 15.5f, kSandDim, 0.3f);
         EndDrawing();
     }
 }
@@ -2233,6 +2380,10 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     for (int i = 0; i < kCompanyCount; ++i) {
         setup.defender_companies[static_cast<std::size_t>(i)] += garrison_companies[static_cast<std::size_t>(i)];
     }
+    const std::array<int, 4> wall_companies = default_composition(walls_bonus(target));
+    for (int i = 0; i < kCompanyCount; ++i) {
+        setup.defender_companies[static_cast<std::size_t>(i)] += wall_companies[static_cast<std::size_t>(i)];
+    }
     setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
                                            target_province * 101 + army_index * 7 + army.strength * 13);
     Battle battle = make_battle(setup);
@@ -2752,6 +2903,15 @@ int main(int argc, char** argv) {
                 if (IsKeyPressed(KEY_C)) {
                     run_family_overlay(world, world.player_faction);
                 }
+                if (IsKeyPressed(KEY_B)) {
+                    if (selected >= 0 && selected < static_cast<int>(world.provinces.size()) &&
+                        world.provinces[static_cast<std::size_t>(selected)].owner == world.player_faction) {
+                        run_build_overlay(world, selected, world.player_faction);
+                    } else {
+                        toast_text = "Select one of your provinces to build.";
+                        toast_timer = 3.0f;
+                    }
+                }
                 if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
                     const Vector2 delta = GetMouseDelta();
                     rig.yaw -= delta.x * 0.005f;
@@ -2781,6 +2941,15 @@ int main(int argc, char** argv) {
                         pending.active = false;
                         toast_timer = 0.0f;
                         toast_text.clear();
+                    }
+                } else if (point_in(ui.build_button, mouse)) {
+                    play_click();
+                    if (selected >= 0 && selected < static_cast<int>(world.provinces.size()) &&
+                        world.provinces[static_cast<std::size_t>(selected)].owner == world.player_faction) {
+                        run_build_overlay(world, selected, world.player_faction);
+                    } else {
+                        toast_text = "Select one of your provinces to build.";
+                        toast_timer = 3.0f;
                     }
                 } else if (point_in(ui.family_button, mouse)) {
                     play_click();
@@ -2830,7 +2999,7 @@ int main(int argc, char** argv) {
                     play_click();
                     for (int i = 0; i < kCompanyCount; ++i) {
                         if (point_in(ui.recruit_buttons[i], mouse)) {
-                            const std::string message = recruit_company(world, world.player_faction, i);
+                            const std::string message = recruit_company_at(world, selected, world.player_faction, i);
                             if (!message.empty()) {
                                 toast_text = message;
                                 toast_timer = 3.0f;
@@ -2913,6 +3082,7 @@ int main(int argc, char** argv) {
         if (!game_over) {
             draw_end_turn_button(ui, mouse, end_hovered);
             draw_action_button(ui.family_button, "FAMILY TREE", point_in(ui.family_button, mouse), false);
+            draw_action_button(ui.build_button, "BUILD", point_in(ui.build_button, mouse), false);
         }
         draw_province_panel(world, ui, selected, selected_army);
         draw_province_actions(ui, mouse);
