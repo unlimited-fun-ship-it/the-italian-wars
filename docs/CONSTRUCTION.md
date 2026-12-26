@@ -19,7 +19,7 @@ Each province has three building lines, levels 0–3. A project is paid up front
 
 ## Rules and limits
 
-- Only the player builds at present; AI powers use their income for Muster and recruitment but do not start building projects yet. This is a known balance limitation and is part of the stronger-AI backlog.
+- AI powers now build too: one province project per AI power per turn, keeping a 40-gold reserve. They choose the lowest building line in their capital first, then other owned provinces. AI powers also reinforce the army at their capital and may raise a second army when wealthy; they still do not recruit individual companies outside Muster and do not bombard walls.
 - There is no demolish, cancel, repair, building capture damage, or queue; one project per province, three levels per line.
 - Buildings are per province and survive capture. A province's base income is static data; markets add to it.
 - The overlay is read-only about the wider campaign; it pauses the campaign while open. Click a build button to start; click **BUILD**/press **B** or **Esc** to close.

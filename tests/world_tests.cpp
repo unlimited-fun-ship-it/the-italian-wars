@@ -589,6 +589,28 @@ int main() {
         CHECK(world_a.result == GameResult::Ongoing || world_a.result == GameResult::Defeat);
     }
 
+    // The AI reinforces a garrisoned capital and starts a construction
+    // project when it can afford one; all armies hold so no battles interfere.
+    {
+        World world = make_world(3);
+        for (Army& army : world.armies) {
+            army.moves_left = 0;
+        }
+        world.factions[0].treasury = 200;
+        const int france_strength = world.armies[0].strength;
+        run_ai_turn(world);
+        CHECK(world.armies[0].faction == 0);
+        CHECK(world.armies[0].strength == france_strength + kMusterGain);
+        bool france_project = false;
+        for (const Province& province : world.provinces) {
+            if (province.owner == 0 && (province.build_type >= 0 || province.market > 0 || province.walls > 0 ||
+                                        province.barracks > 0)) {
+                france_project = true;
+            }
+        }
+        CHECK(france_project);
+    }
+
     // Victory and defeat conditions.
     {
         World world = make_world();

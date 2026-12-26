@@ -1466,12 +1466,60 @@ void run_ai_turn(World& world) {
                 }
             }
         }
-        // Only replace a faction that has lost its last field army; an AI
-        // with a living army does not raise a second army proactively.
-        if (world.result == GameResult::Ongoing && living_armies(world, faction) == 0 && can_muster(world, faction)) {
+        if (world.result != GameResult::Ongoing) {
+            break;
+        }
+        const Faction& ai = world.factions[static_cast<std::size_t>(faction)];
+        // The AI keeps its field armies up to strength at the capital, and a
+        // wealthy AI may raise a second army proactively.
+        const bool army_at_capital = army_at(world, ai.capital_province, faction) >= 0;
+        if (can_muster(world, faction) &&
+            (army_at_capital || (living_armies(world, faction) < 2 &&
+                                 ai.treasury >= kMusterCost + 80))) {
             const std::string event = muster_army(world, faction);
             if (!event.empty()) {
                 world.last_events.push_back(event);
+            }
+        } else if (living_armies(world, faction) == 0 && can_muster(world, faction)) {
+            const std::string event = muster_army(world, faction);
+            if (!event.empty()) {
+                world.last_events.push_back(event);
+            }
+        }
+        // One construction project per AI power per turn, keeping a reserve
+        // for mustering. It prefers its capital, then other owned provinces.
+        if (world.result == GameResult::Ongoing) {
+            std::vector<int> owned;
+            owned.push_back(ai.capital_province);
+            for (const Province& province : world.provinces) {
+                if (province.owner == faction && province.id != ai.capital_province) {
+                    owned.push_back(province.id);
+                }
+            }
+            for (int province_id : owned) {
+                Province& province = world.provinces[static_cast<std::size_t>(province_id)];
+                if (province.owner != faction || province.build_type >= 0) {
+                    continue;
+                }
+                const int levels[3] = {province.market, province.walls, province.barracks};
+                int type = 0;
+                for (int i = 1; i < 3; ++i) {
+                    if (levels[i] < levels[type]) {
+                        type = i;
+                    }
+                }
+                if (levels[type] >= kMaxBuildingLevel) {
+                    continue;
+                }
+                const int cost = building_cost(type, levels[type] + 1);
+                if (world.factions[static_cast<std::size_t>(faction)].treasury < cost + 40) {
+                    continue;
+                }
+                const std::string event = start_build(world, province_id, faction, type);
+                if (!event.empty()) {
+                    world.last_events.push_back(event);
+                }
+                break;
             }
         }
     }
