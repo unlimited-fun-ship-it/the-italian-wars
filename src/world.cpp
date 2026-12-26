@@ -82,6 +82,27 @@ const GeneralTemplate kGeneralPool[kFactionCount][4] = {
     },
 };
 
+struct CharacterEffectDef {
+    const char* name;
+    int command;
+    int morale;
+};
+
+const CharacterEffectDef kTraitEffects[] = {
+    {"Bold", 0, 4},
+    {"Cautious", 1, 0},
+    {"Drillmaster", 1, 0},
+    {"Sickly", -1, 0},
+    {"Pious", 0, 2},
+};
+
+const CharacterEffectDef kAncillaryEffects[] = {
+    {"Warhorse", 0, 3},
+    {"Spyglass", 1, 0},
+    {"Chronicler", 1, 0},
+    {"Reliquary", 0, 2},
+};
+
 const Rgb kFactionColors[kFactionCount] = {
     {54, 96, 178},    // France: royal blue
     {46, 146, 132},   // Venice: sea green
@@ -263,6 +284,52 @@ void assign_general(const World& world, Army& army) {
     army.command = 2;
 }
 
+void add_effect(const CharacterEffectDef* table, std::size_t count, const std::string& name, int& command, int& morale) {
+    for (std::size_t i = 0; i < count; ++i) {
+        if (name == table[i].name) {
+            command += table[i].command;
+            morale += table[i].morale;
+            return;
+        }
+    }
+}
+
+CharacterBonus character_bonus_impl(const Army& army) {
+    CharacterBonus bonus;
+    for (const std::string& trait : army.traits) {
+        add_effect(kTraitEffects, std::size(kTraitEffects), trait, bonus.command, bonus.morale);
+    }
+    for (const std::string& ancillary : army.ancillaries) {
+        add_effect(kAncillaryEffects, std::size(kAncillaryEffects), ancillary, bonus.command, bonus.morale);
+    }
+    return bonus;
+}
+
+// Deterministic starting traits/ancillaries, based on the general's base
+// Command. A strong commander gets Bold/Drillmaster and a warhorse; a weaker
+// one may be Sickly. Family and aging will build on these characters later.
+void assign_character_traits(Army& army) {
+    army.traits.clear();
+    army.ancillaries.clear();
+    const int command = std::clamp(army.command, 1, 5);
+    if (command >= 5) {
+        army.traits = {"Bold", "Drillmaster"};
+        army.ancillaries = {"Warhorse"};
+    } else if (command == 4) {
+        army.traits = {"Cautious", "Bold"};
+        army.ancillaries = {"Spyglass"};
+    } else if (command == 3) {
+        army.traits = {"Cautious", "Pious"};
+        army.ancillaries = {"Chronicler"};
+    } else if (command == 2) {
+        army.traits = {"Sickly", "Pious"};
+        army.ancillaries = {"Reliquary"};
+    } else {
+        army.traits = {"Sickly"};
+        army.ancillaries = {"Reliquary"};
+    }
+}
+
 int living_armies(const World& world, int faction) {
     int count = 0;
     for (const Army& army : world.armies) {
@@ -402,6 +469,7 @@ World make_world(int player_faction) {
         army.moves_left = 1;
         army.pos = army_spot(world, capital.id);
         assign_general(world, army);
+        assign_character_traits(army);
         world.armies.push_back(std::move(army));
     }
 
@@ -445,6 +513,18 @@ bool are_adjacent(const World& world, int a, int b) {
 
 int army_at(const World& world, int province, int faction) {
     return find_army_in_province(world, province, faction);
+}
+
+CharacterBonus character_bonus(const Army& army) {
+    return character_bonus_impl(army);
+}
+
+int effective_command(const Army& army) {
+    return std::clamp(army.command + character_bonus_impl(army).command, 0, 5);
+}
+
+int battle_morale_bonus(const Army& army) {
+    return character_bonus_impl(army).morale;
 }
 
 int defense_strength(const World& world, int province) {
@@ -514,6 +594,7 @@ std::string muster_army(World& world, int faction) {
     army.moves_left = 0;
     army.pos = army_spot(world, capital.id);
     assign_general(world, army);
+    assign_character_traits(army);
     f.treasury -= kMusterCost;
     world.armies.push_back(std::move(army));
     evaluate_result(world);
@@ -531,7 +612,8 @@ std::string resolve_attack(World& world, int attacker_index, int target_province
     const int defender_index = find_army_in_province(world, target_province, old_owner);
     const int defender_strength = defense_strength(world, target_province);
     const int attacker_strength = attacker.strength;
-    const int defender_command = defender_index >= 0 ? world.armies[static_cast<std::size_t>(defender_index)].command : 0;
+    const int defender_command =
+        defender_index >= 0 ? effective_command(world.armies[static_cast<std::size_t>(defender_index)]) : 0;
 
     const float attack_roll = action_roll(world, attacker.faction * 7 + target_province, attacker_strength, 0xA11CEu);
     const float defense_roll = action_roll(world, target_province * 5 + old_owner, defender_strength, 0xBEEFu);
@@ -539,7 +621,7 @@ std::string resolve_attack(World& world, int attacker_index, int target_province
     // A good general is a modest but real advantage in the campaign's
     // deterministic auto-resolve: +2.5% per command point (0-5).
     const float attack_value = static_cast<float>(attacker_strength) * (0.80f + 0.40f * attack_roll) *
-                               (1.0f + 0.025f * static_cast<float>(std::clamp(attacker.command, 0, 5)));
+                               (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(attacker), 0, 5)));
     const float defense_value = static_cast<float>(defender_strength) * (0.82f + 0.40f * defense_roll) *
                                 (1.0f + 0.025f * static_cast<float>(std::clamp(defender_command, 0, 5)));
 
@@ -841,18 +923,18 @@ const char* season_name(int season) {
 }
 
 
-// Save format v3:
-//   ITALIAN_WARS_SAVE 3
+// Save format v4:
+//   ITALIAN_WARS_SAVE 4
 //   player <faction> / turn / season / year / result / reason <text>
 //   treasury <t0> ... <t3>
 //   province <id> <owner> <garrison>          (12 lines)
-//   army <faction> <strength> <province> <moves> <command> <name>|<general>
-// Versions 1 (exactly four armies, no names) and 2 (armies with names, no
-// generals/command) are still accepted on load; missing generals are assigned
-// from the faction's pool.
+//   army <faction> <strength> <province> <moves> <command> <name>|<general>|<traits>|<ancillaries>
+// Trait/ancillary names are comma-separated inside their pipe field.
+// Versions 1-3 are still accepted on load; missing generals and character
+// details are assigned from the faction's pools.
 std::string serialize_world(const World& world) {
     std::ostringstream out;
-    out << "ITALIAN_WARS_SAVE 3\n";
+    out << "ITALIAN_WARS_SAVE 4\n";
     out << "player " << world.player_faction << "\n";
     out << "turn " << world.turn << "\n";
     out << "season " << world.season << "\n";
@@ -868,8 +950,19 @@ std::string serialize_world(const World& world) {
         out << "province " << province.id << ' ' << province.owner << ' ' << province.garrison << "\n";
     }
     for (const Army& army : world.armies) {
+        auto joined = [](const std::vector<std::string>& values) {
+            std::string text;
+            for (std::size_t i = 0; i < values.size(); ++i) {
+                if (i != 0) {
+                    text += ',';
+                }
+                text += values[i];
+            }
+            return text;
+        };
         out << "army " << army.faction << ' ' << army.strength << ' ' << army.province << ' ' << army.moves_left
-            << ' ' << std::clamp(army.command, 1, 5) << ' ' << army.name << '|' << army.general << "\n";
+            << ' ' << std::clamp(army.command, 1, 5) << ' ' << army.name << '|' << army.general << '|'
+            << joined(army.traits) << '|' << joined(army.ancillaries) << "\n";
     }
     return out.str();
 }
@@ -888,8 +981,10 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         save_version = 2;
     } else if (line == "ITALIAN_WARS_SAVE 3") {
         save_version = 3;
+    } else if (line == "ITALIAN_WARS_SAVE 4") {
+        save_version = 4;
     } else {
-        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 1, 2 or 3).";
+        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 1 to 4).";
         return false;
     }
 
@@ -902,7 +997,17 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
     std::vector<int> treasuries;
     struct ProvinceSave { int id; int owner; int garrison; };
     std::vector<ProvinceSave> provinces;
-    struct ArmySave { int faction; int strength; int province; int moves; int command; std::string name; std::string general; };
+    struct ArmySave {
+        int faction;
+        int strength;
+        int province;
+        int moves;
+        int command;
+        std::string name;
+        std::string general;
+        std::vector<std::string> traits;
+        std::vector<std::string> ancillaries;
+    };
     std::vector<ArmySave> armies;
 
     while (std::getline(input, line)) {
@@ -962,7 +1067,46 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
                 if (!rest.empty() && rest.front() == ' ') {
                     rest.erase(rest.begin());
                 }
-                if (save_version >= 3) {
+                if (save_version >= 4) {
+                    std::vector<std::string> fields;
+                    std::size_t start = 0;
+                    while (start <= rest.size()) {
+                        const std::size_t separator = rest.find('|', start);
+                        fields.push_back(rest.substr(start, separator == std::string::npos ? std::string::npos : separator - start));
+                        if (separator == std::string::npos) {
+                            break;
+                        }
+                        start = separator + 1;
+                    }
+                    if (!fields.empty()) {
+                        save.name = fields[0];
+                    }
+                    if (fields.size() >= 2) {
+                        save.general = fields[1];
+                    }
+                    auto split_list = [](const std::string& text) {
+                        std::vector<std::string> values;
+                        std::size_t at = 0;
+                        while (at <= text.size()) {
+                            const std::size_t comma = text.find(',', at);
+                            const std::string value = text.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+                            if (!value.empty()) {
+                                values.push_back(value);
+                            }
+                            if (comma == std::string::npos) {
+                                break;
+                            }
+                            at = comma + 1;
+                        }
+                        return values;
+                    };
+                    if (fields.size() >= 3) {
+                        save.traits = split_list(fields[2]);
+                    }
+                    if (fields.size() >= 4) {
+                        save.ancillaries = split_list(fields[3]);
+                    }
+                } else if (save_version == 3) {
                     const std::size_t separator = rest.rfind('|');
                     if (separator == std::string::npos) {
                         save.name = rest;
@@ -1046,8 +1190,13 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         army.name = save.name.empty() ? kArmyNames[save.faction] : save.name;
         army.general = save.general;
         army.command = std::clamp(save.command, 1, 5);
+        army.traits = save.traits;
+        army.ancillaries = save.ancillaries;
         if (army.general.empty()) {
             assign_general(world, army);
+        }
+        if (army.traits.empty() && army.ancillaries.empty()) {
+            assign_character_traits(army);
         }
         army.pos = army_spot(world, save.province);
         world.armies.push_back(std::move(army));

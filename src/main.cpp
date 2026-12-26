@@ -526,6 +526,17 @@ bool point_in(Rectangle rect, Vector2 point) {
     return CheckCollisionPointRec(point, rect);
 }
 
+std::string join_names(const std::vector<std::string>& names, const std::string& separator) {
+    std::string out;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (i != 0) {
+            out += separator;
+        }
+        out += names[i];
+    }
+    return out;
+}
+
 float vertex_height(const World& world, int ix, int iz) {
     return std::max(0.0f, world.elevation_at_vertex(ix, iz) - kSeaLevel) * kHeightScale;
 }
@@ -1125,19 +1136,19 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
 
     if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
         ui.show_province_panel = true;
-        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 242.0f, 418.0f, 218.0f};
+        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 310.0f, 418.0f, 286.0f};
         if (!ui.game_over) {
             const int player = world.player_faction;
             const int army_index = army_at(world, selected, player);
             if (army_index >= 0 && selected_army != army_index) {
                 ui.show_army_button = true;
-                ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 178.0f, 170.0f, 32.0f};
+                ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 228.0f, 170.0f, 32.0f};
             }
             const bool at_capital = selected == world.factions[static_cast<std::size_t>(player)].capital_province;
             if (at_capital && can_muster(world, player)) {
                 ui.show_muster_button = true;
                 ui.muster_button = Rectangle{ui.province_panel.x + ui.province_panel.width - 20.0f - 184.0f,
-                                             ui.province_panel.y + 178.0f, 184.0f, 32.0f};
+                                             ui.province_panel.y + 228.0f, 184.0f, 32.0f};
             }
         }
     }
@@ -1279,8 +1290,15 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
         draw_text(g_fonts.sans, line, Vector2{x, ui.province_panel.y + 133.0f}, 16.0f,
                   is_selected ? kSepiaGold : kSepiaDim, 0.2f);
         if (army != nullptr) {
-            const std::string general_line = "General: " + army->general + "  -  Command " + std::to_string(army->command);
+            const std::string general_line = "General: " + army->general + "  -  Command " +
+                                             std::to_string(effective_command(*army));
             draw_text(g_fonts.sans, general_line, Vector2{x, ui.province_panel.y + 152.0f}, 14.5f, kSepiaGold, 0.2f);
+            const std::string traits = army->traits.empty() ? "none" : join_names(army->traits, ", ");
+            const std::string ancillaries = army->ancillaries.empty() ? "none" : join_names(army->ancillaries, ", ");
+            draw_text(g_fonts.sans, "Traits: " + traits, Vector2{x, ui.province_panel.y + 171.0f}, 13.5f,
+                      kSepiaDim, 0.2f);
+            draw_text(g_fonts.sans, "Ancillaries: " + ancillaries, Vector2{x, ui.province_panel.y + 189.0f}, 13.5f,
+                      kSepiaDim, 0.2f);
         }
     } else {
         draw_text(g_fonts.sans, "No army in the field", Vector2{x, ui.province_panel.y + 133.0f}, 16.0f, kSepiaDim, 0.2f);
@@ -1981,8 +1999,11 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     BattleSetup setup;
     setup.attacker_strength = army.strength;
     setup.defender_strength = defense_strength(world, target_province);
-    setup.attacker_command = army.command;
-    setup.defender_command = defender_army >= 0 ? world.armies[static_cast<std::size_t>(defender_army)].command : 0;
+    setup.attacker_command = effective_command(army);
+    setup.defender_command = defender_army >= 0 ? effective_command(world.armies[static_cast<std::size_t>(defender_army)]) : 0;
+    setup.attacker_morale_bonus = battle_morale_bonus(army);
+    setup.defender_morale_bonus = defender_army >= 0
+        ? battle_morale_bonus(world.armies[static_cast<std::size_t>(defender_army)]) : 0;
     setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
                                            target_province * 101 + army_index * 7 + army.strength * 13);
     Battle battle = make_battle(setup);
@@ -2022,10 +2043,10 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
     draw_text_centered(g_fonts.sans, armies_line, static_cast<float>(width) * 0.5f, panel.y + 124.0f, 18.0f, kSand, 0.3f);
     const std::string defender_general = defender_army >= 0
         ? world.armies[static_cast<std::size_t>(defender_army)].general + " (Command " +
-              std::to_string(world.armies[static_cast<std::size_t>(defender_army)].command) + ")"
+              std::to_string(effective_command(world.armies[static_cast<std::size_t>(defender_army)])) + ")"
         : std::string("no commander (Command 0)");
-    const std::string generals_line = "General " + army.general + " (Command " + std::to_string(army.command) +
-                                      ")   vs   " + defender_general;
+    const std::string generals_line = "General " + army.general + " (Command " +
+                                      std::to_string(effective_command(army)) + ")   vs   " + defender_general;
     draw_text_centered(g_fonts.sans, generals_line, static_cast<float>(width) * 0.5f, panel.y + 148.0f, 15.0f,
                        kAmber, 0.3f);
     draw_text_centered(g_fonts.sans, "Fight the companies in real time, or let the captains settle it.",

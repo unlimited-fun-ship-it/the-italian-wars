@@ -106,6 +106,11 @@ int main() {
         CHECK(!first.armies[static_cast<std::size_t>(i)].general.empty());
         CHECK(first.armies[static_cast<std::size_t>(i)].command >= 1);
         CHECK(first.armies[static_cast<std::size_t>(i)].command <= 5);
+        CHECK(!first.armies[static_cast<std::size_t>(i)].traits.empty());
+        CHECK(!first.armies[static_cast<std::size_t>(i)].ancillaries.empty());
+        CHECK(effective_command(first.armies[static_cast<std::size_t>(i)]) >= 0);
+        CHECK(effective_command(first.armies[static_cast<std::size_t>(i)]) <= 5);
+        CHECK(battle_morale_bonus(first.armies[static_cast<std::size_t>(i)]) > 0);
     }
 
     // The Italian mainland is one connected province graph, and adjacency is
@@ -308,6 +313,10 @@ int main() {
         CHECK(loaded.armies.back().general == world.armies.back().general);
         CHECK(loaded.armies.back().command == world.armies.back().command);
         CHECK(loaded.armies[0].general == world.armies[0].general);
+        CHECK(loaded.armies[0].traits == world.armies[0].traits);
+        CHECK(loaded.armies[0].ancillaries == world.armies[0].ancillaries);
+        CHECK(!world.armies[0].traits.empty());
+        CHECK(!world.armies[0].ancillaries.empty());
         CHECK(serialize_world(loaded) == serialized);
 
         // A version-2 save (named armies, no general fields) still loads and
@@ -333,7 +342,7 @@ int main() {
                     if (!rest.empty() && rest.front() == ' ') {
                         rest.erase(rest.begin());
                     }
-                    const std::size_t separator = rest.rfind('|');
+                    const std::size_t separator = rest.find('|');
                     if (separator != std::string::npos) {
                         rest.erase(separator);
                     }
@@ -348,6 +357,40 @@ int main() {
             CHECK(v2_loaded.armies.size() == world.armies.size());
             CHECK(!v2_loaded.armies.back().general.empty());
             CHECK(v2_loaded.armies.back().name == "The Royal Army II");
+            CHECK(!v2_loaded.armies.back().traits.empty());
+            CHECK(!v2_loaded.armies.back().ancillaries.empty());
+        }
+
+        // A version-3 save (generals and command, but no traits/ancillaries)
+        // still loads; character details are assigned.
+        {
+            std::istringstream v4_stream(serialized);
+            std::string v3_line;
+            std::string v3_text;
+            bool v3_first = true;
+            while (std::getline(v4_stream, v3_line)) {
+                if (v3_first) {
+                    v3_text += "ITALIAN_WARS_SAVE 3\n";
+                    v3_first = false;
+                    continue;
+                }
+                if (v3_line.rfind("army ", 0) == 0) {
+                    const std::size_t first_pipe = v3_line.find('|');
+                    const std::size_t second_pipe = first_pipe == std::string::npos ? std::string::npos
+                                                                                    : v3_line.find('|', first_pipe + 1);
+                    if (second_pipe != std::string::npos) {
+                        v3_line.erase(second_pipe);
+                    }
+                }
+                v3_text += v3_line + "\n";
+            }
+            World v3_loaded;
+            CHECK(deserialize_world(v3_text, v3_loaded, error));
+            CHECK(error.empty());
+            CHECK(v3_loaded.armies.size() == world.armies.size());
+            CHECK(v3_loaded.armies.back().general == world.armies.back().general);
+            CHECK(!v3_loaded.armies.back().traits.empty());
+            CHECK(!v3_loaded.armies.back().ancillaries.empty());
         }
 
         // A version-1 save (four nameless armies) still loads.

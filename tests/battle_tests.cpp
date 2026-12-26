@@ -41,6 +41,15 @@ int main() {
     for (std::size_t i = 0; i < first.units.size(); ++i) {
         CHECK(uncommanded.units[i].morale == first.units[i].morale);
     }
+    // Trait/ancillary morale is separate from command and applies to one side.
+    const Battle inspired = make_battle(BattleSetup{9, 5, 12345u, 0, 0, 4, 0});
+    for (const BattleUnit& unit : first.units) {
+        if (unit.side == BattleSide::Player) {
+            CHECK(inspired.units[static_cast<std::size_t>(unit.id)].morale == unit.morale + 4.0f);
+        } else {
+            CHECK(inspired.units[static_cast<std::size_t>(unit.id)].morale == unit.morale);
+        }
+    }
     CHECK(first.units.size() == second.units.size());
     for (std::size_t i = 0; i < first.units.size(); ++i) {
         CHECK(first.units[i].men == second.units[i].men);

@@ -51,8 +51,21 @@ struct Army {
     // commanders, not separate map pieces.
     std::string general;
     int command = 1;
+    // Character traits and ancillaries modify the general's effective command
+    // and the starting morale of their companies in a fought battle.
+    std::vector<std::string> traits;
+    std::vector<std::string> ancillaries;
     MapPos pos;
 };
+
+// Sum a general's trait and ancillary effects.
+struct CharacterBonus {
+    int command = 0;
+    int morale = 0;
+};
+CharacterBonus character_bonus(const Army& army);
+int effective_command(const Army& army);      // base command + bonuses, clamped 0-5
+int battle_morale_bonus(const Army& army);    // extra starting morale for a fought battle
 
 // The campaign map is the Italian mainland, projected to a 160 x 160 grid.
 // Elevation is stored at (kMapW + 1) x (kMapH + 1) vertices; ownership is per

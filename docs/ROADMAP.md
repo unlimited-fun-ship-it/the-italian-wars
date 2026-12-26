@@ -5,11 +5,13 @@ The Italian Wars is a small, finished Release 1. This is the informal order for 
 ## Shipped
 
 1. **Release 1** — 3D campaign map, four powers, twelve provinces, campaign loop, 3D battles, saves, art/audio, Windows build, auto-updater.
-2. **Renaissance interface and playtest fixes (v1.1.0)** — captured-province colour, A/D camera direction, title painting, walnut/vellum/gold UI.
+3. **Renaissance interface and playtest fixes (v1.1.0)** — captured-province colour, A/D camera direction, title painting, walnut/vellum/gold UI.
+4. **Generals and command (v1.2.0)** — named commanders per army, Command 1–5, province/pre-battle/battle UI, morale and auto-resolve effects, save v3, 1920x1080 layout check.
+5. **Character traits and ancillaries (v1.3.0)** — traits (Bold, Cautious, Drillmaster, Sickly, Pious) and ancillaries (Warhorse, Spyglass, Chronicler, Reliquary) on each general; they modify effective Command and starting battle morale, are shown on the province panel and saved in v4.
 
 ## Next feature batches
 
-1. **Generals and command (v1.2.0 — shipped)** — named commanders per army, Command 1–5, shown on the province panel and pre-battle screen; Command adds starting morale in 3D battles and a small modifier in auto-resolve; generals are preserved in save v3 (v1/v2 still load); new armies draw the next unused general from their power's historical pool.
+1. **Family trees** — the next character batch: each general becomes a character with family links (father/mother/spouse/children), aging and succession; traits and ancillaries carry over. The current traits/ancillaries are attached to army commanders and will move onto character records.
 2. **Recruitment and unit rosters** — replace the abstract Muster strength with recruited companies (pikes, swords, crossbows, horse), a unit pool/roster per power, recruitment cost/time, and battles that use the actual companies in each army.
 3. **Construction and economy** — province buildings (market, barracks, walls, etc.), build turns/costs, and the income/garrison/muster or defence effects that go with them.
 4. **Sieges** — field battles vs. siege battles, walls/garrison, siege choice and resolution.
@@ -17,6 +19,10 @@ The Italian Wars is a small, finished Release 1. This is the informal order for 
 6. **Agents** — a small agent layer (e.g. captain/diplomat/spy-like roles) that supports the campaign without becoming a second game.
 7. **Fleets and naval movement** — a later, larger change; the current campaign is mainland-only.
 8. **Stronger AI** — proactively multiple armies, better recruitment/construction choices, and less predictable campaigns; refine alongside the batches above.
+
+## Community
+
+- GitHub Discussions is enabled: https://github.com/unlimited-fun-ship-it/the-italian-wars/discussions — use it for feedback, feature ideas, playtest reports and showing campaigns. A welcome thread covers the current state and this roadmap.
 
 ## Far future / experimental
 

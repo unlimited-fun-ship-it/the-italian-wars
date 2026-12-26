@@ -66,6 +66,9 @@ struct BattleSetup {
     // starting morale to that side's companies.
     int attacker_command = 0;
     int defender_command = 0;
+    // Extra starting morale from character traits/ancillaries.
+    int attacker_morale_bonus = 0;
+    int defender_morale_bonus = 0;
 };
 
 struct Battle {

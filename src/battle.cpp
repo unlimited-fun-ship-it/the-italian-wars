@@ -283,8 +283,10 @@ Battle make_battle(const BattleSetup& setup) {
     const float player_z = 15.0f;
     const float enemy_z = -15.0f;
 
-    const float attacker_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.attacker_command, 0, 5));
-    const float defender_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.defender_command, 0, 5));
+    const float attacker_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.attacker_command, 0, 5)) +
+                                        static_cast<float>(std::clamp(setup.attacker_morale_bonus, -10, 10));
+    const float defender_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.defender_command, 0, 5)) +
+                                        static_cast<float>(std::clamp(setup.defender_morale_bonus, -10, 10));
     for (int i = 0; i < 4; ++i) {
         BattleUnit unit;
         unit.id = static_cast<int>(battle.units.size());
