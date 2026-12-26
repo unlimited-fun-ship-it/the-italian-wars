@@ -1,29 +1,35 @@
-# Siltcrown
+# The Italian Wars
 
-**A 3D grand-strategy game inspired by the classic Total War formula: a turn-based campaign map, real-time battles, and an original world built from scratch.**
+**A 3D grand-strategy game inspired by classic historical war games, set in Italy at the start of the Italian Wars (1508).**
 
-*Working title. Siltcrown is an original project; it is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game.*
+*An original project. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it uses no Total War code, data, or assets.*
 
-![Siltcrown's 3D campaign map](docs/screenshots/campaign-map.png)
+![The Italian Wars — 3D campaign map of Italy](docs/screenshots/campaign-map.png)
 
 ## Status
 
-**v0.1.0 — first vertical slice (campaign map).** The 3D campaign map is playable: four factions, twelve provinces around the Silt Sea, 3D settlements and army banners, an orbitable map camera, province inspection, seasonal turns, treasury income, and an End Turn loop. Battles, army movement, AI and saves come next. See [docs/DESIGN.md](docs/DESIGN.md) for the Release 1 target.
+**v0.2.0 — Italy campaign prototype.** The 3D campaign map is playable, and the campaign loop is wired up: four powers, twelve provinces, a 3D map of the Italian mainland, moving armies, mustering, an AI turn, auto-resolved battles, seasonal turns, income, and victory/defeat. A manual Xvfb smoke test verified Select Army, marching/attacking, End Turn and the AI event toast; the headless tests cover the campaign rules. Real-time 3D battles replace the current auto-resolve placeholder next; see [docs/DESIGN.md](docs/DESIGN.md) for the Release 1 target.
 
 This is a free/gratis, source-available game. See [Licence](#licence).
 
-## The world
+## The world: Italy, 1508
 
-The Silt Sea is an inland sea ringed by a broken continent. Four powers hold its shores:
+The Italian Wars are about to pull Italy apart. Four powers hold the field:
 
-| Power | Seat | Colour | Character |
+| Power | Seat | Colour | On the map |
 |---|---|---|---|
-| **Reed Court** | Ninnu | teal | Old river kingdom of levees, priests and archers |
-| **Bronze Host** | Tarkhun | ochre | Mountain cities of bronze-clad heavy infantry |
-| **Wind Confederacy** | Ordu | rust | Horse clans of the southern steppe |
-| **Salt League** | Veyr | blue | Harbour league of marines, mercenaries and coin |
+| **France** | Milan | royal blue | Piedmont, Lombardy, Liguria |
+| **Venice** | Venice | sea green | Venetia, Verona, Friuli |
+| **Papal States** | Rome | ivory and gold | Romagna, Tuscany, Latium |
+| **Spain** | Naples | crimson | Naples, Apulia, Calabria |
 
-The map, names, factions, settlements and every visual are original assets. No Total War files, data, maps, models, UI or audio are used. No reverse engineering was done for this project.
+Twelve provinces: **Piedmont** (Turin), **Lombardy** (Milan), **Liguria** (Genoa), **Venetia** (Venice), **Verona** (Verona), **Friuli** (Aquileia), **Romagna** (Bologna), **Tuscany** (Florence), **Latium** (Rome), **Naples** (Naples), **Apulia** (Bari), **Calabria** (Cosenza).
+
+The player commands **France**. The campaign runs from spring 1508. Take Venice, Rome and Naples to win; lose Milan and the campaign is over.
+
+This is a game, not a scholarly simulation: it follows the period at roughly the level of accuracy expected of historical war games. Tuscany is grouped under the Papal sphere for the four-power setup, the borders and cities are simplified, and several powers and events of the real Italian Wars are deliberately left out. The map uses the real Italian mainland coastline; the relief is a stylised Alpine/Apennine model.
+
+All art, models, UI, writing and code are original. The coastline comes from the public-domain Natural Earth dataset — see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md). No Total War files, maps, data, names, models, UI or audio are used, and no reverse engineering was done for this project.
 
 ## Play
 
@@ -38,12 +44,12 @@ sudo apt install build-essential cmake ninja-build libasound2-dev \
     libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
-./build/siltcrown
+./build/italian-wars
 ```
 
 Requirements: C++20 compiler, CMake ≥ 3.20, and network access the first time so CMake can fetch raylib 5.5. Tested with GCC 13.3, CMake 3.28 and raylib 5.5 on Linux.
 
-### Controls
+### Controls and the campaign
 
 | Input | Action |
 |---|---|
@@ -51,23 +57,29 @@ Requirements: C++20 compiler, CMake ≥ 3.20, and network access the first time 
 | Mouse wheel | Zoom |
 | W A S D / arrow keys | Pan |
 | Left click a province | Inspect it |
-| Esc | Clear selection |
-| End Turn button | Advance the season, collect income |
+| **Select Army** (province panel) | Choose the French army in that province |
+| Click an adjacent province | March to a friendly province, or attack an enemy one |
+| **Muster -35** (capital panel) | Spend 35 gold to add 4 strength at Milan |
+| End Turn | Enemy powers act, income is collected, the season advances |
+| Esc | Cancel army orders / clear selection |
 | Window close | Quit |
+
+Armies have one move per season. Attacks are currently resolved by a deterministic auto-battle (pikes, shot, horse and the ground later become a full 3D battle). If an army is destroyed, the capital can raise a new host with Muster.
 
 Useful development flags:
 
 ```sh
-./build/siltcrown --select 0                       # start with Ninnu selected
-./build/siltcrown --screenshot out.png --select 0  # render a frame and exit
+./build/italian-wars --select 1                      # start with Lombardy/Milan selected
+./build/italian-wars --select 1 --army               # ... and the French army selected
+./build/italian-wars --screenshot out.png --select 1 # render a frame and exit
 ```
 
 The screenshot helper needs a display; under Xvfb:
 
 ```sh
 xvfb-run -a -s "-screen 0 1600x900x24" \
-    env LIBGL_ALWAYS_SOFTWARE=1 ./build/siltcrown \
-    --screenshot docs/screenshots/campaign-map.png --select 0
+    env LIBGL_ALWAYS_SOFTWARE=1 ./build/italian-wars \
+    --screenshot docs/screenshots/campaign-map.png --select 1
 ```
 
 ## Tests
@@ -76,17 +88,19 @@ xvfb-run -a -s "-screen 0 1600x900x24" \
 ctest --test-dir build --output-on-failure
 ```
 
-The headless world tests cover deterministic map generation, province ownership, land/sea classification, settlement placement, seasonal turns and income.
+The headless tests cover deterministic world loading, province ownership, the Italian province graph, movement, auto-resolved attacks, mustering, the AI turn, seasonal turns, income, and victory/defeat.
 
 ## Project layout
 
 ```
-src/world.hpp       Campaign map data model and world generation API (no raylib)
-src/world.cpp       Deterministic heightfield, province seeds, factions, armies, turns
+src/italy_map.hpp   Generated map: elevation, province cells and seed cells
+src/world.hpp       Campaign model and world API (no raylib)
+src/world.cpp       Factions, provinces, armies, movement, AI, auto-resolve, turns
 src/main.cpp        raylib 3D client: terrain, water, settlements, UI, camera, input
-tests/              Headless world tests
+tests/              Headless campaign tests
+tools/              The map-generation script (Natural Earth coastline -> header)
 assets/fonts/       DejaVu fonts (third-party, licensed separately)
-docs/               Design, inspiration notes, screenshots
+docs/               Design, data sources, clean-room notes, screenshots
 CMakeLists.txt      C++20 + raylib build, tests
 ```
 
@@ -95,8 +109,8 @@ CMakeLists.txt      C++20 + raylib build, tests
 The first release is planned as a small, complete game:
 
 - 3D campaign map from day one (no 2D fallback), with visible terrain, provinces, settlements, armies and borders.
-- Turn-based campaign: move armies, recruit, manage income, resolve or fight battles, win by taking the enemy capitals.
-- 3D real-time battles: low-poly soldiers in formations, flanking, morale, charges, routs and auto-resolve.
+- Turn-based campaign: move armies, muster, collect income, resolve or fight battles, win by taking the enemy capitals.
+- 3D real-time battles: pike blocks, shot, horse and artillery in formation; flanking, morale, charges, routs, terrain; auto-resolve still available.
 - Original low-poly art, sound and UI; no Total War assets.
 - Public source under the licence below.
 
@@ -104,9 +118,9 @@ See [docs/DESIGN.md](docs/DESIGN.md) and [docs/INSPIRATION.md](docs/INSPIRATION.
 
 ## Licence
 
-**Siltcrown** is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement** — the same terms used by the author's other public projects. In short: free to use, copy, share and adapt; derivatives must use the same terms; complete source must be available to recipients; nothing may be sold, charged for, paywalled or ad-gated. Read the full [LICENSE](LICENSE) for the exact terms and the legal code.
+**The Italian Wars** is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement** — the same terms used by the author's other public projects. In short: free to use, copy, share and adapt; derivatives must use the same terms; complete source must be available to recipients; nothing may be sold, charged for, paywalled or ad-gated. Read the full [LICENSE](LICENSE) for the exact terms and the legal code.
 
-Third-party components (raylib, DejaVu fonts, build tooling) keep their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [assets/fonts/LICENSE-DejaVu.txt](assets/fonts/LICENSE-DejaVu.txt).
+Third-party components (raylib, DejaVu fonts, Natural Earth data, build tooling) keep their own licences; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [assets/fonts/LICENSE-DejaVu.txt](assets/fonts/LICENSE-DejaVu.txt) and [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 
 This is free/gratis, source-available and share-alike. It is not OSI/FSF "open source" in the strict sense, because of the non-commercial and no-price terms; the project describes itself that way honestly.
 

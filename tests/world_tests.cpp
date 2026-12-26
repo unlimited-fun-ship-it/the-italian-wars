@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace {
@@ -22,17 +24,23 @@ void check(bool condition, const char* expression, int line) {
 }  // namespace
 
 int main() {
-    using namespace silt;
+    using namespace italianwars;
 
     const World first = make_world();
     const World second = make_world();
 
     CHECK(first.provinces.size() == 12);
     CHECK(first.factions.size() == 4);
+    CHECK(first.armies.size() == 4);
+    CHECK(first.adjacency.size() == 12);
     CHECK(first.province.size() == static_cast<std::size_t>(kMapW * kMapH));
     CHECK(first.elevation.size() == static_cast<std::size_t>((kMapW + 1) * (kMapH + 1)));
     CHECK(first.elevation == second.elevation);
     CHECK(first.province == second.province);
+    CHECK(first.result == GameResult::Ongoing);
+    CHECK(first.year == 1508);
+    CHECK(std::string(season_name(first.season)) == "Spring");
+    CHECK(first.turn == 1);
 
     int land_cells = 0;
     int cells_per_province[12] = {};
@@ -49,21 +57,29 @@ int main() {
             ++cells_per_faction[province / 3];
         }
     }
-    CHECK(land_cells > 2500);
+    CHECK(land_cells > 4000);
     for (int province = 0; province < 12; ++province) {
-        CHECK(cells_per_province[province] > 120);
+        CHECK(cells_per_province[province] > 150);
         CHECK(first.provinces[static_cast<std::size_t>(province)].owner == province / 3);
     }
     for (int faction = 0; faction < 4; ++faction) {
-        CHECK(cells_per_faction[faction] > 500);
+        CHECK(cells_per_faction[faction] > 800);
     }
 
+    const int expected_capitals[4] = {1, 3, 8, 9};
     for (int province = 0; province < 12; ++province) {
         const Province& p = first.provinces[static_cast<std::size_t>(province)];
         CHECK(terrain_height_at(first, p.seed.x, p.seed.z) > 0.05f);
         CHECK(province_at(first, p.seed.x, p.seed.z) == province);
         CHECK(std::isfinite(p.seed.x));
         CHECK(std::isfinite(p.seed.z));
+        CHECK(!p.name.empty());
+        CHECK(!p.settlement.empty());
+        bool expected_capital = false;
+        for (int capital : expected_capitals) {
+            expected_capital = expected_capital || capital == province;
+        }
+        CHECK(p.capital == expected_capital);
     }
 
     for (int faction = 0; faction < 4; ++faction) {
@@ -72,19 +88,48 @@ int main() {
         CHECK(f.income > 0);
         CHECK(faction_income(first, faction) == f.income);
         CHECK(f.treasury == 160);
+        CHECK(f.capital_province == expected_capitals[faction]);
     }
-
     CHECK(first.player_faction == 0);
-    CHECK(first.turn == 1);
-    CHECK(first.season == 0);
-    CHECK(first.year == 1);
-    CHECK(first.armies.size() == 4);
+    CHECK(first.factions[0].name == "France");
+    CHECK(first.factions[1].name == "Venice");
+    CHECK(first.factions[2].name == "Papal States");
+    CHECK(first.factions[3].name == "Spain");
+
     for (int i = 0; i < 4; ++i) {
         CHECK(first.armies[static_cast<std::size_t>(i)].faction == i);
-        const Province& capital = first.provinces[static_cast<std::size_t>(i * 3)];
-        CHECK(capital.capital);
+        const Province& capital = first.provinces[static_cast<std::size_t>(expected_capitals[i])];
         CHECK(first.armies[static_cast<std::size_t>(i)].province == capital.id);
+        CHECK(first.armies[static_cast<std::size_t>(i)].moves_left == 1);
     }
+
+    // The Italian mainland is one connected province graph, and adjacency is
+    // symmetric.
+    for (int province = 0; province < 12; ++province) {
+        CHECK(!first.adjacency[static_cast<std::size_t>(province)].empty());
+        CHECK(are_adjacent(first, province, province) == false);
+        for (int neighbour : first.adjacency[static_cast<std::size_t>(province)]) {
+            CHECK(neighbour != province);
+            CHECK(are_adjacent(first, neighbour, province));
+        }
+    }
+    {
+        std::set<int> visited;
+        std::vector<int> queue{1};
+        while (!queue.empty()) {
+            const int here = queue.back();
+            queue.pop_back();
+            if (!visited.insert(here).second) {
+                continue;
+            }
+            for (int neighbour : first.adjacency[static_cast<std::size_t>(here)]) {
+                queue.push_back(neighbour);
+            }
+        }
+        CHECK(visited.size() == 12);
+    }
+    CHECK(are_adjacent(first, 1, 4));  // Milan and Verona
+    CHECK(are_adjacent(first, 8, 9));  // Rome and Naples
 
     World after = first;
     const int before_income = after.factions[0].income;
@@ -92,21 +137,116 @@ int main() {
     end_turn(after);
     CHECK(after.turn == 2);
     CHECK(after.season == 1);
-    CHECK(after.year == 1);
+    CHECK(after.year == 1508);
     CHECK(after.factions[0].treasury == before_treasury + before_income);
+    CHECK(after.armies[0].moves_left == 1);
     end_turn(after);
     end_turn(after);
     CHECK(after.season == 3);
-    CHECK(after.year == 1);
+    CHECK(after.year == 1508);
     end_turn(after);
     CHECK(after.season == 0);
-    CHECK(after.year == 2);
+    CHECK(after.year == 1509);
     CHECK(after.turn == 5);
 
-    // The sea is sea, and out-of-bounds lookups are harmless.
-    CHECK(province_at(first, 0.0f, 0.0f) == -1);
+    // Sea, out-of-bounds and distant coordinates are harmless.
+    CHECK(province_at(first, -75.0f, 0.0f) == -1);
     CHECK(province_at(first, 100000.0f, 100000.0f) == -1);
     CHECK(terrain_height_at(first, 100000.0f, 100000.0f) >= 0.0f);
+
+    // Movement uses the adjacency graph and one move per season.
+    {
+        World world = make_world();
+        int own_neighbour = -1;
+        for (int neighbour : world.adjacency[1]) {
+            if (world.provinces[static_cast<std::size_t>(neighbour)].owner == world.provinces[1].owner) {
+                own_neighbour = neighbour;
+                break;
+            }
+        }
+        CHECK(own_neighbour >= 0);
+        const std::string message = order_army_move(world, 0, own_neighbour);
+        CHECK(!message.empty());
+        CHECK(world.armies[0].province == own_neighbour);
+        CHECK(world.armies[0].moves_left == 0);
+        const int province_before = world.armies[0].province;
+        for (int neighbour : world.adjacency[province_before]) {
+            order_army_move(world, 0, neighbour);
+            CHECK(world.armies[0].province == province_before);
+            break;
+        }
+        end_turn(world);
+        CHECK(world.armies[0].moves_left == 1);
+    }
+
+    // A strong attack from Milan on a weak Venetian border province takes it.
+    {
+        World world = make_world();
+        int target = -1;
+        for (int neighbour : world.adjacency[1]) {
+            if (world.provinces[static_cast<std::size_t>(neighbour)].owner != 0) {
+                target = neighbour;
+                break;
+            }
+        }
+        CHECK(target >= 0);
+        world.armies[0].strength = 13;
+        world.provinces[static_cast<std::size_t>(target)].garrison = 2;
+        const std::string message = order_army_move(world, 0, target);
+        CHECK(!message.empty());
+        CHECK(world.provinces[static_cast<std::size_t>(target)].owner == 0);
+        CHECK(world.armies[0].province == target);
+        CHECK(world.armies[0].moves_left == 0);
+        CHECK(world.armies[0].strength > 0);
+        CHECK(world.factions[0].province_count == 4);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].garrison >= 1);
+    }
+
+    // Muster at the capital costs gold, raises strength and respects the cap.
+    {
+        World world = make_world();
+        world.factions[0].treasury = 100;
+        world.armies[0].strength = 9;
+        CHECK(can_muster(world, 0));
+        const std::string message = muster_army(world, 0);
+        CHECK(!message.empty());
+        CHECK(world.armies[0].strength == 13);
+        CHECK(world.factions[0].treasury == 100 - kMusterCost);
+        CHECK(can_muster(world, 0));
+        muster_army(world, 0);
+        CHECK(world.armies[0].strength == kMaxArmyStrength);
+        CHECK(!can_muster(world, 0));
+    }
+
+    // The AI turn is deterministic and produces reportable events.
+    {
+        World world_a = make_world();
+        World world_b = make_world();
+        run_ai_turn(world_a);
+        run_ai_turn(world_b);
+        CHECK(world_a.last_events == world_b.last_events);
+        CHECK(world_a.province == world_b.province);
+        CHECK(!world_a.last_events.empty());
+        CHECK(world_a.result == GameResult::Ongoing || world_a.result == GameResult::Defeat);
+    }
+
+    // Victory and defeat conditions.
+    {
+        World world = make_world();
+        for (int province : {3, 8, 9}) {
+            world.provinces[static_cast<std::size_t>(province)].owner = 0;
+        }
+        evaluate_result(world);
+        CHECK(world.result == GameResult::Victory);
+        CHECK(!world.result_reason.empty());
+    }
+    {
+        World world = make_world();
+        world.provinces[1].owner = 1;
+        evaluate_result(world);
+        CHECK(world.result == GameResult::Defeat);
+        CHECK(!world.result_reason.empty());
+    }
 
     if (failures == 0) {
         std::printf("world_tests: all checks passed (land cells: %d)\n", land_cells);

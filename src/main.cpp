@@ -14,7 +14,7 @@
 
 namespace {
 
-using namespace silt;
+using namespace italianwars;
 
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kMaxCameraPitch = 1.28f;
@@ -53,7 +53,13 @@ struct UiState {
     Rectangle end_turn = {};
     Rectangle province_panel = {};
     Rectangle top_bar = {};
+    Rectangle army_button = {};
+    Rectangle muster_button = {};
+    Rectangle restart_button = {};
     bool show_province_panel = false;
+    bool show_army_button = false;
+    bool show_muster_button = false;
+    bool game_over = false;
 };
 
 struct TerrainScene {
@@ -548,11 +554,14 @@ void draw_town(const World& world, const Province& province, Color faction) {
     }
 }
 
-void draw_army(const World& world, const Army& army) {
+void draw_army(const World& world, const Army& army, bool selected) {
     const Color color = to_color(world.factions[static_cast<std::size_t>(army.faction)].color);
     const float base_y = terrain_height_at(world, army.pos.x, army.pos.z);
     const Vector3 base{army.pos.x, base_y, army.pos.z};
 
+    if (selected) {
+        DrawCircle3D(Vector3{base.x, base.y + 0.18f, base.z}, 2.2f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmberBright);
+    }
     DrawCylinderEx(base + Vector3{0.0f, 0.05f, 0.0f}, base + Vector3{0.0f, 2.0f, 0.0f}, 0.34f, 0.23f, 7, shade(color, 0.70f));
     DrawSphere(Vector3{base.x, base.y + 2.42f, base.z}, 0.40f, shade(color, 1.20f));
     const Vector3 pole_base{base.x - 0.95f, base.y + 0.3f, base.z + 0.55f};
@@ -568,58 +577,151 @@ void draw_selected_marker(const World& world, const Province& province) {
     DrawCircle3D(Vector3{center.x, center.y + 0.08f, center.z}, 4.65f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, Fade(kAmber, 0.55f));
 }
 
-void draw_world_labels(const World& world, const CameraRig& rig, int selected) {
+void draw_world_labels(const World& world, const CameraRig& rig, int selected, const std::vector<int>& reachable) {
+    struct Label {
+        int province = -1;
+        Vector2 anchor = {};
+        Rectangle rect = {};
+        bool selected = false;
+        bool capital = false;
+        bool reachable = false;
+        int priority = 0;
+    };
+
     const int screen_w = GetScreenWidth();
     const int screen_h = GetScreenHeight();
-    for (int pass = 0; pass < 2; ++pass) {
-        for (const Province& province : world.provinces) {
-            if ((pass == 0) == (province.id == selected)) {
-                continue;
+    std::vector<Label> candidates;
+    candidates.reserve(world.provinces.size());
+
+    for (const Province& province : world.provinces) {
+        const float ground = terrain_height_at(world, province.seed.x, province.seed.z);
+        const Vector2 anchor = GetWorldToScreen(Vector3{province.seed.x, ground + 7.4f, province.seed.z}, rig.camera);
+        if (anchor.x < -80.0f || anchor.x > screen_w + 80.0f || anchor.y < 74.0f || anchor.y > screen_h + 40.0f) {
+            continue;
+        }
+        const bool is_selected = province.id == selected;
+        const bool is_capital = province.capital;
+        const bool is_reachable = std::find(reachable.begin(), reachable.end(), province.id) != reachable.end();
+        const float font_size = (is_capital || is_selected) ? 17.0f : 16.0f;
+        const Vector2 label_size = measure(g_fonts.serif, province.settlement, font_size, 0.25f);
+        const float marker_width = is_capital ? 14.0f : 0.0f;
+        Label label;
+        label.province = province.id;
+        label.anchor = anchor;
+        label.selected = is_selected;
+        label.capital = is_capital;
+        label.reachable = is_reachable;
+        label.priority = is_selected ? 1000 : (is_capital ? 500 : (is_reachable ? 300 : 100)) - province.id;
+        label.rect.width = label_size.x + marker_width + 20.0f;
+        label.rect.height = label_size.y + 12.0f;
+        candidates.push_back(label);
+    }
+
+    std::sort(candidates.begin(), candidates.end(), [](const Label& a, const Label& b) {
+        if (a.priority != b.priority) {
+            return a.priority > b.priority;
+        }
+        return a.province < b.province;
+    });
+
+    std::vector<Label> placed;
+    placed.reserve(candidates.size());
+    for (Label label : candidates) {
+        const bool important = label.selected || label.capital;
+        const float base_x = label.anchor.x - label.rect.width * 0.5f;
+        const float base_y = label.anchor.y - 26.0f - label.rect.height * 0.5f;
+        const float vertical_tries[] = {0.0f, -34.0f, 34.0f, -68.0f, 68.0f, -102.0f, 102.0f};
+        bool found = false;
+        for (float dy : vertical_tries) {
+            for (float dx : {0.0f, -34.0f, 34.0f, -68.0f, 68.0f}) {
+                Rectangle rect{base_x + dx, base_y + dy, label.rect.width, label.rect.height};
+                rect.x = std::clamp(rect.x, 8.0f, static_cast<float>(screen_w) - rect.width - 8.0f);
+                rect.y = std::clamp(rect.y, 84.0f, static_cast<float>(screen_h) - rect.height - 8.0f);
+                Rectangle padded{rect.x - 6.0f, rect.y - 5.0f, rect.width + 12.0f, rect.height + 12.0f};
+                bool collides = false;
+                for (const Label& other : placed) {
+                    if (CheckCollisionRecs(padded, other.rect)) {
+                        collides = true;
+                        break;
+                    }
+                }
+                if (!collides) {
+                    label.rect = rect;
+                    found = true;
+                    break;
+                }
             }
-            const float ground = terrain_height_at(world, province.seed.x, province.seed.z);
-            const Vector2 screen = GetWorldToScreen(Vector3{province.seed.x, ground + 7.4f, province.seed.z}, rig.camera);
-            if (screen.x < -80.0f || screen.x > screen_w + 80.0f || screen.y < 74.0f || screen.y > screen_h + 40.0f) {
-                continue;
+            if (found) {
+                break;
             }
-            const bool is_selected = province.id == selected;
-            const bool is_capital = province.capital;
-            std::string label = province.name;
-            const float font_size = is_capital ? 17.0f : 16.0f;
-            const Vector2 label_size = measure(g_fonts.serif, province.name, font_size, 0.25f);
-            const float padding_x = 10.0f;
-            const float padding_y = 6.0f;
-            const float marker_width = is_capital ? 14.0f : 0.0f;
-            Rectangle rect{
-                screen.x - (label_size.x + marker_width) * 0.5f - padding_x,
-                screen.y - 26.0f - label_size.y * 0.5f - padding_y,
-                label_size.x + marker_width + padding_x * 2.0f,
-                label_size.y + padding_y * 2.0f,
-            };
-            rect.x = std::clamp(rect.x, 8.0f, static_cast<float>(screen_w) - rect.width - 8.0f);
-            rect.y = std::clamp(rect.y, 84.0f, static_cast<float>(screen_h) - rect.height - 8.0f);
-            draw_panel(rect, is_selected ? kAmber : Color{11, 18, 18, 225},
-                       is_selected ? kAmberBright : (is_capital ? Fade(kAmber, 0.50f) : kPanelBorder), 0.28f);
-            if (is_capital) {
-                DrawPoly(Vector2{rect.x + padding_x + 5.0f, rect.y + rect.height * 0.5f}, 4, 4.2f, 45.0f,
-                         is_selected ? kInkText : kAmber);
-            }
-            draw_text(g_fonts.serif, province.name,
-                      Vector2{rect.x + padding_x + marker_width, rect.y + padding_y - 1.0f},
-                      font_size, is_selected ? kInkText : (is_capital ? kAmberBright : kSand), 0.25f);
-            if (is_selected) {
-                DrawCircleLines(static_cast<int>(screen.x), static_cast<int>(screen.y + 24.0f), 10.0f, Fade(kAmberBright, 0.85f));
-            }
+        }
+        if (!found && !important) {
+            continue;
+        }
+        if (!found) {
+            label.rect.x = std::clamp(base_x, 8.0f, static_cast<float>(screen_w) - label.rect.width - 8.0f);
+            label.rect.y = std::clamp(base_y, 84.0f, static_cast<float>(screen_h) - label.rect.height - 8.0f);
+        }
+        placed.push_back(label);
+    }
+
+    std::sort(placed.begin(), placed.end(), [](const Label& a, const Label& b) {
+        return a.priority < b.priority;
+    });
+
+    for (const Label& label : placed) {
+        const Province& province = world.provinces[static_cast<std::size_t>(label.province)];
+        const float connection_x = label.rect.x + label.rect.width * 0.5f;
+        const float connection_y = label.rect.y + label.rect.height;
+        if (std::abs(connection_y - label.anchor.y) > 28.0f) {
+            DrawLineEx(Vector2{connection_x, connection_y - 2.0f}, label.anchor, 1.0f, Fade(kAmber, 0.42f));
+        }
+        const Color border = label.selected ? kAmberBright
+                             : (label.reachable ? kAmberBright
+                                                : (label.capital ? Fade(kAmber, 0.50f) : kPanelBorder));
+        const Color fill = label.selected ? kAmber
+                           : (label.reachable ? Color{24, 31, 27, 240} : Color{11, 18, 18, 225});
+        draw_panel(label.rect, fill, border, 0.28f);
+        if (label.capital) {
+            DrawPoly(Vector2{label.rect.x + 15.0f, label.rect.y + label.rect.height * 0.5f}, 4, 4.2f, 45.0f,
+                     label.selected ? kInkText : kAmber);
+        }
+        const Color text_color = label.selected ? kInkText
+                                : (label.capital || label.reachable ? kAmberBright : kSand);
+        const float font_size = (label.capital || label.selected) ? 17.0f : 16.0f;
+        draw_text(g_fonts.serif, province.settlement,
+                  Vector2{label.rect.x + 10.0f + (label.capital ? 14.0f : 0.0f), label.rect.y + 5.0f},
+                  font_size, text_color, 0.25f);
+        if (label.selected) {
+            DrawCircleLines(static_cast<int>(label.anchor.x), static_cast<int>(label.anchor.y), 11.0f, Fade(kAmberBright, 0.85f));
         }
     }
 }
 
-UiState layout_ui(int width, int height, bool province_selected) {
+UiState layout_ui(int width, int height, int selected, const World& world, int selected_army) {
     UiState ui;
     ui.top_bar = Rectangle{0.0f, 0.0f, static_cast<float>(width), 76.0f};
     ui.end_turn = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 74.0f, 184.0f, 50.0f};
-    ui.show_province_panel = province_selected;
-    if (province_selected) {
-        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 182.0f, 418.0f, 158.0f};
+    ui.game_over = world.result != GameResult::Ongoing;
+    ui.restart_button = Rectangle{static_cast<float>(width) * 0.5f - 112.0f, static_cast<float>(height) * 0.5f + 62.0f, 224.0f, 50.0f};
+
+    if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
+        ui.show_province_panel = true;
+        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 222.0f, 418.0f, 198.0f};
+        if (!ui.game_over) {
+            const int player = world.player_faction;
+            const int army_index = army_at(world, selected, player);
+            if (army_index >= 0 && selected_army != army_index) {
+                ui.show_army_button = true;
+                ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 160.0f, 170.0f, 28.0f};
+            }
+            const bool at_capital = selected == world.factions[static_cast<std::size_t>(player)].capital_province;
+            if (at_capital && can_muster(world, player)) {
+                ui.show_muster_button = true;
+                ui.muster_button = Rectangle{ui.province_panel.x + ui.province_panel.width - 20.0f - 184.0f,
+                                             ui.province_panel.y + 160.0f, 184.0f, 28.0f};
+            }
+        }
     }
     return ui;
 }
@@ -631,7 +733,22 @@ bool pointer_over_ui(const UiState& ui, Vector2 mouse) {
     if (ui.show_province_panel && point_in(ui.province_panel, mouse)) {
         return true;
     }
+    if (ui.show_army_button && point_in(ui.army_button, mouse)) {
+        return true;
+    }
+    if (ui.show_muster_button && point_in(ui.muster_button, mouse)) {
+        return true;
+    }
     return false;
+}
+
+void draw_action_button(Rectangle rect, const std::string& label, bool hovered, bool primary) {
+    const Color fill = hovered ? kAmber : (primary ? Color{30, 31, 24, 245} : Color{16, 24, 24, 235});
+    const Color border = hovered ? kAmberBright : Fade(kAmber, 0.75f);
+    const Color text = hovered ? kInkText : (primary ? kAmberBright : kSand);
+    DrawRectangleRounded(rect, 0.30f, 8, fill);
+    DrawRectangleRoundedLinesEx(rect, 0.30f, 8, 1.0f, border);
+    draw_text_centered(g_fonts.sans_bold, label, rect.x + rect.width * 0.5f, rect.y + 7.0f, 12.0f, text, 0.9f);
 }
 
 void draw_top_bar(const World& world, int width) {
@@ -648,13 +765,13 @@ void draw_top_bar(const World& world, int width) {
     DrawRing(crest_center, 19.0f, 21.5f, 0.0f, 360.0f, 48, kAmber);
     draw_text_centered(g_fonts.serif, std::string(1, faction.name[0]), crest_center.x, crest_center.y - 14.0f, 23.0f, kInkText);
 
-    draw_text(g_fonts.serif, "SILTCROWN", Vector2{72.0f, 9.0f}, 27.0f, kSand, 2.3f);
+    draw_text(g_fonts.serif, "THE ITALIAN WARS", Vector2{72.0f, 10.0f}, 22.0f, kSand, 1.8f);
     draw_text(g_fonts.sans, faction.name, Vector2{74.0f, 45.0f}, 15.0f, faction_color, 0.5f);
     DrawCircleV(Vector2{64.0f, 51.5f}, 3.0f, kAmber);
 
-    if (width >= 1340) {
-        draw_text_centered(g_fonts.serif, "THE SILT SEA", static_cast<float>(width) * 0.5f, 15.0f, 18.0f, kAmber, 2.1f);
-        const std::string date = "Year " + std::to_string(world.year) + "  -  " + season_name(world.season);
+    if (width >= 1280) {
+        draw_text_centered(g_fonts.serif, "ITALY", static_cast<float>(width) * 0.5f, 14.0f, 18.0f, kAmber, 2.2f);
+        const std::string date = std::to_string(world.year) + "  -  " + season_name(world.season);
         draw_text_centered(g_fonts.sans, date, static_cast<float>(width) * 0.5f, 43.0f, 14.0f, kSandDim, 0.7f);
     }
 
@@ -668,7 +785,6 @@ void draw_top_bar(const World& world, int width) {
 
     draw_text(g_fonts.sans_bold, "PROVINCES", Vector2{provinces_x, 13.0f}, 10.0f, kSandDim, 1.2f);
     draw_text(g_fonts.sans_bold, std::to_string(faction.province_count) + " / 12", Vector2{provinces_x, 29.0f}, 25.0f, kSand, 0.2f);
-
 }
 
 void draw_end_turn_button(const UiState& ui, Vector2 mouse, bool& hovered) {
@@ -680,7 +796,7 @@ void draw_end_turn_button(const UiState& ui, Vector2 mouse, bool& hovered) {
     draw_text_centered(g_fonts.sans_bold, "END TURN", ui.end_turn.x + ui.end_turn.width * 0.5f, ui.end_turn.y + 15.0f, 17.0f, kInkText, 1.4f);
 }
 
-void draw_province_panel(const World& world, const UiState& ui, int selected) {
+void draw_province_panel(const World& world, const UiState& ui, int selected, int selected_army) {
     if (!ui.show_province_panel || selected < 0 || selected >= static_cast<int>(world.provinces.size())) {
         return;
     }
@@ -692,22 +808,22 @@ void draw_province_panel(const World& world, const UiState& ui, int selected) {
     DrawRectangleRounded(Rectangle{ui.province_panel.x, ui.province_panel.y, 5.0f, ui.province_panel.height}, 0.25f, 5, owner_color);
 
     const float x = ui.province_panel.x + 22.0f;
-    const float y = ui.province_panel.y + 14.0f;
-    draw_text(g_fonts.sans_bold, "PROVINCE", Vector2{x, y}, 10.0f, kSandDim, 1.6f);
-    draw_text(g_fonts.serif, province.name, Vector2{x, y + 16.0f}, 30.0f, kSand, 0.3f);
+    const float y = ui.province_panel.y + 12.0f;
+    draw_text(g_fonts.sans_bold, province.name, Vector2{x, y}, 10.0f, kSandDim, 1.6f);
+    draw_text(g_fonts.serif, province.settlement, Vector2{x, y + 15.0f}, 30.0f, kSand, 0.3f);
 
     const std::string owner_label = owner.name;
     const Vector2 owner_size = measure(g_fonts.sans, owner_label, 13.0f, 0.3f);
-    const Rectangle owner_pill{ui.province_panel.x + ui.province_panel.width - owner_size.x - 44.0f, y + 9.0f,
+    const Rectangle owner_pill{ui.province_panel.x + ui.province_panel.width - owner_size.x - 44.0f, y + 11.0f,
                                owner_size.x + 28.0f, 28.0f};
     DrawRectangleRounded(owner_pill, 0.5f, 8, Fade(owner_color, 0.22f));
     DrawRectangleRoundedLinesEx(owner_pill, 0.5f, 8, 1.0f, Fade(owner_color, 0.8f));
     DrawCircleV(Vector2{owner_pill.x + 11.0f, owner_pill.y + 14.0f}, 4.0f, owner_color);
     draw_text(g_fonts.sans, owner_label, Vector2{owner_pill.x + 20.0f, owner_pill.y + 6.0f}, 13.0f, kSand, 0.3f);
 
-    DrawLineEx(Vector2{x, ui.province_panel.y + 75.0f}, Vector2{ui.province_panel.x + ui.province_panel.width - 20.0f, ui.province_panel.y + 75.0f}, 1.0f, Fade(kSandDim, 0.35f));
+    DrawLineEx(Vector2{x, ui.province_panel.y + 71.0f}, Vector2{ui.province_panel.x + ui.province_panel.width - 20.0f, ui.province_panel.y + 71.0f}, 1.0f, Fade(kSandDim, 0.35f));
 
-    const float stat_y = ui.province_panel.y + 88.0f;
+    const float stat_y = ui.province_panel.y + 83.0f;
     auto stat = [&](float at_x, const std::string& label, const std::string& value, Color color) {
         draw_text(g_fonts.sans_bold, label, Vector2{at_x, stat_y}, 10.0f, kSandDim, 1.1f);
         draw_text(g_fonts.sans_bold, value, Vector2{at_x, stat_y + 15.0f}, 20.0f, color, 0.2f);
@@ -717,24 +833,40 @@ void draw_province_panel(const World& world, const UiState& ui, int selected) {
     stat(x + 204.0f, "STATUS", province.capital ? "CAPITAL" : "PROVINCE", province.capital ? kAmberBright : kSand);
 
     const Army* army = nullptr;
-    for (const Army& candidate : world.armies) {
-        if (candidate.province == province.id) {
+    int army_index = -1;
+    for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
+        const Army& candidate = world.armies[static_cast<std::size_t>(i)];
+        if (candidate.province == province.id && candidate.strength > 0) {
             army = &candidate;
+            army_index = i;
             break;
         }
     }
     if (army != nullptr) {
-        draw_text(g_fonts.sans, "Army: " + army->name + "  -  " + std::to_string(army->strength), Vector2{x, ui.province_panel.y + 135.0f}, 12.0f, kSandDim, 0.2f);
+        const bool is_selected = army_index == selected_army;
+        const std::string line = (is_selected ? "Selected: " : "Army: ") + army->name + "  -  " +
+                                 std::to_string(army->strength) + "  |  moves " + std::to_string(army->moves_left);
+        draw_text(g_fonts.sans, line, Vector2{x, ui.province_panel.y + 132.0f}, 12.0f,
+                  is_selected ? kAmberBright : kSandDim, 0.2f);
     } else {
-        draw_text(g_fonts.sans, "No army in the field", Vector2{x, ui.province_panel.y + 135.0f}, 12.0f, kSandDim, 0.2f);
+        draw_text(g_fonts.sans, "No army in the field", Vector2{x, ui.province_panel.y + 132.0f}, 12.0f, kSandDim, 0.2f);
+    }
+}
+
+void draw_province_actions(const UiState& ui, Vector2 mouse) {
+    if (ui.show_army_button) {
+        draw_action_button(ui.army_button, "SELECT ARMY", point_in(ui.army_button, mouse), false);
+    }
+    if (ui.show_muster_button) {
+        draw_action_button(ui.muster_button, "MUSTER  -" + std::to_string(kMusterCost), point_in(ui.muster_button, mouse), true);
     }
 }
 
 void draw_controls_hint(float width, float height) {
-    if (width < 1150) {
+    if (width < 1280) {
         return;
     }
-    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click inspect";
+    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click a province, then Select Army";
     const Vector2 size = measure(g_fonts.sans, hint, 12.0f, 0.4f);
     const float x = width * 0.5f - size.x * 0.5f;
     const float y = height - 28.0f;
@@ -753,22 +885,47 @@ void draw_toast(const std::string& text, float alpha) {
     draw_text(g_fonts.sans_bold, text, Vector2{rect.x + 20.0f, rect.y + 11.0f}, 15.0f, Fade(kSand, alpha), 0.5f);
 }
 
+void draw_game_over(const World& world, const UiState& ui, Vector2 mouse) {
+    if (!ui.game_over) {
+        return;
+    }
+    const int width = GetScreenWidth();
+    const int height = GetScreenHeight();
+    const bool victory = world.result == GameResult::Victory;
+    const Color accent = victory ? kAmberBright : Color{214, 98, 74, 255};
+
+    DrawRectangle(0, 0, width, height, Color{4, 7, 8, 196});
+    const Rectangle panel{static_cast<float>(width) * 0.5f - 390.0f, static_cast<float>(height) * 0.5f - 190.0f, 780.0f, 300.0f};
+    draw_panel(panel, Color{13, 20, 21, 250}, Fade(accent, 0.65f), 0.06f);
+    DrawRectangleRounded(Rectangle{panel.x, panel.y, panel.width, 6.0f}, 0.4f, 6, accent);
+
+    draw_text_centered(g_fonts.serif, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, panel.y + 30.0f, 16.0f, kSandDim, 2.2f);
+    draw_text_centered(g_fonts.serif, victory ? "VICTORY" : "DEFEAT", static_cast<float>(width) * 0.5f, panel.y + 65.0f, 66.0f, accent, 4.0f);
+    draw_text_centered(g_fonts.sans_bold, std::to_string(world.year) + "  -  " + season_name(world.season),
+                       static_cast<float>(width) * 0.5f, panel.y + 148.0f, 14.0f, kSandDim, 0.8f);
+    draw_text_centered(g_fonts.sans, world.result_reason, static_cast<float>(width) * 0.5f, panel.y + 180.0f, 17.0f, kSand, 0.3f);
+    draw_action_button(ui.restart_button, "NEW CAMPAIGN", point_in(ui.restart_button, mouse), true);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     std::string screenshot_path;
     int initial_selection = -1;
+    bool initial_army = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshot_path = argv[++i];
         } else if (std::strcmp(argv[i], "--select") == 0 && i + 1 < argc) {
             initial_selection = std::atoi(argv[++i]);
+        } else if (std::strcmp(argv[i], "--army") == 0) {
+            initial_army = true;
         }
     }
 
     SetTraceLogLevel(LOG_WARNING);
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
-    InitWindow(1600, 900, "Siltcrown - The Silt Sea");
+    InitWindow(1600, 900, "The Italian Wars - 1508");
     SetWindowMinSize(1024, 640);
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);
@@ -788,10 +945,14 @@ int main(int argc, char** argv) {
         g_scene.water.materials[0].shader = g_scene.water_shader;
     }
 
-    int selected = initial_selection;
+    int selected = initial_selection >= 0 ? initial_selection : 1;
+    int selected_army = -1;
+    if (initial_army && selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
+        selected_army = army_at(world, selected, world.player_faction);
+    }
     bool screenshot_mode = !screenshot_path.empty();
     if (screenshot_mode && initial_selection < 0) {
-        selected = 0;
+        selected = 1;
     }
     float toast_timer = 0.0f;
     std::string toast_text;
@@ -806,34 +967,114 @@ int main(int argc, char** argv) {
         const int width = GetScreenWidth();
         const int height = GetScreenHeight();
         const Vector2 mouse = GetMousePosition();
-        const UiState ui = layout_ui(width, height, selected >= 0);
+        const UiState ui = layout_ui(width, height, selected, world, selected_army);
         const bool over_ui = pointer_over_ui(ui, mouse);
+        const bool game_over = world.result != GameResult::Ongoing;
+
+        if (selected_army >= 0) {
+            if (selected_army >= static_cast<int>(world.armies.size()) || world.armies[static_cast<std::size_t>(selected_army)].strength <= 0) {
+                selected_army = -1;
+            }
+        }
+
+        std::vector<int> reachable;
+        if (!game_over && selected_army >= 0) {
+            const Army& army = world.armies[static_cast<std::size_t>(selected_army)];
+            if (army.moves_left > 0) {
+                reachable = world.adjacency[static_cast<std::size_t>(army.province)];
+            }
+        }
 
         update_camera(rig);
 
         if (!screenshot_mode) {
-            if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
-                const Vector2 delta = GetMouseDelta();
-                rig.yaw -= delta.x * 0.005f;
-                rig.pitch += delta.y * 0.004f;
+            if (!game_over) {
+                if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
+                    const Vector2 delta = GetMouseDelta();
+                    rig.yaw -= delta.x * 0.005f;
+                    rig.pitch += delta.y * 0.004f;
+                }
+                const float wheel = GetMouseWheelMove();
+                if (!over_ui && wheel != 0.0f) {
+                    rig.distance *= std::pow(0.88f, wheel);
+                }
+                pan_camera(rig, dt);
+                if (IsKeyPressed(KEY_ESCAPE)) {
+                    if (selected_army >= 0) {
+                        selected_army = -1;
+                    } else {
+                        selected = -1;
+                    }
+                }
             }
-            const float wheel = GetMouseWheelMove();
-            if (!over_ui && wheel != 0.0f) {
-                rig.distance *= std::pow(0.88f, wheel);
-            }
-            pan_camera(rig, dt);
-            if (IsKeyPressed(KEY_ESCAPE)) {
-                selected = -1;
-            }
+
             if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
-                if (point_in(ui.end_turn, mouse)) {
+                if (game_over) {
+                    if (point_in(ui.restart_button, mouse)) {
+                        world = make_world();
+                        selected = 1;
+                        selected_army = -1;
+                        toast_timer = 0.0f;
+                        toast_text.clear();
+                    }
+                } else if (point_in(ui.end_turn, mouse)) {
                     const int income = world.factions[static_cast<std::size_t>(world.player_faction)].income;
-                    end_turn(world);
-                    toast_text = "Year " + std::to_string(world.year) + "  -  " + season_name(world.season) +
-                                 "  -  +" + std::to_string(income) + " gold";
-                    toast_timer = 3.0f;
-                } else if (!over_ui) {
-                    selected = pick_province(world, rig, mouse);
+                    play_turn(world);
+                    selected_army = -1;
+                    if (world.result == GameResult::Ongoing) {
+                        if (!world.last_events.empty()) {
+                            toast_text = world.last_events.back();
+                            if (world.last_events.size() > 1) {
+                                toast_text += "  (+" + std::to_string(world.last_events.size() - 1) + " more)";
+                            }
+                        } else {
+                            toast_text = "A quiet season  -  +" + std::to_string(income) + " gold";
+                        }
+                        toast_timer = 4.0f;
+                    } else {
+                        toast_timer = 0.0f;
+                    }
+                } else if (ui.show_army_button && point_in(ui.army_button, mouse)) {
+                    const int index = army_at(world, selected, world.player_faction);
+                    if (index >= 0) {
+                        selected_army = index;
+                        selected = world.armies[static_cast<std::size_t>(index)].province;
+                        toast_timer = 0.0f;
+                    }
+                } else if (ui.show_muster_button && point_in(ui.muster_button, mouse)) {
+                    const std::string message = muster_army(world, world.player_faction);
+                    if (!message.empty()) {
+                        toast_text = message;
+                        toast_timer = 3.0f;
+                    }
+                } else if (over_ui) {
+                    // Consumed by the interface.
+                } else {
+                    const int clicked = pick_province(world, rig, mouse);
+                    if (selected_army >= 0) {
+                        if (clicked < 0) {
+                            selected_army = -1;
+                            selected = -1;
+                        } else {
+                            Army& army = world.armies[static_cast<std::size_t>(selected_army)];
+                            const int moves_before = army.moves_left;
+                            const std::string message = order_army_move(world, selected_army, clicked);
+                            if (!message.empty()) {
+                                toast_text = message;
+                                toast_timer = 3.4f;
+                            }
+                            if (army.moves_left < moves_before) {
+                                selected = clicked;
+                                selected_army = -1;
+                            }
+                            if (world.result != GameResult::Ongoing) {
+                                selected_army = -1;
+                            }
+                        }
+                    } else {
+                        selected = clicked;
+                        selected_army = -1;
+                    }
                 }
             }
         }
@@ -852,35 +1093,49 @@ int main(int argc, char** argv) {
         for (const Province& province : world.provinces) {
             draw_town(world, province, to_color(world.factions[static_cast<std::size_t>(province.owner)].color));
         }
-        for (const Army& army : world.armies) {
-            draw_army(world, army);
+        for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
+            const Army& army = world.armies[static_cast<std::size_t>(i)];
+            if (army.strength > 0) {
+                draw_army(world, army, i == selected_army);
+            }
         }
         if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
             draw_selected_marker(world, world.provinces[static_cast<std::size_t>(selected)]);
-            const float ground = terrain_height_at(world, world.provinces[static_cast<std::size_t>(selected)].seed.x,
-                                                    world.provinces[static_cast<std::size_t>(selected)].seed.z);
-            const Vector3 ring_center{world.provinces[static_cast<std::size_t>(selected)].seed.x, ground + 0.16f,
-                                      world.provinces[static_cast<std::size_t>(selected)].seed.z};
-            DrawCircle3D(ring_center, 3.45f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, Fade(kAmberBright, 0.78f));
         }
         EndMode3D();
 
-        draw_world_labels(world, rig, selected);
+        draw_world_labels(world, rig, selected, reachable);
 
-                draw_top_bar(world, width);
+        draw_top_bar(world, width);
         bool end_hovered = false;
-        draw_end_turn_button(ui, mouse, end_hovered);
-        draw_province_panel(world, ui, selected);
+        if (!game_over) {
+            draw_end_turn_button(ui, mouse, end_hovered);
+        }
+        draw_province_panel(world, ui, selected, selected_army);
+        draw_province_actions(ui, mouse);
         draw_controls_hint(static_cast<float>(width), static_cast<float>(height));
-        if (toast_timer > 0.0f) {
-            draw_toast(toast_text, std::clamp(toast_timer / 0.8f, 0.0f, 1.0f));
+
+        if (!game_over) {
+            if (selected_army >= 0) {
+                const Army& army = world.armies[static_cast<std::size_t>(selected_army)];
+                const std::string hint = army.moves_left > 0
+                    ? army.name + " selected  -  click an adjacent province to march"
+                    : army.name + " has already marched this season";
+                draw_toast(hint, 1.0f);
+            } else if (toast_timer > 0.0f) {
+                draw_toast(toast_text, std::clamp(toast_timer / 0.8f, 0.0f, 1.0f));
+            }
         }
         if (screenshot_mode) {
             DrawRectangle(0, height - 3, width, 3, Fade(kAmber, 0.45f));
         }
+        draw_game_over(world, ui, mouse);
         EndDrawing();
 
-        if (end_hovered && !screenshot_mode) {
+        const bool army_hovered = ui.show_army_button && point_in(ui.army_button, mouse);
+        const bool muster_hovered = ui.show_muster_button && point_in(ui.muster_button, mouse);
+        const bool restart_hovered = ui.game_over && point_in(ui.restart_button, mouse);
+        if (!screenshot_mode && (end_hovered || army_hovered || muster_hovered || restart_hovered)) {
             SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
         } else {
             SetMouseCursor(MOUSE_CURSOR_DEFAULT);

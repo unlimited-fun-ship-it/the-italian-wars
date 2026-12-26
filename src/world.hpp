@@ -1,10 +1,12 @@
 #pragma once
 
+#include "italy_map.hpp"
+
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace silt {
+namespace italianwars {
 
 struct Rgb {
     std::uint8_t r = 255;
@@ -24,13 +26,15 @@ struct Faction {
     int treasury = 0;
     int income = 0;
     int province_count = 0;
+    int capital_province = 0;
 };
 
 struct Province {
     int id = -1;
     int owner = -1;
-    std::string name;
-    MapPos seed;      // settlement position on the 3D map
+    std::string name;        // region name, e.g. Lombardy
+    std::string settlement;  // city name, e.g. Milan
+    MapPos seed;             // settlement position on the 3D map
     int income = 0;
     int garrison = 0;
     bool capital = false;
@@ -41,17 +45,28 @@ struct Army {
     int province = -1;
     std::string name;
     int strength = 0;
+    int moves_left = 1;
     MapPos pos;
 };
 
-// The campaign map is a fixed-size height field. Elevation is stored at
-// (kMapW + 1) x (kMapH + 1) vertices and is normalised to roughly 0..1;
-// kSeaLevel is the water line. Ownership is stored per cell.
-constexpr int kMapW = 160;
-constexpr int kMapH = 112;
+// The campaign map is the Italian mainland, projected to a 160 x 160 grid.
+// Elevation is stored at (kMapW + 1) x (kMapH + 1) vertices; ownership is per
+// cell. kSeaLevel is the water line.
+constexpr int kMapW = kItalyMapW;
+constexpr int kMapH = kItalyMapH;
 constexpr float kTileSize = 1.0f;
 constexpr float kHeightScale = 30.0f;
 constexpr float kSeaLevel = 0.40f;
+
+constexpr int kMusterCost = 35;
+constexpr int kMusterGain = 4;
+constexpr int kMaxArmyStrength = 14;
+
+enum class GameResult {
+    Ongoing = 0,
+    Victory = 1,
+    Defeat = 2,
+};
 
 struct World {
     std::vector<float> elevation;  // (kMapW + 1) * (kMapH + 1) vertex heights
@@ -60,10 +75,17 @@ struct World {
     std::vector<Faction> factions;
     std::vector<Army> armies;
 
+    // Land-border neighbours of each province, sorted and unique.
+    std::vector<std::vector<int>> adjacency;
+    // Messages produced by the last AI phase, for the client to display.
+    std::vector<std::string> last_events;
+    GameResult result = GameResult::Ongoing;
+    std::string result_reason;
+
     int player_faction = 0;
     int turn = 1;
-    int season = 0;  // 0 Flood, 1 Sowing, 2 Harvest, 3 Drought
-    int year = 1;
+    int season = 0;  // 0 Spring, 1 Summer, 2 Autumn, 3 Winter
+    int year = 1508;
 
     float elevation_at_vertex(int ix, int iz) const;
 };
@@ -75,9 +97,28 @@ World make_world();
 float terrain_height_at(const World& world, float x, float z);
 int province_at(const World& world, float x, float z);
 
+const std::vector<int>& adjacent_provinces(const World& world, int province);
+bool are_adjacent(const World& world, int a, int b);
+int army_at(const World& world, int province, int faction);
+int defense_strength(const World& world, int province);
+
 int faction_income(const World& world, int faction);
+bool can_muster(const World& world, int faction);
+std::string muster_army(World& world, int faction);
+
+// Move the army to an adjacent province. If the target is owned by another
+// faction, resolve an auto-battle. Returns a player-facing message; an empty
+// message means nothing happened.
+std::string order_army_move(World& world, int army_index, int target_province);
+
+void evaluate_result(World& world);
+// Resolve the AI turn and collect its messages in world.last_events.
+void run_ai_turn(World& world);
+// AI phase followed by income, season advance and movement reset.
+void play_turn(World& world);
+// Income, season advance and movement reset without the AI phase.
 void end_turn(World& world);
 
 const char* season_name(int season);
 
-}  // namespace silt
+}  // namespace italianwars

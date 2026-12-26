@@ -1,137 +1,170 @@
-# Siltcrown — Design & Release 1 plan
+# The Italian Wars — Design & Release 1 plan
 
-*Working title. A 3D grand-strategy game inspired by the classic Total War formula, built from scratch in C++20 + raylib.*
+## What this is
 
-## 1. The pitch
+**The Italian Wars** is an original 3D grand-strategy game inspired by the classic historical-war-game formula, set in Italy at the start of the Italian Wars (spring 1508). It is not a Total War remaster, mod, reimplementation or asset kit. No Total War engine code, data, maps, UI, models, audio, names or icons are used. No reverse engineering is done for this project, and "The Broken Shore" is not reused.
 
-A turn-based campaign on a real 3D map, where armies you can see and recognise become real-time 3D battles. Low-poly, painterly, legible; readable at a glance, with enough simulation under it that flanking, morale, terrain and army composition matter.
+The game is being built as a small, complete, free/gratis source-available release: a 3D campaign map from day one, turn-based strategy, and 3D real-time battles. The campaign layer is playable now; the 3D battle layer is the next major system. Until it exists, battles are auto-resolved and the game says so.
 
-Siltcrown is original. It is **not** a Total War remaster, mod, reimplementation or asset kit. No Total War engine code, data, maps, UI, models, audio, names or icons are used. No reverse engineering is done for this project.
+## Design pillars
 
-## 2. Pillars
+1. **Real history, game accuracy.** A real period, region, powers, cities and campaign; simplified in the way historical war games usually simplify. We are not writing a simulation or a scholarly model.
+2. **Original work.** Original code, art direction, low-poly models, shaders, UI and writing. No Total War assets or reverse engineering; no reuse of the author's earlier "The Broken Shore".
+3. **3D campaign from the first release.** Terrain, settlements, armies, borders and camera are real 3D; no 2D fallback map.
+4. **Headless rules.** Campaign rules and map data live in a raylib-free core that can be tested deterministically. The client samples it.
+5. **Free/gratis, source-available, share-alike.** CC BY-NC-SA 4.0 plus a source-availability requirement. No sales, fees, paywalls or ad-gating. Third-party material is permissive or public domain.
 
-1. **The 3D campaign map is the game, from day one.** Not a 2D placeholder with a 3D battle bolted on. Terrain, provinces, settlements, roads/rivers, borders and armies are 3D from the first playable build.
-2. **Battles emerge from formations, morale and the ground.** Low-poly soldiers in blocks, not single health bars. Flanks, charges, spears, missile fire and routs are the vocabulary.
-3. **Readable over ornate.** Strong silhouettes, faction colour, clear province borders, big legible labels and a small number of well-chosen numbers.
-4. **Everything is ours.** Code, world, names, writing, models, textures, UI and audio are original or compatible CC0. Permissive libraries only.
-5. **Free/gratis and source-available.** CC BY-NC-SA 4.0 + source availability; no sales, fees, paywalls or ad-gating.
+## The setting: Italy, 1508
 
-## 3. The world
+The Italian Wars were a series of conflicts from 1494 to 1559 over Italy, fought by the Valois kings of France, the Spanish/Habsburgs, the Papal States, Venice and many Italian city-states. This game starts at the beginning of the War of the League of Cambrai (1508) and compresses the peninsula into a four-power contest.
 
-**The Silt Sea** is an inland sea ringed by a broken continent. The game takes place in the age after a river empire that held the whole shore collapsed. Four successor powers now divide the ring.
+The player commands **France**. The campaign runs from spring 1508. The player wins by taking **Venice**, **Rome** and **Naples**; the campaign is lost if **Milan** falls.
 
-| Faction | Capital | Colour | Identity | Battle character (target) |
+### Powers
+
+| Power | Capital | Colour | On the map | Flavour |
 |---|---|---|---|---|
-| **Reed Court** | Ninnu (north) | teal | Old river kingdom; levees, priests, scribes, long memory | Good archers and levy spears; cheap, steady, numerous |
-| **Bronze Host** | Tarkhun (east) | ochre | Mountain city-states; bronze-clad professionals | Best heavy infantry and chariots; slower, expensive |
-| **Wind Confederacy** | Ordu (south) | rust | Horse clans of the southern steppe | Horse archers, lancers; mobility and harassment |
-| **Salt League** | Veyr (west) | blue | Harbour league of merchants and mercenaries | Marines, crossbows, hired swords; adaptable, no depth |
+| **France** | Milan | royal blue | Piedmont, Lombardy, Liguria | Valois France; gendarmes, Swiss pikes, artillery |
+| **Venice** | Venice | sea green | Venetia, Verona, Friuli | the Serene Republic; stradiots, condottieri, crossbows |
+| **Papal States** | Rome | ivory and gold | Romagna, Tuscany, Latium | Pope Julius II; Swiss Guard, condottieri, pikes |
+| **Spain** | Naples | crimson | Naples, Apulia, Calabria | Aragon/Habsburg Italy; tercios, light horse, shot |
 
-Twelve provinces (three per faction):
+### Provinces and settlements
 
-- **Reed Court:** Ninnu (capital), Ammur, Sillu
-- **Bronze Host:** Tarkhun (capital), Urzah, Kheled
-- **Wind Confederacy:** Ordu (capital), Temur, Kharun
-- **Salt League:** Veyr (capital), Ostra, Pelag
+| # | Province | Settlement | Owner | Income | Garrison |
+|---|---|---|---|---|---|
+| 0 | Piedmont | Turin | France | 14 | 5 |
+| 1 | Lombardy | Milan | France | 18 | 7 |
+| 2 | Liguria | Genoa | France | 13 | 4 |
+| 3 | Venetia | Venice | Venice | 17 | 7 |
+| 4 | Verona | Verona | Venice | 13 | 5 |
+| 5 | Friuli | Aquileia | Venice | 11 | 4 |
+| 6 | Romagna | Bologna | Papal States | 13 | 5 |
+| 7 | Tuscany | Florence | Papal States | 15 | 5 |
+| 8 | Latium | Rome | Papal States | 16 | 7 |
+| 9 | Naples | Naples | Spain | 17 | 7 |
+| 10 | Apulia | Bari | Spain | 12 | 5 |
+| 11 | Calabria | Cosenza | Spain | 10 | 4 |
 
-The map is generated from a deterministic heightfield: a ring continent, a central inland sea, an outer ocean, provinces from seed points, mountains from ridged noise. The current 12 provinces and four factions are placeholders in shape, not final content; the shape is deliberately small enough to finish.
+Capitals: France/Milan (1), Venice/Venice (3), Papal States/Rome (8), Spain/Naples (9).
 
-Tone: late Bronze / early Iron Age, grounded, low fantasy. No elves, no wizards, no Total War iconography. Names and material culture are invented.
+### Accuracy notes
 
-## 4. Campaign loop (Release 1 target)
+The game follows the real period at the level usual for historical war games, not that of a detailed historical simulation:
 
-- Turn-based, four seasons per year. Each faction takes a turn.
-- Each province has an owner, income, garrison, settlement tier and terrain type.
-- Armies are visible pieces on the 3D map. Move them along a road/terrain path; entering an enemy province attacks it.
-- Attacking can be resolved by a real 3D battle or auto-resolved with the same simulation.
-- Battle result returns casualties, survivors, ownership and loot to the campaign.
-- Recruit units in owned provinces; pay upkeep; collect income at the turn boundary.
-- One AI opponent (or four factions with simple AI) that can move, recruit and attack.
-- Win by taking the enemy capitals or by holding the most provinces at a fixed horizon.
-- Save/load at any time.
+- **Tuscany/Florence** is grouped under the Papal sphere so that the map can be a clean four-power contest. In reality Florence was a separate, frequently contested power.
+- The peninsula is compressed to **twelve land provinces**; Sicily, Sardinia, Corsica and many smaller states are left out. There is no naval layer yet.
+- Ownership is a 1508-inspired starting position, not an exact order of battle or diplomatic situation.
+- Real place names, cities and powers are used; all models, icons, UI, writing and rules are original.
+- Relief is a stylised Alpine/Apennine model, not surveyed height data. The coastline is the real Italian mainland from public-domain Natural Earth.
 
-Cut for Release 1: naval battles, diplomacy, characters/dynasties, agents, siege battles, campaign map construction, multiplayer, mod browser. Sieges may be represented as stronger garrisons or auto-resolve.
+If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## 5. 3D campaign map
+## Current state (v0.2.0)
 
-Current implementation (v0.1.0):
+Implemented:
 
-- **Heightfield:** 160 × 112 cells, 161 × 113 vertex heightfield. A ring continent with an inland sea and outer ocean.
-- **Terrain mesh:** per-cell quads with vertex colour, computed normals and a custom lit/fogged shader. Terrain colour combines biome, height and ownership; ownership is readable without opening a panel.
-- **Water:** large low-poly plane, custom shader with slow wave shimmer, alpha and fresnel, plus fog.
-- **Provinces:** twelve Voronoi-like districts from seed points around the ring. Each has a name, owner, income, garrison and a capital flag.
-- **Borders:** per-cell edge lines; the selected province gets a thicker amber outline.
-- **Settlements:** low-poly 3D towns built from stone drums, keeps, towers and faction banners; capitals are larger and ringed.
-- **Armies:** visible 3D banners/pawns at each capital, with an army name and strength carried in the UI.
-- **Camera:** orbit (RMB drag), zoom (wheel), pan (WASD/arrows). Clamped so it stays over the map.
-- **Picking:** screen-ray vs. terrain heightfield; click a province to inspect.
-- **UI:** top bar with title/faction, treasury/turn, season/year, provinces owned; bottom-left province card; End Turn button; toast messages; controls hint.
-- **Seasonal turn:** End Turn collects faction income, advances season and year, updates the UI. There is no AI turn yet; the loop is currently a scaffold.
+- **3D campaign map** of the Italian mainland at 160 x 160 cells: heightfield terrain, custom lit/fogged terrain shader, animated water plane, 3D low-poly settlements, 3D army banners, land-border lines, orbit/pan/zoom camera, heightfield ray picking.
+- **12 provinces, 4 factions** with homes, colours, income, garrisons, capitals and one army each.
+- **Settlement and region labels** with decluttering and leader lines, capital markers and selection highlight.
+- **Campaign loop:** one move per army per season; march to an adjacent friendly province; attack an adjacent enemy province; deterministic auto-resolved combat; capture, garrison and army losses.
+- **AI phase:** each AI faction attacks the weakest adjacent enemy province when its army is reasonably matched; destroyed armies can be raised again by Muster at the capital; the client reports AI events.
+- **Muster:** at the capital, cost 35 gold for +4 strength (up to 14); a destroyed army can be raised from scratch.
+- **Economy and calendar:** four seasons (spring, summer, autumn, winter), income on End Turn, year advances after winter.
+- **Victory and defeat:** hold all three enemy capitals to win; lose Milan to lose.
+- **UI:** top bar, treasury/income/provinces, province panel, army statistics, Select Army, Muster, End Turn, toast messages, victory/defeat screen with New Campaign.
+- **Headless tests** for world loading, ownership, adjacency, movement, combat, muster, AI, seasons, income, victory and defeat.
 
-Release 1 additions to the map:
+Not yet implemented (next):
 
-- Roads and rivers as 3D/ribbon layers (readability and movement).
-- Army movement paths, reachable-area highlight, move ranges, enter/attack orders.
-- 3D terrain for battle maps generated from the campaign location (or from a shared battle-map generator), with height and obstacles affecting combat.
-- Fog of war / line of sight (if it stays legible; not at the cost of the map).
-- Camera presets and minimap.
-- Data files for scenarios, factions, provinces and units; a small editor or at least scripted map generation.
+- **3D real-time battles.** Attacks currently auto-resolve only. This is the main gap to Release 1.
+- Campaign-to-battle handoff and return (army losses, province capture, retreat/rout).
+- Save/load, faction selection (the player is fixed to France), multiple armies, agents, sieges, diplomacy, naval movement.
+- Sound and music; a proper settings screen.
+- A final art/asset pass for both campaign and battle models.
 
-## 6. Battle loop (Release 1 target)
+## Map and campaign data
 
-One 3D battlefield per encounter, generated from campaign data plus a seed.
+- **Grid:** 160 x 160 cells; 161 x 161 elevation vertices; one cell per world unit. The whole map spans about 160 x 160 world units.
+- **Projection:** longitude 6.3–18.8 E, latitude 37.5–47.4 N; north is negative z; the Italian mainland fills the frame. Cell centres map to world x/z; land cells carry province ids.
+- **Coastline:** Natural Earth 1:50m Admin 0 Countries, Italy's largest polygon (mainland), rasterised to the grid. The source is public domain; see [DATA_SOURCES.md](DATA_SOURCES.md).
+- **Relief:** an original stylised model — low coastal shelf, Po plain and Peninsula hills, Alpine arc in the north and the Apennine spine. Sea cells sit below the water line; land rises from the coast. Not surveyed elevation.
+- **Provinces:** twelve nearest-seed regions around real city positions: Turin, Milan, Genoa, Venice, Verona, Aquileia, Bologna, Florence, Rome, Naples, Bari, Cosenza. Province names and settlements are listed above.
+- **Adjacency:** derived from shared cell edges between provinces. The graph is connected; it is not a simple ring. The current graph is: Piedmont–{Lombardy, Liguria}; Lombardy–{Piedmont, Liguria, Verona, Romagna}; Liguria–{Piedmont, Lombardy, Romagna, Tuscany}; Venetia–{Verona, Friuli, Romagna}; Verona–{Lombardy, Venetia, Romagna}; Friuli–{Venetia}; Romagna–{Lombardy, Liguria, Venetia, Verona, Tuscany}; Tuscany–{Liguria, Romagna, Latium}; Latium–{Tuscany, Naples}; Naples–{Latium, Apulia, Calabria}; Apulia–{Naples, Calabria}; Calabria–{Naples, Apulia}.
+- **Settlements:** each seed is snapped to a dry cell in its own province because some real port cities sit on the coast. Labels are drawn at the settlement positions.
 
-- **Units:** low-poly soldiers in regiments. Four starting types: spear infantry, sword infantry, archers, cavalry. Regiments have strength, morale, fatigue and formation.
-- **Deployment:** drag units inside a deployment zone before the battle; start when ready.
-- **Orders:** select by click/drag box; move, attack, hold, formation (line/block/wedge), fire at will; right-drag to lay a line.
-- **Combat:** per-soldier or per-regiment resolution, flanking and rear bonuses, spears vs. cavalry, charge impact, archery with limited ammunition, morale shocks, rout and rally. Enemy AI at least holds a line and reacts to flanking.
-- **3D presentation:** low-poly individual soldiers (instanced), simple animation, dust/blood/death marks, terrain and banners.
-- **Camera:** orbit, zoom, pitch, edge pan; unit cards and strength/morale bars.
-- **Auto-resolve:** the same combat model abstracted to a fast simulation; odds shown before committing.
-- **Aftermath:** survivors, casualties, capture of the province, return to the campaign map.
+The generated header is `src/italy_map.hpp`. `tools/build_italy_map.py` regenerates it from the Natural Earth GeoJSON and embeds elevation bytes, province ids, sea cells and seed cells. The header is the runtime source of truth; the game does not fetch or require Natural Earth at build or run time.
 
-The first battle vertical slice will be one map, two factions, one unit type each, then expand. The campaign-battle handoff will be implemented early so the loop is testable before all content exists.
+## Campaign rules
 
-## 7. Architecture
+- **Start:** spring 1508, treasury 160 each, player France. Armies: France 9, Venice 8, Papal States 8, Spain 9; all armies begin at their capitals with one move.
+- **Income:** the sum of owned province incomes, collected on End Turn.
+- **Movement:** one move per army per season; only adjacent provinces. Friendly target = march; enemy target = auto-resolved attack.
+- **Defense strength:** target garrison plus any defending army in the province.
+- **Auto-resolve:** attack value = attacker strength x (0.80 + 0.40 x roll), defense value = defense strength x (0.82 + 0.40 x roll), rolls derived from turn, season, faction, province, strength and fixed salts. The winner is the higher value. A successful attacker loses some strength, the defender's army is destroyed, the province changes hands and gets a new garrison. A failed attack costs the attacker strength and may reduce the defender. This is a placeholder for the 3D battle layer and is deliberately deterministic for tests.
+- **AI:** each AI faction picks its weakest adjacent enemy province; if army strength x 10 >= defense x 7 it attacks, otherwise it holds. Destroyed AI armies can Muster at their capital.
+- **Muster:** only at the capital, while the faction owns the capital, if the army is at the capital or destroyed, below max strength and treasury >= 35. Cost 35; +4 strength to 14. A destroyed army is raised at the capital with no moves this season.
+- **Victory/defeat:** checked after every action and turn. France wins when it owns Venice, Rome and Naples; loses when it no longer owns Milan.
+- **Turn:** `play_turn` = AI phase then `end_turn` (income, reset moves, advance season; year increments after winter).
+
+## 3D battle layer (Release 1 target)
+
+The battles are intended to be small, readable 3D fights on terrain that echo the campaign map. The target is pike-and-shot warfare, not a clone of any specific game:
+
+- **Units:** pike blocks, sword-and-shield/light infantry, crossbow/shot, heavy and light cavalry; later artillery. Four core types for the first battle build, with faction modifiers and original low-poly models.
+- **Battlefield:** a terrain patch generated from the campaign province's heightfield; hills slow and disrupt formations; a ridge or town provides objectives. Weather/time-of-day can come later.
+- **Model:** formation blocks with cohesion and frontage; front/flank/rear arcs; morale, cohesion, fatigue; charge impact; missile fire with range, arc and reload; melee grind; rout and pursuit; a simple reserve/formation AI. Real-time with pause and orders, or a Total War-like pause-and-command flow; to be decided by playtesting.
+- **Integration:** campaign attack opens a battle with attacker/defender armies and terrain; result returns losses, province ownership and retreat state. Auto-resolve remains available and must produce the same kind of result.
+- **Scope guard:** Release 1 needs a complete land-battle loop with 4 unit types and 2-3 maps, not a huge unit roster. Quality of the core formation/morale/flank loop matters more than unit count.
+
+## Architecture
 
 ```
-src/
-  world.hpp/.cpp      Deterministic campaign model + procedural map (no raylib)
-  main.cpp            raylib client: rendering, camera, input, UI
-                    (to be split into render/, ui/, campaign/, battle/ as it grows)
-tests/                Headless tests for simulation and map generation
-assets/               Original art/audio + third-party fonts
-data/                 Scenario/faction/province/unit data (planned)
-docs/                 Design, inspiration, screenshots
+src/italy_map.hpp  generated map (elevation, province ids, seeds)
+src/world.hpp      campaign model + API (no raylib)
+src/world.cpp      map load, factions, provinces, armies, adjacency, AI, combat, turns
+src/main.cpp       raylib client: terrain, water, settlements, armies, camera, UI, input
+tests/             headless tests
+tools/             map generator
+docs/              design, data sources, inspiration/clean-room notes, screenshots
 ```
 
-- C++20, CMake ≥ 3.20, raylib 5.5 fetched by CMake, GCC 13 / Clang.
-- **Simulation is separate from rendering.** `world` has no raylib dependency and can be tested headless. Battle simulation will follow the same rule, then be sampled by the renderer.
-- **Determinism:** map generation uses seeded value noise; no `rand()` in simulation. Turn and battle logic will use explicit seeds.
-- **Data-driven:** current factions/provinces are generated in C++ to settle the feel quickly. Before Release 1, move them into data files so scenarios and later mods are possible.
-- **Original assets only:** procedural geometry first; CC0/original models and textures later. Third-party libraries must be MIT/BSD/Apache/zlib-compatible. No GPL/CC BY-SA content, no Total War assets.
-- **Audio:** procedural or original/CC0; not in v0.1.0.
+- **Simulation/client split:** `world.cpp` has no raylib or rendering dependencies; `main.cpp` samples it and draws. Campaign rules stay testable without a GPU or window.
+- **Determinism:** no `rand()` or wall-clock time in the simulation; all rolls derive from campaign state. AI and combat outcomes are testable and reproducible.
+- **Data-driven world:** map and seed data are generated into a C++ header so the game builds and runs without fetching map data. Province details, powers and starting state are currently written in `world.cpp` and can move to data files when the roster grows.
+- **Client:** raylib 5.5 (FetchContent), C++20, CMake ≥ 3.20. The 3D map is a custom heightfield mesh with a terrain shader; water is an animated shader plane; settlements and banners are procedural low-poly meshes.
 
-## 8. Release 1 definition
+## Release 1 definition
 
-A build that a stranger can download, run on Linux, and play a complete small campaign:
+A small, complete game rather than a demo:
 
-1. 3D campaign map from the first screen, with at least 4 factions and 12 provinces.
-2. Move armies, take provinces, recruit, manage income, end turns; visible opponent.
-3. At least one 3D battle type with formations, morale, flanking and retreat/rout; auto-resolve exists.
-4. Campaign ↔ battle result loop works; win and lose states exist.
-5. Save/load.
-6. Original assets; no Total War content; licence and source available; a clean build from the README.
+1. **Campaign:** four powers, twelve Italian provinces, 3D campaign map, movement, muster, income, AI, victory/defeat, save/load, choose-your-power screen (at least France, Venice, Papal States, Spain).
+2. **Battles:** 3D real-time land battles with pike, light infantry, missile and cavalry; formation, morale, flanking, charge, rout; campaign handoff and return; auto-resolve fallback.
+3. **Presentation:** original low-poly campaign and battle art, original UI, original sound/music; readable at 1600 x 900 and usable at 1024 x 640.
+4. **Packaging:** public source under CC BY-NC-SA 4.0 + source-availability; build instructions; tests; a clear credits/data-sources page; no Total War assets or reverse engineering.
 
-## 9. Current limitations
+### Status board
 
-- No army movement, no AI, no battles, no save/load, no audio, no recruitment.
-- Faction/province data is hardcoded in `world.cpp`; no data files yet.
-- Map is procedurally generated and deliberately stylised; it is not yet a hand-authored campaign.
-- Army markers are display-only; only the End Turn loop is interactive.
-- The UI is a single-screen prototype; no accessibility/localisation layer yet.
-- Only Linux is tested; Windows/macOS builds are future work.
+| Area | State |
+|---|---|
+| Real historical setting (Italy, 1508) | Done |
+| 3D campaign map, terrain/water, settlements, armies | Done |
+| 4 powers / 12 provinces / land adjacency | Done |
+| Movement, muster, income, seasons, AI, auto-resolve | Done (headless tested) |
+| Victory/defeat and New Campaign overlay | Done |
+| Campaign UI actions and feedback | Done (manual Xvfb smoke test: select army, attack/verona, End Turn, AI toast) |
+| 3D real-time battles and handoff | Next |
+| Save/load, faction selection, multiple armies | Planned for Release 1 |
+| Sound, final art pass, packaging | Planned for Release 1 |
 
-## 10. Licence
+## Risks and open questions
 
-Code, world, writing, art and audio: **CC BY-NC-SA 4.0 + source-availability requirement**. Third-party components keep their own licenses. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.
+- **Battle scope** is the big one: a formation/morale battle layer is substantially more work than the campaign. Keep the first battle small and make the core loop fun before adding units.
+- **Historical accuracy vs. four-power balance** pulls in different directions. Tuscany is the obvious compromise; the design note records it. If the game later adds a fifth power, the map data and tests need to change.
+- **AI** is intentionally simple (one army, weakest-border heuristic). It is enough to exercise the campaign but not a challenge yet.
+- **Map** is the mainland only; islands and naval power are future work. Natural Earth coastline is public domain and compatible with the licence; any new data must be checked.
+- **Naming:** "The Italian Wars" is a descriptive historical title. If it conflicts with an existing product, the project title can change without changing the setting or code.
+
+## Licence and credits
+
+The project is CC BY-NC-SA 4.0 plus source-availability (gratis, no price). See [LICENSE](../LICENSE), [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) and [DATA_SOURCES.md](DATA_SOURCES.md). All code, art, UI and writing are original; Natural Earth supplies the public-domain Italian coastline. Built with human direction and AI assistance (DeepSeek).

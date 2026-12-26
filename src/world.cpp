@@ -1,7 +1,6 @@
 #include "world.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -9,58 +8,73 @@
 #include <string>
 #include <utility>
 
-namespace silt {
+namespace italianwars {
 namespace {
 
 constexpr float kHalfW = kMapW * 0.5f;
 constexpr float kHalfH = kMapH * 0.5f;
-constexpr float kNoiseScale = 80.0f;
 constexpr int kProvinceCount = 12;
 constexpr int kFactionCount = 4;
 
 const char* kProvinceNames[kProvinceCount] = {
-    "Ninnu", "Ammur", "Sillu",
-    "Tarkhun", "Urzah", "Kheled",
-    "Ordu", "Temur", "Kharun",
-    "Veyr", "Ostra", "Pelag",
+    "Piedmont", "Lombardy", "Liguria",
+    "Venetia", "Verona", "Friuli",
+    "Romagna", "Tuscany", "Latium",
+    "Naples", "Apulia", "Calabria",
+};
+
+const char* kSettlementNames[kProvinceCount] = {
+    "Turin", "Milan", "Genoa",
+    "Venice", "Verona", "Aquileia",
+    "Bologna", "Florence", "Rome",
+    "Naples", "Bari", "Cosenza",
 };
 
 const char* kFactionNames[kFactionCount] = {
-    "Reed Court",
-    "Bronze Host",
-    "Wind Confederacy",
-    "Salt League",
+    "France",
+    "Venice",
+    "Papal States",
+    "Spain",
 };
 
 const char* kArmyNames[kFactionCount] = {
-    "Host of the Reed",
-    "The Bronze Nine",
-    "Wind Riders",
-    "Salt Guard",
+    "The Royal Host",
+    "The Serene Host",
+    "The Papal Guard",
+    "The Spanish Host",
 };
 
 const Rgb kFactionColors[kFactionCount] = {
-    {62, 142, 120},   // Reed Court
-    {188, 128, 44},   // Bronze Host
-    {176, 78, 48},    // Wind Confederacy
-    {56, 104, 164},   // Salt League
+    {54, 96, 178},    // France: royal blue
+    {46, 146, 132},   // Venice: sea green
+    {226, 214, 176},  // Papal States: ivory and gold
+    {178, 58, 52},    // Spain: crimson
 };
 
 const int kProvinceIncome[kProvinceCount] = {
-    15, 11, 10,
-    14, 11, 9,
-    13, 10, 9,
-    16, 12, 10,
+    14, 18, 13,
+    17, 13, 11,
+    13, 15, 16,
+    17, 12, 10,
 };
 
 const int kProvinceGarrison[kProvinceCount] = {
-    7, 4, 4,
-    8, 5, 4,
-    6, 4, 4,
-    6, 5, 4,
+    5, 7, 4,
+    7, 5, 4,
+    5, 5, 7,
+    7, 5, 4,
 };
 
-const char* kSeasonNames[4] = {"Flood", "Sowing", "Harvest", "Drought"};
+const int kFactionCapital[kFactionCount] = {
+    1,  // France: Milan (Lombardy)
+    3,  // Venice: Venice (Venetia)
+    8,  // Papal States: Rome (Latium)
+    9,  // Spain: Naples (Naples)
+};
+
+const int kStartingStrength[kFactionCount] = {9, 8, 8, 9};
+
+const char* kSeasonNames[4] = {"Spring", "Summer", "Autumn", "Winter"};
 
 std::uint32_t hash2(int x, int y, std::uint32_t seed) {
     std::uint32_t h = static_cast<std::uint32_t>(x) * 374761393u + static_cast<std::uint32_t>(y) * 668265263u + seed;
@@ -70,53 +84,6 @@ std::uint32_t hash2(int x, int y, std::uint32_t seed) {
 
 float hash01(int x, int y, std::uint32_t seed) {
     return static_cast<float>(hash2(x, y, seed) & 0x00FFFFFFu) / static_cast<float>(0x01000000u);
-}
-
-float smooth(float t) {
-    return t * t * (3.0f - 2.0f * t);
-}
-
-float value_noise(float x, float y, std::uint32_t seed) {
-    const int x0 = static_cast<int>(std::floor(x));
-    const int y0 = static_cast<int>(std::floor(y));
-    const float fx = smooth(x - static_cast<float>(x0));
-    const float fy = smooth(y - static_cast<float>(y0));
-    const float a = hash01(x0, y0, seed);
-    const float b = hash01(x0 + 1, y0, seed);
-    const float c = hash01(x0, y0 + 1, seed);
-    const float d = hash01(x0 + 1, y0 + 1, seed);
-    return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
-}
-
-float fbm(float x, float y) {
-    float sum = 0.0f;
-    float amplitude = 0.5f;
-    float frequency = 1.0f;
-    for (int octave = 0; octave < 5; ++octave) {
-        sum += amplitude * value_noise(x * frequency + 31.7f * static_cast<float>(octave),
-                                       y * frequency - 17.3f * static_cast<float>(octave),
-                                       0xC0FFEEu + static_cast<std::uint32_t>(octave) * 977u);
-        frequency *= 2.0f;
-        amplitude *= 0.5f;
-    }
-    return sum / 0.96875f;
-}
-
-float clamp01(float v) {
-    return std::clamp(v, 0.0f, 1.0f);
-}
-
-float vertex_elevation(int ix, int iz) {
-    const float nx = (static_cast<float>(ix) - kHalfW) / kNoiseScale;
-    const float nz = (static_cast<float>(iz) - kHalfH) / kNoiseScale;
-    const float radius = std::sqrt(nx * nx + nz * nz);
-    const float angle = std::atan2(nz, nx);
-    const float warp = 1.0f + 0.055f * std::sin(3.0f * angle + 0.5f) + 0.025f * std::sin(5.0f * angle - 1.2f);
-    const float ring = std::exp(-std::pow((radius / warp - 0.54f) / 0.28f, 2.0f));
-    const float n = fbm(nx * 2.6f + 11.3f, nz * 2.6f - 4.7f);
-    const float ridge = std::pow(1.0f - std::fabs(2.0f * n - 1.0f), 1.7f);
-    const float e = 0.24f + 0.43f * ring + 0.20f * (n - 0.5f) + 0.12f * ring * (n - 0.5f) + 0.16f * ring * ridge;
-    return clamp01(e);
 }
 
 float sample_elevation(const World& world, float wx, float wz) {
@@ -140,25 +107,19 @@ MapPos cell_center(int cx, int cz) {
     return {static_cast<float>(cx) + 0.5f - kHalfW, static_cast<float>(cz) + 0.5f - kHalfH};
 }
 
-bool cell_is_land(const World& world, int cx, int cz) {
-    if (cx < 0 || cz < 0 || cx >= kMapW || cz >= kMapH) {
-        return false;
-    }
-    const MapPos centre = cell_center(cx, cz);
-    return sample_elevation(world, centre.x, centre.z) > kSeaLevel + 0.01f;
-}
 
-MapPos find_land_near(const World& world, MapPos desired) {
-    const int dcx = std::clamp(static_cast<int>(std::floor(desired.x + kHalfW)), 0, kMapW - 1);
-    const int dcz = std::clamp(static_cast<int>(std::floor(desired.z + kHalfH)), 0, kMapH - 1);
-    if (cell_is_land(world, dcx, dcz)) {
+// A settlement label should sit on dry ground, not in a coastal cell whose
+// centre happens to fall just outside the polygon. Keep it in its own province
+// and as close to the original city cell as possible.
+MapPos find_settlement_spot(const World& world, int province_id, MapPos desired) {
+    if (province_at(world, desired.x, desired.z) == province_id && terrain_height_at(world, desired.x, desired.z) > 0.15f) {
         return desired;
     }
-
+    const int dcx = std::clamp(static_cast<int>(std::floor(desired.x + kHalfW)), 0, kMapW - 1);
+    const int dcz = std::clamp(static_cast<int>(std::floor(desired.z + kHalfH)), 0, kMapH - 1);
     MapPos best = desired;
     float best_distance = std::numeric_limits<float>::max();
-    bool found = false;
-    for (int radius = 1; radius <= 26 && !found; ++radius) {
+    for (int radius = 1; radius <= 28; ++radius) {
         for (int dz = -radius; dz <= radius; ++dz) {
             for (int dx = -radius; dx <= radius; ++dx) {
                 if (std::abs(dx) != radius && std::abs(dz) != radius) {
@@ -166,18 +127,26 @@ MapPos find_land_near(const World& world, MapPos desired) {
                 }
                 const int cx = dcx + dx;
                 const int cz = dcz + dz;
-                if (!cell_is_land(world, cx, cz)) {
+                if (cx < 0 || cz < 0 || cx >= kMapW || cz >= kMapH) {
+                    continue;
+                }
+                if (world.province[static_cast<std::size_t>(cz * kMapW + cx)] != province_id) {
                     continue;
                 }
                 const MapPos centre = cell_center(cx, cz);
+                if (terrain_height_at(world, centre.x, centre.z) <= 0.15f) {
+                    continue;
+                }
                 const float distance = (centre.x - desired.x) * (centre.x - desired.x) +
                                        (centre.z - desired.z) * (centre.z - desired.z);
                 if (distance < best_distance) {
                     best_distance = distance;
                     best = centre;
-                    found = true;
                 }
             }
+        }
+        if (best_distance < std::numeric_limits<float>::max()) {
+            break;
         }
     }
     return best;
@@ -196,6 +165,59 @@ void refresh_faction_totals(World& world) {
     }
 }
 
+int army_of_faction(const World& world, int faction) {
+    for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
+        if (world.armies[static_cast<std::size_t>(i)].faction == faction) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int find_army_in_province(const World& world, int province, int faction) {
+    for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
+        const Army& army = world.armies[static_cast<std::size_t>(i)];
+        if (army.faction == faction && army.province == province && army.strength > 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// Place the army banner next to its settlement, preferring a spot that is
+// actually on land (Venice, Genoa and Naples sit on the coast).
+MapPos army_spot(const World& world, int province_id) {
+    if (province_id < 0 || province_id >= static_cast<int>(world.provinces.size())) {
+        return {0.0f, 0.0f};
+    }
+    const MapPos seed = world.provinces[static_cast<std::size_t>(province_id)].seed;
+    const float offsets[8][2] = {
+        {2.8f, 0.0f}, {-2.8f, 0.0f}, {0.0f, 2.8f}, {0.0f, -2.8f},
+        {2.0f, 2.0f}, {-2.0f, 2.0f}, {2.0f, -2.0f}, {-2.0f, -2.0f},
+    };
+    for (const auto& offset : offsets) {
+        const float x = seed.x + offset[0];
+        const float z = seed.z + offset[1];
+        if (province_at(world, x, z) >= 0 && terrain_height_at(world, x, z) > 0.15f) {
+            return {x, z};
+        }
+    }
+    return seed;
+}
+
+void place_army_at_capital(World& world, Army& army) {
+    const Faction& faction = world.factions[static_cast<std::size_t>(army.faction)];
+    const Province& capital = world.provinces[static_cast<std::size_t>(faction.capital_province)];
+    army.province = capital.id;
+    army.pos = army_spot(world, capital.id);
+}
+
+// A deterministic pseudo-random roll derived from the action's state. No
+// wall-clock time and no rand() inside the simulation.
+float action_roll(const World& world, int salt_x, int salt_y, std::uint32_t seed) {
+    return hash01(world.turn * 131 + salt_x, world.season * 17 + salt_y, seed);
+}
+
 }  // namespace
 
 float World::elevation_at_vertex(int ix, int iz) const {
@@ -206,26 +228,33 @@ float World::elevation_at_vertex(int ix, int iz) const {
 
 World make_world() {
     World world;
+
     world.elevation.resize(static_cast<std::size_t>((kMapW + 1) * (kMapH + 1)));
-    for (int iz = 0; iz <= kMapH; ++iz) {
-        for (int ix = 0; ix <= kMapW; ++ix) {
-            world.elevation[static_cast<std::size_t>(iz * (kMapW + 1) + ix)] = vertex_elevation(ix, iz);
-        }
+    for (int i = 0; i < static_cast<int>(world.elevation.size()); ++i) {
+        world.elevation[static_cast<std::size_t>(i)] = static_cast<float>(kItalyElevation[i]) / 255.0f;
+    }
+    world.province.resize(static_cast<std::size_t>(kMapW * kMapH));
+    for (int i = 0; i < static_cast<int>(world.province.size()); ++i) {
+        world.province[static_cast<std::size_t>(i)] = kItalyProvince[i] == 255 ? -1 : static_cast<int>(kItalyProvince[i]);
     }
 
     world.provinces.resize(kProvinceCount);
     for (int i = 0; i < kProvinceCount; ++i) {
-        const float angle = -1.57079632679f + static_cast<float>(i) * 0.52359877559f;
-        MapPos desired{std::cos(angle) * 43.2f, std::sin(angle) * 43.2f};
-        desired = find_land_near(world, desired);
         Province& province = world.provinces[static_cast<std::size_t>(i)];
         province.id = i;
         province.owner = i / 3;
         province.name = kProvinceNames[i];
-        province.seed = desired;
+        province.settlement = kSettlementNames[i];
+        province.seed = cell_center(kItalySeeds[i][0], kItalySeeds[i][1]);
         province.income = kProvinceIncome[i];
         province.garrison = kProvinceGarrison[i];
-        province.capital = (i % 3) == 0;
+        province.capital = false;
+    }
+    for (Province& province : world.provinces) {
+        province.seed = find_settlement_spot(world, province.id, province.seed);
+    }
+    for (int i = 0; i < kFactionCount; ++i) {
+        world.provinces[static_cast<std::size_t>(kFactionCapital[i])].capital = true;
     }
 
     for (int i = 0; i < kFactionCount; ++i) {
@@ -234,49 +263,60 @@ World make_world() {
         faction.army_name = kArmyNames[i];
         faction.color = kFactionColors[i];
         faction.treasury = 160;
+        faction.capital_province = kFactionCapital[i];
         world.factions.push_back(std::move(faction));
     }
 
-    world.province.assign(static_cast<std::size_t>(kMapW * kMapH), -1);
+    // Land-border adjacency. Two provinces are neighbours when their cells
+    // share an edge, mirroring the way armies can march across the 3D map.
+    world.adjacency.assign(kProvinceCount, {});
     for (int cz = 0; cz < kMapH; ++cz) {
         for (int cx = 0; cx < kMapW; ++cx) {
-            const MapPos centre = cell_center(cx, cz);
-            if (sample_elevation(world, centre.x, centre.z) <= kSeaLevel + 0.01f) {
+            const int here = world.province[static_cast<std::size_t>(cz * kMapW + cx)];
+            if (here < 0) {
                 continue;
             }
-            int nearest = -1;
-            float nearest_distance = std::numeric_limits<float>::max();
-            for (int p = 0; p < kProvinceCount; ++p) {
-                const MapPos seed = world.provinces[static_cast<std::size_t>(p)].seed;
-                const float dx = centre.x - seed.x;
-                const float dz = centre.z - seed.z;
-                const float distance = dx * dx + dz * dz;
-                if (distance < nearest_distance) {
-                    nearest_distance = distance;
-                    nearest = p;
+            if (cx + 1 < kMapW) {
+                const int other = world.province[static_cast<std::size_t>(cz * kMapW + cx + 1)];
+                if (other >= 0 && other != here) {
+                    world.adjacency[static_cast<std::size_t>(here)].push_back(other);
+                    world.adjacency[static_cast<std::size_t>(other)].push_back(here);
                 }
             }
-            world.province[static_cast<std::size_t>(cz * kMapW + cx)] = nearest;
+            if (cz + 1 < kMapH) {
+                const int other = world.province[static_cast<std::size_t>((cz + 1) * kMapW + cx)];
+                if (other >= 0 && other != here) {
+                    world.adjacency[static_cast<std::size_t>(here)].push_back(other);
+                    world.adjacency[static_cast<std::size_t>(other)].push_back(here);
+                }
+            }
         }
+    }
+    for (auto& neighbours : world.adjacency) {
+        std::sort(neighbours.begin(), neighbours.end());
+        neighbours.erase(std::unique(neighbours.begin(), neighbours.end()), neighbours.end());
     }
 
     refresh_faction_totals(world);
 
     for (int i = 0; i < kFactionCount; ++i) {
-        Province& capital = world.provinces[static_cast<std::size_t>(i * 3)];
+        const int capital_id = kFactionCapital[i];
+        Province& capital = world.provinces[static_cast<std::size_t>(capital_id)];
         Army army;
         army.faction = i;
         army.province = capital.id;
         army.name = kArmyNames[i];
-        army.strength = 8;
-        army.pos = {capital.seed.x + 2.8f, capital.seed.z + 2.4f};
+        army.strength = kStartingStrength[i];
+        army.moves_left = 1;
+        army.pos = army_spot(world, capital.id);
         world.armies.push_back(std::move(army));
     }
 
     world.player_faction = 0;
     world.turn = 1;
     world.season = 0;
-    world.year = 1;
+    world.year = 1508;
+    world.result = GameResult::Ongoing;
     return world;
 }
 
@@ -294,6 +334,39 @@ int province_at(const World& world, float x, float z) {
     return world.province[static_cast<std::size_t>(cz * kMapW + cx)];
 }
 
+const std::vector<int>& adjacent_provinces(const World& world, int province) {
+    static const std::vector<int> empty;
+    if (province < 0 || province >= static_cast<int>(world.adjacency.size())) {
+        return empty;
+    }
+    return world.adjacency[static_cast<std::size_t>(province)];
+}
+
+bool are_adjacent(const World& world, int a, int b) {
+    if (a < 0 || a >= static_cast<int>(world.adjacency.size()) || b < 0) {
+        return false;
+    }
+    const std::vector<int>& neighbours = world.adjacency[static_cast<std::size_t>(a)];
+    return std::find(neighbours.begin(), neighbours.end(), b) != neighbours.end();
+}
+
+int army_at(const World& world, int province, int faction) {
+    return find_army_in_province(world, province, faction);
+}
+
+int defense_strength(const World& world, int province) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return 0;
+    }
+    const Province& target = world.provinces[static_cast<std::size_t>(province)];
+    int strength = target.garrison;
+    const int defender = find_army_in_province(world, province, target.owner);
+    if (defender >= 0) {
+        strength += world.armies[static_cast<std::size_t>(defender)].strength;
+    }
+    return strength;
+}
+
 int faction_income(const World& world, int faction) {
     if (faction < 0 || faction >= static_cast<int>(world.factions.size())) {
         return 0;
@@ -301,9 +374,253 @@ int faction_income(const World& world, int faction) {
     return world.factions[static_cast<std::size_t>(faction)].income;
 }
 
+bool can_muster(const World& world, int faction) {
+    if (world.result != GameResult::Ongoing) {
+        return false;
+    }
+    if (faction < 0 || faction >= static_cast<int>(world.factions.size())) {
+        return false;
+    }
+    const Faction& f = world.factions[static_cast<std::size_t>(faction)];
+    const Province& capital = world.provinces[static_cast<std::size_t>(f.capital_province)];
+    if (capital.owner != faction) {
+        return false;
+    }
+    const int index = army_of_faction(world, faction);
+    if (index < 0) {
+        return false;
+    }
+    const Army& army = world.armies[static_cast<std::size_t>(index)];
+    if (army.strength >= kMaxArmyStrength) {
+        return false;
+    }
+    if (army.strength > 0 && army.province != capital.id) {
+        return false;
+    }
+    return f.treasury >= kMusterCost;
+}
+
+std::string muster_army(World& world, int faction) {
+    if (!can_muster(world, faction)) {
+        return "Muster is not available.";
+    }
+    Faction& f = world.factions[static_cast<std::size_t>(faction)];
+    const Province& capital = world.provinces[static_cast<std::size_t>(f.capital_province)];
+    const int index = army_of_faction(world, faction);
+    Army& army = world.armies[static_cast<std::size_t>(index)];
+    const bool raising = army.strength <= 0;
+    if (raising) {
+        place_army_at_capital(world, army);
+        army.moves_left = 0;
+    }
+    f.treasury -= kMusterCost;
+    army.strength = std::min(kMaxArmyStrength, army.strength + kMusterGain);
+    evaluate_result(world);
+    return raising ? f.name + " raised a new host at " + capital.name + "."
+                   : f.name + " mustered reinforcements at " + capital.name + ".";
+}
+
+namespace {
+
+std::string resolve_attack(World& world, int attacker_index, int target_province) {
+    Army& attacker = world.armies[static_cast<std::size_t>(attacker_index)];
+    Province& target = world.provinces[static_cast<std::size_t>(target_province)];
+    const int old_owner = target.owner;
+    const std::string old_owner_name =
+        old_owner >= 0 ? world.factions[static_cast<std::size_t>(old_owner)].name : std::string("the old owners");
+    const int defender_index = find_army_in_province(world, target_province, old_owner);
+    const int defender_strength = defense_strength(world, target_province);
+    const int attacker_strength = attacker.strength;
+
+    const float attack_roll = action_roll(world, attacker.faction * 7 + target_province, attacker_strength, 0xA11CEu);
+    const float defense_roll = action_roll(world, target_province * 5 + old_owner, defender_strength, 0xBEEFu);
+    const float loss_roll = action_roll(world, attacker.faction * 3 + target_province, old_owner, 0xC0FFEEu);
+    const float attack_value = static_cast<float>(attacker_strength) * (0.80f + 0.40f * attack_roll);
+    const float defense_value = static_cast<float>(defender_strength) * (0.82f + 0.40f * defense_roll);
+
+    if (attack_value > defense_value) {
+        const int maximum_loss = std::max(1, attacker_strength - 1);
+        const int attacker_losses = std::clamp(
+            static_cast<int>(std::lround(static_cast<float>(defender_strength) * (0.30f + 0.20f * loss_roll))),
+            1, maximum_loss);
+        attacker.strength = attacker_strength - attacker_losses;
+        if (defender_index >= 0) {
+            world.armies[static_cast<std::size_t>(defender_index)].strength = 0;
+        }
+        target.owner = attacker.faction;
+        target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(defender_strength) * 0.14f)));
+        attacker.province = target.id;
+        attacker.pos = army_spot(world, target.id);
+        attacker.moves_left = 0;
+        refresh_faction_totals(world);
+        evaluate_result(world);
+        return world.factions[static_cast<std::size_t>(attacker.faction)].name + " took " + target.name +
+               " from " + old_owner_name + ".";
+    }
+
+    const int attacker_losses = std::clamp(
+        static_cast<int>(std::lround(static_cast<float>(attacker_strength) * (0.45f + 0.25f * loss_roll))),
+        1, attacker_strength);
+    attacker.strength = attacker_strength - attacker_losses;
+    const int defender_losses = std::clamp(
+        static_cast<int>(std::lround(static_cast<float>(defender_strength) * (0.20f + 0.10f * loss_roll))),
+        0, std::max(0, defender_strength - 1));
+    int remaining = defender_losses;
+    if (defender_index >= 0) {
+        Army& defender = world.armies[static_cast<std::size_t>(defender_index)];
+        const int take = std::min(defender.strength, remaining);
+        defender.strength -= take;
+        remaining -= take;
+    }
+    target.garrison = std::max(1, target.garrison - remaining);
+    attacker.moves_left = 0;
+    evaluate_result(world);
+    std::string message = world.factions[static_cast<std::size_t>(attacker.faction)].name + "'s attack on " +
+                          target.name + " was repelled.";
+    if (attacker.strength <= 0) {
+        message += " The host was destroyed.";
+    }
+    return message;
+}
+
+int choose_ai_target(const World& world, const Army& army) {
+    int target = -1;
+    int weakest = std::numeric_limits<int>::max();
+    for (int neighbour : adjacent_provinces(world, army.province)) {
+        if (world.provinces[static_cast<std::size_t>(neighbour)].owner == army.faction) {
+            continue;
+        }
+        const int defense = defense_strength(world, neighbour);
+        if (defense < weakest || (defense == weakest && neighbour < target)) {
+            weakest = defense;
+            target = neighbour;
+        }
+    }
+    return target;
+}
+
+}  // namespace
+
+std::string order_army_move(World& world, int army_index, int target_province) {
+    if (world.result != GameResult::Ongoing) {
+        return "The campaign is over.";
+    }
+    if (army_index < 0 || army_index >= static_cast<int>(world.armies.size())) {
+        return "There is no such army.";
+    }
+    if (target_province < 0 || target_province >= static_cast<int>(world.provinces.size())) {
+        return "There is no such province.";
+    }
+    Army& army = world.armies[static_cast<std::size_t>(army_index)];
+    if (army.strength <= 0) {
+        return "That army is gone.";
+    }
+    if (army.moves_left <= 0) {
+        return "That army has already marched this season.";
+    }
+    if (army.province == target_province) {
+        return "The army is already there.";
+    }
+    if (!are_adjacent(world, army.province, target_province)) {
+        return "That province is not adjacent.";
+    }
+
+    Province& target = world.provinces[static_cast<std::size_t>(target_province)];
+    if (target.owner == army.faction) {
+        army.province = target_province;
+        army.pos = army_spot(world, target_province);
+        army.moves_left = 0;
+        evaluate_result(world);
+        return army.name + " marched to " + target.name + ".";
+    }
+    army.moves_left = 0;
+    return resolve_attack(world, army_index, target_province);
+}
+
+void evaluate_result(World& world) {
+    if (world.result != GameResult::Ongoing) {
+        return;
+    }
+    if (world.player_faction < 0 || world.player_faction >= static_cast<int>(world.factions.size())) {
+        return;
+    }
+    const Faction& player = world.factions[static_cast<std::size_t>(world.player_faction)];
+    const Province& capital = world.provinces[static_cast<std::size_t>(player.capital_province)];
+    if (capital.owner != world.player_faction) {
+        world.result = GameResult::Defeat;
+        world.result_reason = capital.name + " has fallen. " + player.name + " has lost Italy.";
+        return;
+    }
+    bool all_enemy_capitals = true;
+    for (int faction = 0; faction < static_cast<int>(world.factions.size()); ++faction) {
+        if (faction == world.player_faction) {
+            continue;
+        }
+        const Province& enemy_capital = world.provinces[static_cast<std::size_t>(world.factions[static_cast<std::size_t>(faction)].capital_province)];
+        if (enemy_capital.owner != world.player_faction) {
+            all_enemy_capitals = false;
+            break;
+        }
+    }
+    if (all_enemy_capitals) {
+        world.result = GameResult::Victory;
+        world.result_reason = "Venice, Rome and Naples are yours. Italy answers to France.";
+    }
+}
+
+void run_ai_turn(World& world) {
+    world.last_events.clear();
+    if (world.result != GameResult::Ongoing) {
+        return;
+    }
+
+    for (int faction = 0; faction < static_cast<int>(world.factions.size()); ++faction) {
+        if (faction == world.player_faction) {
+            continue;
+        }
+        if (world.result != GameResult::Ongoing) {
+            break;
+        }
+        const int army_index = army_of_faction(world, faction);
+        if (army_index < 0) {
+            continue;
+        }
+        Army& army = world.armies[static_cast<std::size_t>(army_index)];
+        if (army.strength <= 0) {
+            if (can_muster(world, faction)) {
+                const std::string event = muster_army(world, faction);
+                if (!event.empty()) {
+                    world.last_events.push_back(event);
+                }
+            }
+            continue;
+        }
+        if (army.moves_left <= 0) {
+            continue;
+        }
+        const int target = choose_ai_target(world, army);
+        if (target < 0) {
+            continue;
+        }
+        // A cautious AI: attack when the match-up is reasonable, otherwise
+        // hold its ground for a better season.
+        const int defense = defense_strength(world, target);
+        if (army.strength * 10 >= defense * 7) {
+            const std::string event = order_army_move(world, army_index, target);
+            if (!event.empty()) {
+                world.last_events.push_back(event);
+            }
+        }
+    }
+    evaluate_result(world);
+}
+
 void end_turn(World& world) {
     for (Faction& faction : world.factions) {
         faction.treasury += faction.income;
+    }
+    for (Army& army : world.armies) {
+        army.moves_left = 1;
     }
     world.turn += 1;
     world.season += 1;
@@ -311,10 +628,19 @@ void end_turn(World& world) {
         world.season = 0;
         world.year += 1;
     }
+    evaluate_result(world);
+}
+
+void play_turn(World& world) {
+    if (world.result != GameResult::Ongoing) {
+        return;
+    }
+    run_ai_turn(world);
+    end_turn(world);
 }
 
 const char* season_name(int season) {
     return kSeasonNames[static_cast<std::size_t>(season % 4)];
 }
 
-}  // namespace silt
+}  // namespace italianwars
