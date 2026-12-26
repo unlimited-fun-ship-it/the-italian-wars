@@ -537,6 +537,73 @@ std::string order_army_move(World& world, int army_index, int target_province) {
     return resolve_attack(world, army_index, target_province);
 }
 
+std::string apply_battle_result(World& world, int army_index, int target_province,
+                                bool attacker_won, float attacker_survival, float defender_survival) {
+    if (world.result != GameResult::Ongoing) {
+        return "The campaign is over.";
+    }
+    if (army_index < 0 || army_index >= static_cast<int>(world.armies.size())) {
+        return "There is no such army.";
+    }
+    if (target_province < 0 || target_province >= static_cast<int>(world.provinces.size())) {
+        return "There is no such province.";
+    }
+    Army& army = world.armies[static_cast<std::size_t>(army_index)];
+    Province& target = world.provinces[static_cast<std::size_t>(target_province)];
+    if (army.strength <= 0) {
+        return "That army is gone.";
+    }
+    if (target.owner == army.faction) {
+        return "The province is already ours.";
+    }
+    if (!are_adjacent(world, army.province, target_province)) {
+        return "That province is not adjacent.";
+    }
+
+    const float attacker_ratio = std::clamp(attacker_survival, 0.0f, 1.0f);
+    const float defender_ratio = std::clamp(defender_survival, 0.0f, 1.0f);
+    const int initial_attackers = army.strength;
+    const int initial_garrison = target.garrison;
+    const int old_owner = target.owner;
+    const int defender_index = find_army_in_province(world, target_province, old_owner);
+    const int initial_defender_army =
+        defender_index >= 0 ? world.armies[static_cast<std::size_t>(defender_index)].strength : 0;
+
+    army.moves_left = 0;
+    if (attacker_won) {
+        target.owner = army.faction;
+        target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_garrison) *
+                                                                 std::max(0.10f, defender_ratio))));
+        if (defender_index >= 0) {
+            world.armies[static_cast<std::size_t>(defender_index)].strength = 0;
+        }
+        army.strength = std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_attackers) *
+                                                                  std::max(0.15f, attacker_ratio))));
+        army.province = target.id;
+        army.pos = army_spot(world, target.id);
+        refresh_faction_totals(world);
+        evaluate_result(world);
+        return world.factions[static_cast<std::size_t>(army.faction)].name + " took " + target.name +
+               " in a hard-fought battle.";
+    }
+
+    if (defender_index >= 0) {
+        world.armies[static_cast<std::size_t>(defender_index)].strength =
+            std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_defender_army) *
+                                                      std::max(0.20f, defender_ratio))));
+    }
+    target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_garrison) *
+                                                                std::max(0.20f, defender_ratio))));
+    army.strength = std::max(0, static_cast<int>(std::lround(static_cast<float>(initial_attackers) * attacker_ratio)));
+    evaluate_result(world);
+    std::string message = world.factions[static_cast<std::size_t>(army.faction)].name + "'s attack on " +
+                          target.name + " was repelled.";
+    if (army.strength <= 0) {
+        message += " The host was destroyed.";
+    }
+    return message;
+}
+
 void evaluate_result(World& world) {
     if (world.result != GameResult::Ongoing) {
         return;

@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "battle.hpp"
 
 #include "raylib.h"
 #include "raymath.h"
@@ -8,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -907,6 +909,558 @@ void draw_game_over(const World& world, const UiState& ui, Vector2 mouse) {
     draw_action_button(ui.restart_button, "NEW CAMPAIGN", point_in(ui.restart_button, mouse), true);
 }
 
+
+struct BattleScreenInfo {
+    std::string title;
+    std::string attacker_name;
+    std::string defender_name;
+    std::string attacker_faction;
+    std::string defender_faction;
+    Color attacker_color = WHITE;
+    Color defender_color = WHITE;
+};
+
+Color battle_ground_color(const Battlefield& field, int cx, int cz) {
+    const int stride = field.cells + 1;
+    const float h = (field.elevation[static_cast<std::size_t>(cz * stride + cx)] +
+                     field.elevation[static_cast<std::size_t>(cz * stride + cx + 1)] +
+                     field.elevation[static_cast<std::size_t>((cz + 1) * stride + cx)] +
+                     field.elevation[static_cast<std::size_t>((cz + 1) * stride + cx + 1)]) * 0.25f;
+    Color base = mix_color(Color{82, 104, 61, 255}, Color{126, 119, 83, 255}, std::clamp((h - 1.0f) / 2.6f, 0.0f, 1.0f));
+    base = mix_color(base, Color{148, 132, 93, 255}, std::clamp((h - 2.6f) / 2.0f, 0.0f, 1.0f) * 0.55f);
+    const float variation = 0.92f + 0.08f * std::sin(static_cast<float>(cx) * 0.43f + static_cast<float>(cz) * 0.57f);
+    return shade(base, variation);
+}
+
+Model build_battle_terrain(const Battlefield& field, Shader shader) {
+    const int cells = field.cells;
+    const std::size_t triangle_count = static_cast<std::size_t>(cells) * cells * 2;
+    std::vector<float> vertices;
+    std::vector<float> normals;
+    std::vector<unsigned char> colors;
+    vertices.reserve(triangle_count * 9);
+    normals.reserve(triangle_count * 9);
+    colors.reserve(triangle_count * 12);
+
+    const float cell_size = (field.half_extent * 2.0f) / static_cast<float>(cells);
+    const int stride = cells + 1;
+    auto height = [&](int ix, int iz) -> float {
+        ix = std::clamp(ix, 0, cells);
+        iz = std::clamp(iz, 0, cells);
+        return field.elevation[static_cast<std::size_t>(iz * stride + ix)];
+    };
+    auto normal_at = [&](int ix, int iz) -> Vector3 {
+        const float left = height(ix - 1, iz);
+        const float right = height(ix + 1, iz);
+        const float up = height(ix, iz - 1);
+        const float down = height(ix, iz + 1);
+        return Vector3Normalize(Vector3{-(right - left) / (2.0f * cell_size), 1.0f, -(down - up) / (2.0f * cell_size)});
+    };
+    auto push_vertex = [&](int ix, int iz, Color color) {
+        const Vector3 n = normal_at(ix, iz);
+        vertices.push_back(-field.half_extent + static_cast<float>(ix) * cell_size);
+        vertices.push_back(height(ix, iz));
+        vertices.push_back(-field.half_extent + static_cast<float>(iz) * cell_size);
+        normals.push_back(n.x);
+        normals.push_back(n.y);
+        normals.push_back(n.z);
+        colors.push_back(color.r);
+        colors.push_back(color.g);
+        colors.push_back(color.b);
+        colors.push_back(255);
+    };
+
+    for (int cz = 0; cz < cells; ++cz) {
+        for (int cx = 0; cx < cells; ++cx) {
+            const Color color = battle_ground_color(field, cx, cz);
+            push_vertex(cx, cz, color);
+            push_vertex(cx, cz + 1, color);
+            push_vertex(cx + 1, cz, color);
+            push_vertex(cx + 1, cz, color);
+            push_vertex(cx, cz + 1, color);
+            push_vertex(cx + 1, cz + 1, color);
+        }
+    }
+
+    Mesh mesh = {};
+    mesh.vertexCount = static_cast<int>(vertices.size() / 3);
+    mesh.triangleCount = static_cast<int>(triangle_count);
+    mesh.vertices = static_cast<float*>(MemAlloc(vertices.size() * sizeof(float)));
+    mesh.normals = static_cast<float*>(MemAlloc(normals.size() * sizeof(float)));
+    mesh.colors = static_cast<unsigned char*>(MemAlloc(colors.size() * sizeof(unsigned char)));
+    std::memcpy(mesh.vertices, vertices.data(), vertices.size() * sizeof(float));
+    std::memcpy(mesh.normals, normals.data(), normals.size() * sizeof(float));
+    std::memcpy(mesh.colors, colors.data(), colors.size() * sizeof(unsigned char));
+    UploadMesh(&mesh, false);
+
+    Model model = LoadModelFromMesh(mesh);
+    model.materials[0].shader = shader;
+    return model;
+}
+
+void draw_battle_unit(const Battle& battle, const BattleUnit& unit, Color color, bool selected) {
+    const float base = battle.field.height_at(unit.x, unit.z);
+    if (selected) {
+        DrawCircle3D(Vector3{unit.x, base + 0.15f, unit.z}, 3.1f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmberBright);
+        DrawCircle3D(Vector3{unit.x, base + 0.18f, unit.z}, 3.45f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, Fade(kAmber, 0.55f));
+    }
+
+    const bool cavalry = unit.type == BattleUnitType::Cavalry;
+    const int files = cavalry ? 2 : 4;
+    const int ranks = cavalry ? 2 : 3;
+    const float spacing = cavalry ? 1.55f : 0.88f;
+    const float forward_x = std::sin(unit.facing);
+    const float forward_z = std::cos(unit.facing);
+    const float right_x = std::cos(unit.facing);
+    const float right_z = -std::sin(unit.facing);
+    const Color body = mix_color(shade(color, 0.82f), Color{150, 146, 128, 255}, 0.12f);
+    const Color steel = Color{164, 168, 164, 255};
+    const Color wood = Color{92, 71, 46, 255};
+
+    for (int rank = 0; rank < ranks; ++rank) {
+        for (int file = 0; file < files; ++file) {
+            const float across = (static_cast<float>(file) - static_cast<float>(files - 1) * 0.5f) * spacing;
+            const float deep = (static_cast<float>(rank) - static_cast<float>(ranks - 1) * 0.5f) * spacing;
+            const float px = unit.x + right_x * across + forward_x * deep;
+            const float pz = unit.z + right_z * across + forward_z * deep;
+            const float py = battle.field.height_at(px, pz);
+            if (cavalry) {
+                // A low-poly horse and rider: enough to read as cavalry at
+                // battle distance without needing imported models.
+                DrawCylinderEx(Vector3{px - forward_x * 0.75f, py + 0.62f, pz - forward_z * 0.75f},
+                               Vector3{px + forward_x * 0.75f, py + 0.62f, pz + forward_z * 0.75f},
+                               0.26f, 0.24f, 6, Color{74, 57, 43, 255});
+                DrawSphere(Vector3{px + forward_x * 0.9f, py + 0.66f, pz + forward_z * 0.9f}, 0.22f, Color{78, 60, 44, 255});
+                DrawCylinderEx(Vector3{px, py + 0.82f, pz}, Vector3{px, py + 1.54f, pz}, 0.17f, 0.14f, 6, body);
+                DrawSphere(Vector3{px, py + 1.72f, pz}, 0.16f, Color{205, 174, 137, 255});
+                DrawCylinderEx(Vector3{px - 0.05f, py + 1.20f, pz}, Vector3{px + forward_x * 1.65f, py + 1.95f, pz + forward_z * 1.65f},
+                               0.035f, 0.025f, 4, steel);
+            } else {
+                DrawCylinderEx(Vector3{px, py + 0.06f, pz}, Vector3{px, py + 0.86f, pz}, 0.16f, 0.13f, 6, body);
+                DrawSphere(Vector3{px, py + 1.03f, pz}, 0.16f, Color{205, 174, 137, 255});
+                if (unit.type == BattleUnitType::Pikes) {
+                    DrawCylinderEx(Vector3{px + right_x * 0.22f, py + 0.60f, pz + right_z * 0.22f},
+                                   Vector3{px + right_x * 0.22f + forward_x * 1.85f, py + 2.55f, pz + right_z * 0.22f + forward_z * 1.85f},
+                                   0.045f, 0.022f, 4, wood);
+                    DrawSphere(Vector3{px + right_x * 0.22f + forward_x * 1.85f, py + 2.55f,
+                                       pz + right_z * 0.22f + forward_z * 1.85f}, 0.055f, steel);
+                } else if (unit.type == BattleUnitType::Swords) {
+                    DrawCube(Vector3{px - right_x * 0.30f, py + 0.62f, pz - right_z * 0.30f}, 0.22f, 0.52f, 0.10f, steel);
+                    DrawCylinderEx(Vector3{px + right_x * 0.18f, py + 0.70f, pz + right_z * 0.18f},
+                                   Vector3{px + right_x * 0.18f + forward_x * 0.65f, py + 1.35f,
+                                           pz + right_z * 0.18f + forward_z * 0.65f}, 0.035f, 0.022f, 4, steel);
+                } else if (unit.type == BattleUnitType::Crossbows) {
+                    DrawCylinderEx(Vector3{px - right_x * 0.38f, py + 0.66f, pz - right_z * 0.38f},
+                                   Vector3{px + right_x * 0.38f, py + 0.72f, pz + right_z * 0.38f}, 0.035f, 0.035f, 4, wood);
+                    DrawCylinderEx(Vector3{px, py + 0.66f, pz}, Vector3{px + forward_x * 0.75f, py + 0.86f, pz + forward_z * 0.75f},
+                                   0.035f, 0.025f, 4, wood);
+                }
+            }
+        }
+    }
+
+    const Vector3 banner_base{unit.x - forward_x * 1.2f, base + 0.1f, unit.z - forward_z * 1.2f};
+    DrawCylinderEx(banner_base, Vector3{banner_base.x, banner_base.y + 4.5f, banner_base.z}, 0.055f, 0.035f, 5,
+                   Color{48, 40, 30, 255});
+    DrawCube(Vector3{banner_base.x - 0.52f, banner_base.y + 3.9f, banner_base.z}, 1.02f, 0.66f, 0.06f, color);
+}
+
+int battle_pick_unit_screen(const Battle& battle, const CameraRig& rig, Vector2 mouse, float radius) {
+    int best = -1;
+    float best_distance = radius * radius;
+    for (const BattleUnit& unit : battle.units) {
+        if (unit.destroyed) {
+            continue;
+        }
+        const float ground = battle.field.height_at(unit.x, unit.z);
+        const Vector2 body = GetWorldToScreen(Vector3{unit.x, ground + 1.4f, unit.z}, rig.camera);
+        const Vector2 label = GetWorldToScreen(Vector3{unit.x, ground + 3.4f, unit.z}, rig.camera);
+        const float body_distance = (body.x - mouse.x) * (body.x - mouse.x) + (body.y - mouse.y) * (body.y - mouse.y);
+        const float label_distance = (label.x - mouse.x) * (label.x - mouse.x) + (label.y - mouse.y) * (label.y - mouse.y);
+        const float d = std::min(body_distance, label_distance);
+        if (d < best_distance) {
+            best_distance = d;
+            best = unit.id;
+        }
+    }
+    return best;
+}
+
+bool battle_pick_ground(const Battle& battle, const CameraRig& rig, Vector2 mouse, float& out_x, float& out_z) {
+    const Ray ray = GetScreenToWorldRay(mouse, rig.camera);
+    for (float distance = 0.0f; distance < 260.0f; distance += 0.25f) {
+        const Vector3 point = Vector3Add(ray.position, Vector3Scale(ray.direction, distance));
+        const float ground = battle.field.height_at(point.x, point.z);
+        if (point.y <= ground + 0.25f) {
+            if (point.x < -battle.field.half_extent || point.x > battle.field.half_extent ||
+                point.z < -battle.field.half_extent || point.z > battle.field.half_extent) {
+                return false;
+            }
+            out_x = point.x;
+            out_z = point.z;
+            return true;
+        }
+        if (point.y < -8.0f) {
+            break;
+        }
+    }
+    return false;
+}
+
+void draw_battle_labels(const Battle& battle, const CameraRig& rig, int selected, const BattleScreenInfo& info) {
+    struct Label {
+        int unit = -1;
+        Vector2 anchor{};
+        Rectangle rect{};
+        bool selected = false;
+        Color color = WHITE;
+        int priority = 0;
+    };
+    std::vector<Label> candidates;
+    const int width = GetScreenWidth();
+    const int height = GetScreenHeight();
+    for (const BattleUnit& unit : battle.units) {
+        if (unit.destroyed) {
+            continue;
+        }
+        const float ground = battle.field.height_at(unit.x, unit.z);
+        const Vector2 anchor = GetWorldToScreen(Vector3{unit.x, ground + 3.4f, unit.z}, rig.camera);
+        if (anchor.x < -100.0f || anchor.x > width + 100.0f || anchor.y < 80.0f || anchor.y > height + 60.0f) {
+            continue;
+        }
+        const Color color = unit.side == BattleSide::Player ? info.attacker_color : info.defender_color;
+        std::string text = unit.name + "  " + std::to_string(static_cast<int>(std::lround(unit.men)));
+        if (unit.routing) {
+            text += "  ROUTING";
+        }
+        const Vector2 size = measure(g_fonts.sans_bold, text, 13.0f, 0.3f);
+        Label label;
+        label.unit = unit.id;
+        label.anchor = anchor;
+        label.selected = unit.id == selected;
+        label.color = color;
+        label.priority = (unit.id == selected ? 1000 : (unit.side == BattleSide::Player ? 300 : 200)) - unit.id;
+        label.rect.width = size.x + 22.0f;
+        label.rect.height = 27.0f;
+        candidates.push_back(label);
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const Label& a, const Label& b) {
+        return a.priority > b.priority;
+    });
+    std::vector<Label> placed;
+    for (Label label : candidates) {
+        const float base_x = label.anchor.x - label.rect.width * 0.5f;
+        const float base_y = label.anchor.y - label.rect.height * 0.5f;
+        const float offsets[] = {0.0f, -30.0f, 30.0f, -58.0f, 58.0f, -86.0f, 86.0f};
+        bool found = false;
+        for (float dy : offsets) {
+            Rectangle rect{base_x, base_y + dy, label.rect.width, label.rect.height};
+            rect.x = std::clamp(rect.x, 8.0f, static_cast<float>(width) - rect.width - 8.0f);
+            rect.y = std::clamp(rect.y, 84.0f, static_cast<float>(height) - rect.height - 8.0f);
+            Rectangle padded{rect.x - 5.0f, rect.y - 4.0f, rect.width + 10.0f, rect.height + 10.0f};
+            bool collides = false;
+            for (const Label& other : placed) {
+                if (CheckCollisionRecs(padded, other.rect)) {
+                    collides = true;
+                    break;
+                }
+            }
+            if (!collides) {
+                label.rect = rect;
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            label.rect.x = std::clamp(base_x, 8.0f, static_cast<float>(width) - label.rect.width - 8.0f);
+            label.rect.y = std::clamp(base_y, 84.0f, static_cast<float>(height) - label.rect.height - 8.0f);
+        }
+        placed.push_back(label);
+    }
+    std::sort(placed.begin(), placed.end(), [](const Label& a, const Label& b) {
+        return a.priority < b.priority;
+    });
+    for (const Label& label : placed) {
+        const BattleUnit& unit = battle.units[static_cast<std::size_t>(label.unit)];
+        const Color border = label.selected ? kAmberBright : Fade(label.color, 0.72f);
+        const Color fill = label.selected ? kAmber : Color{11, 18, 18, 232};
+        draw_panel(label.rect, fill, border, 0.30f);
+        const std::string text = unit.name + "  " + std::to_string(static_cast<int>(std::lround(unit.men))) +
+                                 (unit.routing ? "  ROUTING" : "");
+        draw_text(g_fonts.sans_bold, text, Vector2{label.rect.x + 10.0f, label.rect.y + 6.0f}, 13.0f,
+                  label.selected ? kInkText : kSand, 0.3f);
+        const float fraction = unit.initial_men > 0.0f ? std::clamp(unit.men / unit.initial_men, 0.0f, 1.0f) : 0.0f;
+        DrawRectangleRec(Rectangle{label.rect.x + 5.0f, label.rect.y + label.rect.height - 4.0f, label.rect.width - 10.0f, 2.5f},
+                         Color{22, 28, 26, 255});
+        DrawRectangleRec(Rectangle{label.rect.x + 5.0f, label.rect.y + label.rect.height - 4.0f, (label.rect.width - 10.0f) * fraction, 2.5f},
+                         label.selected ? kInkText : label.color);
+    }
+}
+
+Rectangle battle_continue_button(int width, int height) {
+    return Rectangle{static_cast<float>(width) * 0.5f - 112.0f, static_cast<float>(height) * 0.5f + 64.0f, 224.0f, 50.0f};
+}
+
+void draw_battle_top_bar(const Battle& battle, const BattleScreenInfo& info, int width) {
+    DrawRectangle(0, 0, width, 76, Color{9, 15, 17, 238});
+    DrawRectangle(0, 75, width, 1, Fade(kAmber, 0.55f));
+    DrawRectangle(0, 0, width, 2, Color{5, 8, 9, 255});
+
+    const Vector2 crest_center{38.0f, 38.0f};
+    DrawCircleV(crest_center, 21.0f, Color{9, 14, 16, 255});
+    DrawCircleV(crest_center, 18.0f, info.attacker_color);
+    DrawRing(crest_center, 19.0f, 21.5f, 0.0f, 360.0f, 48, kAmber);
+    draw_text_centered(g_fonts.serif, info.attacker_faction.empty() ? "?" : std::string(1, info.attacker_faction[0]),
+                       crest_center.x, crest_center.y - 14.0f, 23.0f, kInkText);
+
+    draw_text(g_fonts.serif, "THE ITALIAN WARS", Vector2{72.0f, 10.0f}, 22.0f, kSand, 1.8f);
+    draw_text(g_fonts.sans, info.title, Vector2{74.0f, 45.0f}, 14.0f, kAmber, 1.0f);
+
+    if (width >= 1280) {
+        const std::string matchup = info.attacker_faction + "  vs  " + info.defender_faction;
+        draw_text_centered(g_fonts.serif, matchup, static_cast<float>(width) * 0.5f, 12.0f, 19.0f, kSand, 1.0f);
+        const std::string hosts = info.attacker_name + "  vs  " + info.defender_name;
+        draw_text_centered(g_fonts.sans, hosts, static_cast<float>(width) * 0.5f, 44.0f, 13.0f, kSandDim, 0.5f);
+    }
+
+    const int seconds = static_cast<int>(battle.elapsed);
+    const int limit = static_cast<int>(battle.time_limit);
+    char time_buffer[32];
+    std::snprintf(time_buffer, sizeof(time_buffer), "%02d:%02d / %02d:%02d", seconds / 60, seconds % 60, limit / 60, limit % 60);
+    draw_text(g_fonts.sans_bold, "TIME", Vector2{static_cast<float>(width) - 155.0f, 13.0f}, 10.0f, kSandDim, 1.2f);
+    draw_text(g_fonts.sans_bold, time_buffer, Vector2{static_cast<float>(width) - 155.0f, 28.0f}, 21.0f, kSand, 0.3f);
+    const int player_men = static_cast<int>(std::lround(battle_side_men(battle, BattleSide::Player)));
+    const int enemy_men = static_cast<int>(std::lround(battle_side_men(battle, BattleSide::Enemy)));
+    const std::string men_line = "MEN  " + std::to_string(player_men) + "  -  " + std::to_string(enemy_men);
+    draw_text(g_fonts.sans, men_line, Vector2{static_cast<float>(width) - 155.0f, 54.0f}, 11.0f, kSandDim, 0.3f);
+
+    // Small side markers under the matchup make the colours legible even
+    // when the player's colour is close to the terrain.
+    if (width >= 1280) {
+        const float center = static_cast<float>(width) * 0.5f;
+        DrawCircleV(Vector2{center - 116.0f, 21.0f}, 4.0f, info.attacker_color);
+        DrawCircleV(Vector2{center + 116.0f, 21.0f}, 4.0f, info.defender_color);
+    }
+}
+
+void draw_battle_selected_panel(const Battle& battle, int selected, int height) {
+    const Rectangle panel{24.0f, static_cast<float>(height) - 198.0f, 390.0f, 174.0f};
+    draw_panel(panel, kPanel, kPanelBorder, 0.09f);
+    const float x = panel.x + 22.0f;
+    const float y = panel.y + 14.0f;
+    if (selected < 0 || selected >= static_cast<int>(battle.units.size())) {
+        draw_text(g_fonts.sans_bold, "NO UNIT SELECTED", Vector2{x, y}, 10.0f, kSandDim, 1.2f);
+        draw_text(g_fonts.serif, "Choose a company", Vector2{x, y + 18.0f}, 24.0f, kSand, 0.3f);
+        draw_text(g_fonts.sans, "Click one of your units, then right-click", Vector2{x, y + 61.0f}, 12.0f, kSandDim, 0.2f);
+        draw_text(g_fonts.sans, "the ground to move or an enemy to attack.", Vector2{x, y + 79.0f}, 12.0f, kSandDim, 0.2f);
+        draw_text(g_fonts.sans, "SPACE pauses or resumes the battle.", Vector2{x, y + 106.0f}, 12.0f, kAmber, 0.2f);
+        return;
+    }
+    const BattleUnit& unit = battle.units[static_cast<std::size_t>(selected)];
+    const Color side = unit.side == BattleSide::Player ? Color{86, 125, 196, 255} : Color{186, 86, 72, 255};
+    draw_text(g_fonts.sans_bold, unit.side == BattleSide::Player ? "YOUR COMPANY" : "ENEMY COMPANY", Vector2{x, y}, 10.0f, side, 1.2f);
+    draw_text(g_fonts.serif, unit.name, Vector2{x, y + 17.0f}, 25.0f, kSand, 0.3f);
+    const std::string line = std::string(battle_unit_type_name(unit.type)) + "   -   " +
+                             std::to_string(static_cast<int>(std::lround(unit.men))) + " / " +
+                             std::to_string(static_cast<int>(std::lround(unit.initial_men))) + " men";
+    draw_text(g_fonts.sans, line, Vector2{x, y + 56.0f}, 13.0f, kSandDim, 0.2f);
+    draw_text(g_fonts.sans_bold, "MORALE", Vector2{x, y + 84.0f}, 10.0f, kSandDim, 1.0f);
+    DrawRectangleRec(Rectangle{x + 66.0f, y + 86.0f, 180.0f, 8.0f}, Color{24, 30, 28, 255});
+    DrawRectangleRec(Rectangle{x + 66.0f, y + 86.0f, 180.0f * std::clamp(unit.morale / 100.0f, 0.0f, 1.0f), 8.0f},
+                     unit.morale > 30.0f ? kAmber : Color{196, 82, 62, 255});
+    const std::string status = unit.routing ? "ROUTING" : (unit.destroyed ? "DESTROYED" : (unit.target_unit >= 0 ? "IN COMBAT" : (unit.has_move_order ? "MARCHING" : "HOLDING")));
+    draw_text(g_fonts.sans_bold, status, Vector2{x, y + 110.0f}, 12.0f, unit.routing ? Color{214, 98, 74, 255} : kAmber, 0.6f);
+    draw_text(g_fonts.sans, "Right-click ground to move, an enemy to attack.", Vector2{x, y + 136.0f}, 11.0f, kSandDim, 0.2f);
+}
+
+void draw_battle_controls_hint(int width, int height) {
+    if (width < 1280) {
+        return;
+    }
+    const std::string hint = "LMB select   |   RMB move / attack   |   Q all attack   |   MMB drag orbit   |   Wheel zoom   |   WASD pan   |   Space pause";
+    const Vector2 size = measure(g_fonts.sans, hint, 12.0f, 0.35f);
+    const float x = static_cast<float>(width) * 0.5f - size.x * 0.5f;
+    const float y = static_cast<float>(height) - 28.0f;
+    DrawRectangleRounded(Rectangle{x - 14.0f, y - 7.0f, size.x + 28.0f, 26.0f}, 0.5f, 8, Fade(kInk, 0.62f));
+    draw_text(g_fonts.sans, hint, Vector2{x, y}, 12.0f, Fade(kSand, 0.82f), 0.35f);
+}
+
+void draw_battle_result(const Battle& battle, const BattleScreenInfo& info, Vector2 mouse) {
+    if (battle.outcome == BattleOutcome::Ongoing) {
+        return;
+    }
+    const int width = GetScreenWidth();
+    const int height = GetScreenHeight();
+    const bool victory = battle.outcome == BattleOutcome::Victory;
+    const Color accent = victory ? kAmberBright : Color{214, 98, 74, 255};
+    DrawRectangle(0, 0, width, height, Color{4, 7, 8, 196});
+    const Rectangle panel{static_cast<float>(width) * 0.5f - 390.0f, static_cast<float>(height) * 0.5f - 190.0f, 780.0f, 300.0f};
+    draw_panel(panel, Color{13, 20, 21, 250}, Fade(accent, 0.65f), 0.06f);
+    DrawRectangleRounded(Rectangle{panel.x, panel.y, panel.width, 6.0f}, 0.4f, 6, accent);
+    draw_text_centered(g_fonts.serif, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, panel.y + 30.0f, 16.0f, kSandDim, 2.2f);
+    draw_text_centered(g_fonts.serif, victory ? "VICTORY" : "DEFEAT", static_cast<float>(width) * 0.5f, panel.y + 65.0f, 66.0f, accent, 4.0f);
+    draw_text_centered(g_fonts.sans_bold, info.title, static_cast<float>(width) * 0.5f, panel.y + 148.0f, 14.0f, kSandDim, 0.8f);
+    const float player_survival = battle_side_survival(battle, BattleSide::Player);
+    const float enemy_survival = battle_side_survival(battle, BattleSide::Enemy);
+    const std::string losses = info.attacker_faction + " kept " +
+                               std::to_string(static_cast<int>(std::lround(player_survival * 100.0f))) + "%   -   " +
+                               info.defender_faction + " kept " +
+                               std::to_string(static_cast<int>(std::lround(enemy_survival * 100.0f))) + "%";
+    draw_text_centered(g_fonts.sans, losses, static_cast<float>(width) * 0.5f, panel.y + 178.0f, 15.0f, kSand, 0.3f);
+    const std::string sub = victory ? "The field is yours. Continue to the campaign."
+                                    : "The attack has failed. Continue to the campaign.";
+    draw_text_centered(g_fonts.sans, sub, static_cast<float>(width) * 0.5f, panel.y + 202.0f, 13.0f, kSandDim, 0.2f);
+    draw_action_button(battle_continue_button(width, height), "CONTINUE", point_in(battle_continue_button(width, height), mouse), true);
+}
+
+void run_battle_screen(Battle& battle, const BattleScreenInfo& info) {
+    Model terrain = build_battle_terrain(battle.field, g_scene.terrain_shader);
+    CameraRig rig;
+    rig.target = Vector3{0.0f, 2.0f, 0.0f};
+    rig.yaw = 0.0f;
+    rig.pitch = 0.80f;
+    rig.distance = 68.0f;
+    rig.camera.projection = CAMERA_PERSPECTIVE;
+
+    int selected = -1;
+    bool paused = true;
+    bool started = false;
+    const Color sky_top = kWaterTop;
+    const Color sky_bottom = kWaterBottom;
+    const Color fog_color = {96, 101, 86, 255};
+
+    while (!WindowShouldClose()) {
+        const float dt = GetFrameTime();
+        const int width = GetScreenWidth();
+        const int height = GetScreenHeight();
+        const Vector2 mouse = GetMousePosition();
+        const Rectangle top_bar{0.0f, 0.0f, static_cast<float>(width), 76.0f};
+        const Rectangle panel{24.0f, static_cast<float>(height) - 198.0f, 390.0f, 174.0f};
+        const bool over_ui = CheckCollisionPointRec(mouse, top_bar) || CheckCollisionPointRec(mouse, panel);
+        const bool finished = battle.outcome != BattleOutcome::Ongoing;
+
+        if (selected >= 0) {
+            const BattleUnit& unit = battle.units[static_cast<std::size_t>(selected)];
+            if (unit.destroyed || unit.routing) {
+                selected = -1;
+            }
+        }
+
+        update_camera(rig);
+        if (finished) {
+            if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && point_in(battle_continue_button(width, height), mouse)) {
+                break;
+            }
+        } else {
+            if (IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
+                const Vector2 delta = GetMouseDelta();
+                rig.yaw -= delta.x * 0.005f;
+                rig.pitch += delta.y * 0.004f;
+            }
+            const float wheel = GetMouseWheelMove();
+            if (!over_ui && wheel != 0.0f) {
+                rig.distance *= std::pow(0.88f, wheel);
+            }
+            pan_camera(rig, dt);
+            if (IsKeyPressed(KEY_SPACE)) {
+                paused = !paused;
+                started = true;
+            }
+            if (IsKeyPressed(KEY_ESCAPE)) {
+                selected = -1;
+            }
+            if (IsKeyPressed(KEY_Q)) {
+                for (BattleUnit& unit : battle.units) {
+                    if (unit.side == BattleSide::Player && !unit.destroyed && !unit.routing) {
+                        battle_order_attack_nearest(battle, unit.id);
+                    }
+                }
+            }
+            if (IsKeyPressed(KEY_TAB)) {
+                const int count = static_cast<int>(battle.units.size());
+                for (int step = 1; step <= count; ++step) {
+                    const int candidate = (selected + step + count) % count;
+                    const BattleUnit& unit = battle.units[static_cast<std::size_t>(candidate)];
+                    if (unit.side == BattleSide::Player && !unit.destroyed && !unit.routing) {
+                        selected = candidate;
+                        break;
+                    }
+                }
+            }
+
+            if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && !over_ui) {
+                const int clicked = battle_pick_unit_screen(battle, rig, mouse, 44.0f);
+                if (clicked >= 0) {
+                    const BattleUnit& unit = battle.units[static_cast<std::size_t>(clicked)];
+                    if (unit.side == BattleSide::Player) {
+                        selected = clicked;
+                    } else if (selected >= 0) {
+                        battle_order_attack(battle, selected, clicked);
+                    }
+                } else {
+                    selected = -1;
+                }
+            }
+            if (IsMouseButtonReleased(MOUSE_BUTTON_RIGHT) && !over_ui && selected >= 0) {
+                const int clicked = battle_pick_unit_screen(battle, rig, mouse, 44.0f);
+                if (clicked >= 0 && battle.units[static_cast<std::size_t>(clicked)].side == BattleSide::Enemy) {
+                    battle_order_attack(battle, selected, clicked);
+                } else {
+                    float gx = 0.0f;
+                    float gz = 0.0f;
+                    if (battle_pick_ground(battle, rig, mouse, gx, gz)) {
+                        battle_order_move(battle, selected, gx, gz);
+                    }
+                }
+            }
+            if (IsMouseButtonReleased(MOUSE_BUTTON_RIGHT) && !over_ui && selected < 0) {
+                // A right-click with nothing selected does nothing; LMB is
+                // the selection gesture.
+            }
+        }
+        update_camera(rig);
+        if (!paused && !finished) {
+            update_battle(battle, dt);
+        }
+
+        BeginDrawing();
+        ClearBackground(kWaterTop);
+        DrawRectangleGradientV(0, 0, width, height, sky_top, sky_bottom);
+        BeginMode3D(rig.camera);
+        update_shader_common(rig, fog_color);
+        DrawModel(terrain, Vector3{0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
+        for (const BattleUnit& unit : battle.units) {
+            if (unit.destroyed) {
+                continue;
+            }
+            const Color color = unit.side == BattleSide::Player ? info.attacker_color : info.defender_color;
+            draw_battle_unit(battle, unit, color, unit.id == selected);
+        }
+        EndMode3D();
+
+        draw_battle_labels(battle, rig, selected, info);
+        draw_battle_top_bar(battle, info, width);
+        draw_battle_selected_panel(battle, selected, height);
+        draw_battle_controls_hint(width, height);
+
+        if (!finished && paused) {
+            draw_toast(started ? "PAUSED  -  SPACE TO RESUME" : "PAUSED  -  SPACE TO BEGIN", 1.0f);
+        } else if (!finished && !paused) {
+            // No banner while the battle runs.
+        }
+        draw_battle_result(battle, info, mouse);
+        EndDrawing();
+
+        if (!finished) {
+            SetMouseCursor(MOUSE_CURSOR_DEFAULT);
+        } else {
+            SetMouseCursor(point_in(battle_continue_button(width, height), mouse) ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_DEFAULT);
+        }
+    }
+
+    UnloadModel(terrain);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1057,18 +1611,64 @@ int main(int argc, char** argv) {
                             selected = -1;
                         } else {
                             Army& army = world.armies[static_cast<std::size_t>(selected_army)];
-                            const int moves_before = army.moves_left;
-                            const std::string message = order_army_move(world, selected_army, clicked);
-                            if (!message.empty()) {
-                                toast_text = message;
-                                toast_timer = 3.4f;
-                            }
-                            if (army.moves_left < moves_before) {
-                                selected = clicked;
+                            const Province& target = world.provinces[static_cast<std::size_t>(clicked)];
+                            const bool player_attack = target.owner != army.faction && army.moves_left > 0 &&
+                                                       are_adjacent(world, army.province, clicked);
+                            if (player_attack) {
+                                // A player attack is fought as a real-time 3D
+                                // battle. AI attacks continue to use the
+                                // headless auto-resolve.
+                                const int defender_army = army_at(world, clicked, target.owner);
+                                BattleScreenInfo info;
+                                info.title = "BATTLE FOR " + target.name;
+                                info.attacker_name = army.name;
+                                info.defender_name = defender_army >= 0 ? world.armies[static_cast<std::size_t>(defender_army)].name
+                                                                       : "Garrison of " + target.settlement;
+                                info.attacker_faction = world.factions[static_cast<std::size_t>(army.faction)].name;
+                                info.defender_faction = world.factions[static_cast<std::size_t>(target.owner)].name;
+                                info.attacker_color = to_color(world.factions[static_cast<std::size_t>(army.faction)].color);
+                                info.defender_color = to_color(world.factions[static_cast<std::size_t>(target.owner)].color);
+
+                                BattleSetup setup;
+                                setup.attacker_strength = army.strength;
+                                setup.defender_strength = defense_strength(world, clicked);
+                                setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
+                                                                       clicked * 101 + selected_army * 7 + army.strength * 13);
+                                Battle battle = make_battle(setup);
+                                run_battle_screen(battle, info);
+                                const int army_index = selected_army;
+                                if (battle.outcome != BattleOutcome::Ongoing) {
+                                    const bool won = battle.outcome == BattleOutcome::Victory;
+                                    toast_text = apply_battle_result(world, army_index, clicked, won,
+                                                                      battle_side_survival(battle, BattleSide::Player),
+                                                                      battle_side_survival(battle, BattleSide::Enemy));
+                                    toast_timer = 4.5f;
+                                    if (won) {
+                                        selected = clicked;
+                                    } else if (world.armies[static_cast<std::size_t>(army_index)].strength > 0) {
+                                        selected = world.armies[static_cast<std::size_t>(army_index)].province;
+                                    } else {
+                                        selected = clicked;
+                                    }
+                                    if (world.result != GameResult::Ongoing) {
+                                        toast_timer = 0.0f;
+                                    }
+                                }
                                 selected_army = -1;
-                            }
-                            if (world.result != GameResult::Ongoing) {
-                                selected_army = -1;
+                            } else {
+                                const int moves_before = army.moves_left;
+                                const std::string message = order_army_move(world, selected_army, clicked);
+                                if (!message.empty()) {
+                                    toast_text = message;
+                                    toast_timer = 3.4f;
+                                }
+                                if (army.moves_left < moves_before) {
+                                    selected = clicked;
+                                    selected_army = -1;
+                                }
+                                if (world.result != GameResult::Ongoing) {
+                                    selected_army = -1;
+                                }
                             }
                         }
                     } else {

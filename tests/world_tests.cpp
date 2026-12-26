@@ -248,6 +248,52 @@ int main() {
         CHECK(!world.result_reason.empty());
     }
 
+    // 3D-battle results are applied back to the campaign without using the
+    // auto-resolve formula: a win captures the province, a loss leaves it held.
+    {
+        World world = make_world();
+        int target = -1;
+        for (int neighbour : world.adjacency[1]) {
+            if (world.provinces[static_cast<std::size_t>(neighbour)].owner == 1) {
+                target = neighbour;
+                break;
+            }
+        }
+        CHECK(target >= 0);
+        world.armies[0].strength = 9;
+        const std::string message = apply_battle_result(world, 0, target, true, 0.55f, 0.0f);
+        CHECK(!message.empty());
+        CHECK(world.provinces[static_cast<std::size_t>(target)].owner == 0);
+        CHECK(world.armies[0].province == target);
+        CHECK(world.armies[0].moves_left == 0);
+        CHECK(world.armies[0].strength >= 1 && world.armies[0].strength <= 9);
+        CHECK(world.factions[1].province_count == 2);
+        CHECK(world.factions[0].province_count == 4);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].garrison >= 1);
+    }
+    {
+        World world = make_world();
+        int target = -1;
+        for (int neighbour : world.adjacency[1]) {
+            if (world.provinces[static_cast<std::size_t>(neighbour)].owner == 1) {
+                target = neighbour;
+                break;
+            }
+        }
+        CHECK(target >= 0);
+        const int owner_before = world.provinces[static_cast<std::size_t>(target)].owner;
+        const int army_before = world.armies[0].strength;
+        const int defender_before = world.armies[1].strength;
+        const std::string message = apply_battle_result(world, 0, target, false, 0.50f, 0.70f);
+        CHECK(!message.empty());
+        CHECK(world.provinces[static_cast<std::size_t>(target)].owner == owner_before);
+        CHECK(world.armies[0].province == 1);
+        CHECK(world.armies[0].moves_left == 0);
+        CHECK(world.armies[0].strength <= army_before);
+        CHECK(world.armies[1].strength <= defender_before);
+        CHECK(world.provinces[static_cast<std::size_t>(target)].garrison >= 1);
+    }
+
     if (failures == 0) {
         std::printf("world_tests: all checks passed (land cells: %d)\n", land_cells);
         return EXIT_SUCCESS;

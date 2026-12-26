@@ -111,6 +111,12 @@ std::string muster_army(World& world, int faction);
 // message means nothing happened.
 std::string order_army_move(World& world, int army_index, int target_province);
 
+// Apply the result of a player-fought 3D battle. The player is always the
+// attacker. Survival fractions describe the effective (non-routing) men left
+// as a fraction of the side's starting men.
+std::string apply_battle_result(World& world, int army_index, int target_province,
+                                bool attacker_won, float attacker_survival, float defender_survival);
+
 void evaluate_result(World& world);
 // Resolve the AI turn and collect its messages in world.last_events.
 void run_ai_turn(World& world);

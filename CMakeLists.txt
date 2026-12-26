@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(italian-wars VERSION 0.2.0 LANGUAGES CXX)
+project(italian-wars VERSION 0.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -9,7 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(ITALIAN_WARS_BUILD_GAME "Build the raylib game client" ON)
 option(ITALIAN_WARS_BUILD_TESTS "Build the headless test suite" ON)
 
-add_library(italian_wars_core STATIC src/world.cpp)
+add_library(italian_wars_core STATIC src/world.cpp src/battle.cpp)
 target_include_directories(italian_wars_core PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_compile_options(italian_wars_core PRIVATE -Wall -Wextra -Wpedantic)
 
@@ -46,4 +46,9 @@ if(ITALIAN_WARS_BUILD_TESTS)
     target_link_libraries(italian-wars_tests PRIVATE italian_wars_core)
     target_compile_options(italian-wars_tests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME world_tests COMMAND italian-wars_tests)
+
+    add_executable(italian-wars_battle_tests tests/battle_tests.cpp)
+    target_link_libraries(italian-wars_battle_tests PRIVATE italian_wars_core)
+    target_compile_options(italian-wars_battle_tests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME battle_tests COMMAND italian-wars_battle_tests)
 endif()

@@ -6,9 +6,15 @@
 
 ![The Italian Wars — 3D campaign map of Italy](docs/screenshots/campaign-map.png)
 
+![The Italian Wars — 3D battle for Verona](docs/screenshots/battle.png)
+
 ## Status
 
-**v0.2.0 — Italy campaign prototype.** The 3D campaign map is playable, and the campaign loop is wired up: four powers, twelve provinces, a 3D map of the Italian mainland, moving armies, mustering, an AI turn, auto-resolved battles, seasonal turns, income, and victory/defeat. A manual Xvfb smoke test verified Select Army, marching/attacking, End Turn and the AI event toast; the headless tests cover the campaign rules. Real-time 3D battles replace the current auto-resolve placeholder next; see [docs/DESIGN.md](docs/DESIGN.md) for the Release 1 target.
+**v0.3.0 — campaign and first 3D battle slice.** The 3D campaign map and campaign loop are playable: four powers, twelve provinces, a 3D map of the Italian mainland, moving armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A player attack now opens a **real-time 3D battle**: four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen that returns losses and the province to the campaign. AI attacks still auto-resolve.
+
+A manual Xvfb smoke test verified Select Army, attacking Verona, selecting a company, ordering an attack, running the battle to a result, returning to the campaign with Verona captured, End Turn and the AI event toast. The headless tests cover the campaign rules, the battle simulation and the campaign/battle handoff.
+
+Still to come for Release 1: player auto-resolve fallback, save/load, faction selection, multiple armies, sound, and a final art/asset pass. See [docs/DESIGN.md](docs/DESIGN.md).
 
 This is a free/gratis, source-available game. See [Licence](#licence).
 
@@ -58,13 +64,32 @@ Requirements: C++20 compiler, CMake ≥ 3.20, and network access the first time 
 | W A S D / arrow keys | Pan |
 | Left click a province | Inspect it |
 | **Select Army** (province panel) | Choose the French army in that province |
-| Click an adjacent province | March to a friendly province, or attack an enemy one |
+| Click an adjacent province | March to a friendly province, or attack an enemy one (a player attack opens a 3D battle) |
 | **Muster -35** (capital panel) | Spend 35 gold to add 4 strength at Milan |
 | End Turn | Enemy powers act, income is collected, the season advances |
 | Esc | Cancel army orders / clear selection |
 | Window close | Quit |
 
-Armies have one move per season. Attacks are currently resolved by a deterministic auto-battle (pikes, shot, horse and the ground later become a full 3D battle). If an army is destroyed, the capital can raise a new host with Muster.
+Armies have one move per season. Player attacks are fought in a real-time 3D battle; AI attacks are resolved by the headless auto-resolve. If an army is destroyed, the capital can raise a new host with Muster.
+
+### Battle controls
+
+| Input | Action |
+|---|---|
+| SPACE | Start / pause / resume the battle |
+| Left click one of your companies | Select it |
+| Right click ground | Move the selected company there |
+| Right click (or left click) an enemy company | Attack it with the selected company |
+| Q | Order every active company to attack its nearest enemy |
+| TAB | Cycle through your companies |
+| MMB drag | Orbit the battle camera |
+| Mouse wheel | Zoom |
+| W A S D / arrow keys | Pan |
+| Esc | Deselect |
+| Continue (after the result) | Return to the campaign with the battle's losses and province result |
+| Window close | Quit |
+
+The first battle slice has four companies per side, drawn as original procedural low-poly formations: a pike block, a sword company, a crossbow company and a horse company. Pikes are strong against cavalry, cavalry is strong against crossbows, and flank/rear attacks and cavalry charges hit harder. Companies that lose their morale rout; once a side has no effective companies left, the battle ends. Starting the battle paused gives time to read the field and issue orders in Total War-style pause-and-command fashion. The battle terrain is a deterministic rolling field seeded from the encounter; the campaign map's province heightfield is not yet blended into it. Battles are currently available only when the player attacks; there is no player auto-resolve button yet.
 
 Useful development flags:
 
@@ -88,7 +113,9 @@ xvfb-run -a -s "-screen 0 1600x900x24" \
 ctest --test-dir build --output-on-failure
 ```
 
-The headless tests cover deterministic world loading, province ownership, the Italian province graph, movement, auto-resolved attacks, mustering, the AI turn, seasonal turns, income, and victory/defeat.
+The headless tests cover deterministic world loading, province ownership, the Italian province graph, movement, auto-resolved attacks, mustering, the AI turn, seasonal turns, income, victory/defeat, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff.
+
+Two test executables are built: `italian-wars_tests` (campaign) and `italian-wars_battle_tests` (battle).
 
 ## Project layout
 
@@ -96,8 +123,10 @@ The headless tests cover deterministic world loading, province ownership, the It
 src/italy_map.hpp   Generated map: elevation, province cells and seed cells
 src/world.hpp       Campaign model and world API (no raylib)
 src/world.cpp       Factions, provinces, armies, movement, AI, auto-resolve, turns
-src/main.cpp        raylib 3D client: terrain, water, settlements, UI, camera, input
-tests/              Headless campaign tests
+src/battle.hpp      Headless real-time battle model (no raylib)
+src/battle.cpp      Battlefield, units, orders, morale, melee/missile, routs, result
+src/main.cpp        raylib client: campaign map, 3D battle screen, UI, camera, input
+tests/              Headless campaign and battle tests
 tools/              The map-generation script (Natural Earth coastline -> header)
 assets/fonts/       DejaVu fonts (third-party, licensed separately)
 docs/               Design, data sources, clean-room notes, screenshots
@@ -110,9 +139,12 @@ The first release is planned as a small, complete game:
 
 - 3D campaign map from day one (no 2D fallback), with visible terrain, provinces, settlements, armies and borders.
 - Turn-based campaign: move armies, muster, collect income, resolve or fight battles, win by taking the enemy capitals.
-- 3D real-time battles: pike blocks, shot, horse and artillery in formation; flanking, morale, charges, routs, terrain; auto-resolve still available.
+- 3D real-time battles: pike blocks, shot, horse and artillery in formation; flanking, morale, charges, routs, terrain; player auto-resolve still available.
+- Campaign/battle handoff: a player attack opens a battle; losses and province ownership return to the campaign.
 - Original low-poly art, sound and UI; no Total War assets.
 - Public source under the licence below.
+
+Current gaps toward that release: the battle layer is a first slice (four companies, four types, no artillery, no player auto-resolve button, no siege), player faction is fixed to France, there is no save/load, and faction selection, sound and the final art pass are still open.
 
 See [docs/DESIGN.md](docs/DESIGN.md) and [docs/INSPIRATION.md](docs/INSPIRATION.md), and read [AGENTS.md](AGENTS.md) before making changes.
 

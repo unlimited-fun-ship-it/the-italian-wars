@@ -31,6 +31,7 @@ Headless-only build:
 cmake -S . -B build-tests -DITALIAN_WARS_BUILD_GAME=OFF -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-tests -j4
 ./build-tests/italian-wars_tests
+./build-tests/italian-wars_battle_tests
 ```
 
 Screenshots:
@@ -44,10 +45,11 @@ xvfb-run -a -s "-screen 0 1600x900x24" env LIBGL_ALWAYS_SOFTWARE=1 \
 
 ## Layout
 
-- `src/world.hpp`, `src/world.cpp` — deterministic campaign model, Italian map loading, factions, movement, AI, auto-resolve, turns. No raylib.
+- `src/world.hpp`, `src/world.cpp` — deterministic campaign model, Italian map loading, factions, movement, AI, auto-resolve, turns, battle-result handoff. No raylib.
+- `src/battle.hpp`, `src/battle.cpp` — headless real-time battle: battlefield, four company types, orders, morale, melee/missile, routs, outcome. No raylib. Deterministic for a given state and dt; no `rand()` or wall-clock time.
 - `src/italy_map.hpp` — generated 160 x 160 Italy map: elevation vertices, province cells, seed cells. Do not hand-edit; regenerate with `tools/build_italy_map.py`.
-- `src/main.cpp` — raylib client: terrain/water, settlements, 3D army markers, labels, camera, picking, UI, campaign actions, turn loop. Split into `render/`, `ui/`, `campaign/`, `battle/` as it grows.
-- `tests/` — headless tests linked against `italian_wars_core`.
+- `src/main.cpp` — raylib client: campaign terrain/water, settlements, 3D army markers, labels, camera, picking, UI, campaign actions, turn loop, and the 3D battle screen (terrain mesh, procedural soldiers, labels, orders, result screen). Split into `render/`, `ui/`, `campaign/`, `battle/` as it grows.
+- `tests/` — headless campaign tests (`world_tests.cpp`) and battle tests (`battle_tests.cpp`), linked against `italian_wars_core`.
 - `assets/` — original assets plus third-party fonts. `assets/fonts/LICENSE-DejaVu.txt`.
 - `tools/` — map-generation script and data provenance.
 - `docs/` — design, data sources, clean-room notes, screenshots.
@@ -60,7 +62,9 @@ xvfb-run -a -s "-screen 0 1600x900x24" env LIBGL_ALWAYS_SOFTWARE=1 \
 - raylib text currently loads the default font character set (ASCII). Avoid non-ASCII glyphs in in-game text unless you also load those codepoints.
 - Original art direction: original low-poly 3D settlements, armies, terrain shaders, UI and writing. Real historical place/person names are fine; never copy Total War UI, models, icons or text.
 - Map rules: Natural Earth public-domain coastline; relief is a stylised original Alpine/Apennine model; 12 provinces and 4 factions; player France; capitals France/Milan, Venice/Venice, Papal/Rome, Spain/Naples. Keep the map playable and connected by land; no naval layer yet.
-- Campaign rules: one army per faction, one move per season, attacks auto-resolve until the 3D battle layer exists; muster at the capital; AI acts on End Turn; victory by holding all enemy capitals; defeat if the player's capital falls.
+- Campaign rules: one army per faction, one move per season; a player attack opens the 3D battle; AI attacks auto-resolve; muster at the capital; AI acts on End Turn; victory by holding all enemy capitals; defeat if the player's capital falls.
+- Battle rules: the player is always the attacker; four companies a side (Pikes, Swords, Crossbows, Horse); four core types; no artillery yet; the battle starts paused and real-time runs only when unpaused; SPACE toggles; LMB selects a player company; RMB ground moves, RMB/LMB on an enemy attacks; Q orders all player companies to attack nearest; TAB cycles; Esc deselects. The result returns survival fractions through `apply_battle_result`, which updates the campaign. Do not claim there is a player auto-resolve fallback, more than four companies a side, campaign-terrain blending or an objective system: none exist yet.
 - Any new third-party asset needs its license recorded in `THIRD_PARTY_NOTICES.md` (and `docs/DATA_SOURCES.md` for geodata), with a copy of the license if required.
-- If you add a feature, add or extend a headless test where the rule allows it, and update the screenshot/docs if the visible game changes.
+- If you add a feature, add or extend a headless test where the rule allows it, and update the screenshot/docs if the visible game changes. (`docs/screenshots/campaign-map.png` and `docs/screenshots/battle.png` are the reference screenshots.)
+- Battle balance and AI are first-slice quality. Do not present the Q/all-attack convenience order as a substitute for real orders or an AI player; keep battle claims conservative.
 - Keep the project runnable at every commit: build + tests should pass before calling work done.
