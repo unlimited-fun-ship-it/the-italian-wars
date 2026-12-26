@@ -1,0 +1,163 @@
+# Modding plan — content packs, total conversions and the engine boundary
+
+Status: **working plan**, night shift 2026-12-26. See [README.md](README.md) for open decisions and the plan index.
+
+## Table of contents
+
+1. [What a mod is](#1-what-a-mod-is)
+2. [Current mod route (v1.10.0)](#2-current-mod-route-v1100)
+3. [Target mod model](#3-target-mod-model)
+4. [Manifest schema (draft)](#4-manifest-schema-draft)
+5. [Content domains and stability](#5-content-domains-and-stability)
+6. [Load order and overrides](#6-load-order-and-overrides)
+7. [Runtime boundary and safety](#7-runtime-boundary-and-safety)
+8. [Assets, provenance and licences](#8-assets-provenance-and-licences)
+9. [Saves and compatibility](#9-saves-and-compatibility)
+10. [Walkthrough: a hypothetical mod](#10-walkthrough-a-hypothetical-mod)
+11. [Milestones and acceptance](#11-milestones-and-acceptance)
+12. [Index of schemas and tables](#12-index-of-schemas-and-tables)
+
+## 1. What a mod is
+
+Three kinds of modification, in order of support:
+
+1. **Content pack** — data and assets only: a scenario, renamed powers/provinces, new buildings/units/characters, maps, portraits, UI theme, music. No engine C++ changes.
+2. **Total conversion** — a full game/mod built on the engine: many content domains replaced, possibly new rules. Prefer data packs; source forks are the fallback until rule hooks/scripts cover it.
+3. **Source fork** — a copy of the repository with C++ changes. Valid today; gets harder to merge as the engine changes. Tools should make forks/builds easier, not pretend they are data mods.
+
+## 2. Current mod route (v1.10.0)
+
+Everything beyond assets currently requires a source fork: province names/owners/incomes, faction names/colours, unit types/stats, building definitions, starting characters and many UI strings are in C++/headers. That is the main thing Phase 1-3 of the engine plan changes.
+
+Tools available now: `tools/iwmod.py` (build/test/package/doctor/storage/save inspect, mod scaffolding), `tools/iwmod_gui.py` (Mod Studio), plus art/audio/map generators. Native mod loading of content/asset packs is **planned**, not yet implemented. A `mods/` scaffold created now is a manifest and folder layout for the upcoming loader; engine loading must not be claimed until Phase 3 lands.
+
+## 3. Target mod model
+
+```
+mods/
+  my-mod/
+    mod.json            manifest
+    data/
+      scenario.json     scenario metadata
+      powers.json
+      provinces.json
+      buildings.json
+      units.json
+      characters.json
+      events.json
+      localization/en.json
+    assets/
+      portraits/...  ui/...  models/...  audio/...
+    scripts/            optional, sandboxed later
+    README.md
+```
+
+A mod is a directory with a manifest; a **pack** is a read-only archive of the same tree. The engine loads base content, then mods in order. A mod must be safe to load with unknown/extra files; it must validate before touching the world state.
+
+## 4. Manifest schema (draft)
+
+See `mod.schema.json` (shipped with the tools plan) for the machine-readable draft.
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `schema_version` | int | yes | Manifest schema version (start at 1) |
+| `id` | string (lowercase slug) | yes | Stable mod id used in logs/save metadata |
+| `title` | string | yes | Human name |
+| `version` | string | yes | Mod version (semver-ish) |
+| `engine_version` | string range/semver | yes | Engine version the mod targets |
+| `description` | string | no | Short summary |
+| `authors` | array | no | Names/handles; no private contact details |
+| `license` | string | yes | Mod's own licence (must allow redistribution of its content) |
+| `dependencies` | array of mod ids/versions | no | Load-order prerequisites |
+| `load_after`/`load_before` | arrays | no | Optional ordering hints |
+| `data` | array of data pack paths | no | JSON/CSV data files |
+| `assets` | array of asset roots | no | Overlay asset directories |
+| `content` | object | no | Inline data or references for small mods |
+| `save_id` | string | no | Stable namespace for saves; defaults to id |
+| `provenance` | object | no | Asset sources/licences summary |
+| `experimental` | bool | no | Warn users; not loaded by default? |
+
+Validation rules: unique id; version/engine grammar; dependency cycles; no path traversal (`..`, absolute paths); duplicate asset mappings are errors unless explicitly an override; unknown top-level fields warn in tolerant mode; referenced files must exist.
+
+## 5. Content domains and stability
+
+| Domain | Stable ID examples | Data needed | Stability promise |
+|---|---|---|---|
+| Scenario | `italy_1508` | name, year/season, map, powers, victory | Stable once Phase 1 lands |
+| Power | `france`, `venice`, `papal`, `spain` | name, adjective, colours, crest, capital, army names | Stable keys; display names localisable |
+| Province | `piedmont`, `lombardy`, ... | name, settlement, income, garrison, owner, seed, buildings, adjacency | Stable keys; map geometry separate |
+| Building | `market`, `walls`, `barracks` | name, description, levels, costs, turns, effects | New buildings possible once effects are data-driven |
+| Unit/company | `pike`, `sword`, `crossbow`, `horse` | name, type, stats, costs, battle role, model/icon | New types subject to battle-engine support |
+| Character | `charles_damboise`, ... | name, gender, birth year, command, traits, ancillaries, family, portrait | New characters/lines once characters are data |
+| Trait/ancillary | `bold`, `cautious`, ... | name, description, command/morale effect | Effects data-driven in Phase 2/3 |
+| Event | `...` | trigger, conditions, effects, text | Later phase |
+| Localisation | keys | per-language strings | Later phase; ASCII fallback keys |
+
+## 6. Load order and overrides
+
+Proposed deterministic order:
+
+1. Base game content.
+2. Mods in dependency order (topological), tie-broken by manifest order then id.
+3. Within a mod: base data → mod data → asset overlay; later wins for the same record field.
+4. Explicit removals/`replace` markers if needed; validation reports overrides.
+5. No numeric-ID assumptions: content is keyed by stable string ids, converted to runtime indices at load. This protects saves and compatibility.
+
+## 7. Runtime boundary and safety
+
+- Mods are data first. No arbitrary native code from untrusted mods by default.
+- If a scripting layer is added, define a sandbox and deterministic order; document which rules can be changed and when. Scripts must be optional and validated.
+- All actions go through engine commands with validation; mods should not mutate `World` directly.
+- Loading is transactional: validate all content into temporary structures; only swap in on success. A bad mod must not leave a half-loaded world or corrupt a save.
+- Save metadata may record active mod ids/versions for warnings; the base format should remain readable without the mod if practical. Save compatibility across mod versions is a documented best-effort, not automatic for arbitrary rule changes.
+
+## 8. Assets, provenance and licences
+
+- Every mod must declare its licence and asset sources. No Total War/REX/M2EX assets, no reverse-engineered data.
+- Compatible asset licences for the current project: original/CC0/public domain/OFL for fonts/permissive placeholder art; check compatibility with the engine's CC BY-NC-SA if assets are non-commercial/share-alike.
+- Asset manifest records path, creator/source, licence, and modifications. `iwmod` validation should report missing provenance fields for assets (warn first, error later).
+- Third-party game assets remain the property of their owners; a converter does not make them distributable. This is a core reason conversion is gated.
+- Original UI/audio generators remain the default; mods may replace or add assets.
+
+## 9. Saves and compatibility
+
+- Use stable string ids in data; runtime numeric indices are an internal representation. Save conversion maps old keys.
+- Mods should carry a `save_id`/version; saves could record it in a future save header. Adding that field is a format change (bump save version).
+- Base-game saves should continue to load without mods; a save with mod-added content loaded without the mod should fail with a clear "missing content" message rather than silently corrupt.
+- Engine test suite should include a mod fixture loaded/unloaded to prove the base tests still pass.
+
+## 10. Walkthrough: a hypothetical mod
+
+Target after Phase 2/3 (not yet runnable today):
+
+1. `python3 tools/iwmod.py new-mod \"Florence Ascendant\" --id florence-ascendant`
+2. Edit `mods/florence-ascendant/data/powers.json` to add/replace a power and `provinces.json` to add Florence as a province.
+3. `python3 tools/iwmod.py validate-mod florence-ascendant`
+4. `python3 tools/iwmod.py build --mod florence-ascendant` (loader integration comes in Phase 3)
+5. `python3 tools/iwmod.py run --mod florence-ascendant` (planned CLI flag; current game has no `--mod` yet)
+6. `python3 tools/iwmod.py inspect-save` to check the resulting save.
+
+The current night-shift implementation provides steps 1 and 3 for manifest/data existence and step 6 for base saves; engine loading is not wired yet and will be documented as such.
+
+## 11. Milestones and acceptance
+
+| Milestone | Output | Acceptance |
+|---|---|---|
+| M1 manifest scaffold/validator | CLI `new-mod`, `validate-mod`; schema; sample manifest | Manifest errors are actionable; no engine change required |
+| M2 scenario/power loader | Data files + loader + tests | Base game equivalent; mod changes power name/colour/capital |
+| M3 province/building/unit content | Content tables + loaders + tests | Base tests pass; a mod adds a building or unit within engine limits |
+| M4 asset overlay | `--mod` + icon/portrait/UI/audio lookup + tests | Mod UI asset override visible; missing asset falls back |
+| M5 total-conversion seed | sample mod using many domains; guide | A new modder can follow the guide end to end |
+| M6 save/mod metadata | save version with active mod info; validation | Missing content produces a clear error; base saves still load |
+
+## 12. Index of schemas and tables
+
+| Index | Location |
+|---|---|
+| Manifest field table | [4](#4-manifest-schema-draft) |
+| Content domains table | [5](#5-content-domains-and-stability) |
+| Load-order rules | [6](#6-load-order-and-overrides) |
+| Licence/provenance rules | [8](#8-assets-provenance-and-licences) |
+| Milestones | [11](#11-milestones-and-acceptance) |
+| Converters and gating | [CONVERSION_PLAN.md](CONVERSION_PLAN.md) |
+| Tools and schema file | [TOOLS_PLAN.md](TOOLS_PLAN.md) |

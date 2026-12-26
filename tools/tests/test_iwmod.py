@@ -1,0 +1,110 @@
+"""Tests for the iwmod CLI and IW Mod Studio helpers (standard library only)."""
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+IW = ROOT / "tools" / "iwmod.py"
+spec = importlib.util.spec_from_file_location("iwmod", IW)
+iwmod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(iwmod)
+
+
+class IwmodTests(unittest.TestCase):
+    def test_version_from_cmake(self):
+        self.assertRegex(iwmod.version_from_cmake(), r"^\d+\.\d+\.\d+$")
+
+    def test_engine_version_ranges(self):
+        self.assertEqual(iwmod.engine_version_ok(">=1.0.0 <2.0.0", "1.11.0")[0], True)
+        self.assertEqual(iwmod.engine_version_ok("<1.0.0", "1.11.0")[0], False)
+        self.assertEqual(iwmod.engine_version_ok(">=1.11.0", "1.10.0")[0], False)
+        self.assertEqual(iwmod.engine_version_ok("=1.10.0", "1.10.0")[0], True)
+        self.assertEqual(iwmod.engine_version_ok("garbage", "1.10.0")[0], False)
+
+    def test_save_v1_parser(self):
+        text = """ITALIAN_WARS_SAVE 1
+player 0
+turn 1
+season 0
+year 1508
+result 0
+treasury 100 100 100 100
+province 0 0 7
+army 0 9 1 1
+"""
+        parsed = iwmod.parse_save_text(text)
+        self.assertEqual(parsed["format_version"], 1)
+        self.assertEqual(parsed["armies"][0]["strength"], 9)
+        self.assertEqual(len(parsed["provinces"]), 1)
+
+    def test_save_v8_parser_round_trip(self):
+        text = """ITALIAN_WARS_SAVE 8
+player 0
+turn 2
+season 1
+year 1508
+result 0
+reason
+treasury 120 100 100 100
+province 0 0 7 1 0 0 -1 0 0
+character 0 0 1462 4 1 0 1 0 -1 -1 4 Charles d'Amboise|Cautious,Bold|Spyglass|
+army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0|0
+"""
+        parsed = iwmod.parse_save_text(text)
+        self.assertEqual(parsed["format_version"], 8)
+        army = parsed["armies"][0]
+        self.assertEqual(army["companies"], [3, 2, 2, 2])
+        self.assertEqual(army["general_id"], 0)
+        self.assertEqual(army["siege_target"], 0)
+        self.assertEqual(parsed["characters"][0]["name"], "Charles d'Amboise")
+        self.assertEqual(parsed["provinces"][0]["market"], 1)
+        self.assertEqual(iwmod.summarize_save(parsed)["season"], "Summer")
+
+    def test_bad_save_rejected(self):
+        with self.assertRaises(ValueError):
+            iwmod.parse_save_text("not a save")
+        with self.assertRaises(ValueError):
+            iwmod.parse_save_text("ITALIAN_WARS_SAVE 99\nplayer 0\n")
+
+    def test_mod_scaffold_and_validate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mod = iwmod.scaffold_mod(Path(tmp), "test-mod", "Test Mod")
+            report = iwmod.validate_mod(mod)
+            self.assertTrue(report["ok"], report)
+            # A manifest file path validates the same mod.
+            self.assertTrue(iwmod.validate_mod(mod / "mod.json")["ok"])
+            manifest = json.loads((mod / "mod.json").read_text())
+            manifest["engine_version"] = "<1.0.0"
+            (mod / "mod.json").write_text(json.dumps(manifest), encoding="utf-8")
+            report = iwmod.validate_mod(mod)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("engine_version" in e for e in report["errors"]))
+
+    def test_manifest_path_safety(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mod = iwmod.scaffold_mod(Path(tmp), "escape-mod", "Escape")
+            manifest = json.loads((mod / "mod.json").read_text())
+            manifest["data"] = ["../outside"]
+            (mod / "mod.json").write_text(json.dumps(manifest), encoding="utf-8")
+            report = iwmod.validate_mod(mod)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("escapes" in e or "does not exist" in e for e in report["errors"]))
+
+    def test_capabilities_json(self):
+        result = subprocess.run([sys.executable, str(IW), "capabilities", "--json"],
+                                cwd=str(ROOT), capture_output=True, text=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertIn("inspect-save", data["commands"])
+        self.assertIn("8", [str(v) for v in data["save_versions"]])
+
+    def test_example_mod_validates(self):
+        report = iwmod.validate_mod(ROOT / "tools" / "iw_examples" / "sample-mod")
+        self.assertTrue(report["ok"], report)
+
+
+if __name__ == "__main__":
+    unittest.main()

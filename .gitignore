@@ -8,3 +8,6 @@ compile_commands.json
 *.d
 /campaign-map.png
 dist/
+
+__pycache__/
+*.pyc

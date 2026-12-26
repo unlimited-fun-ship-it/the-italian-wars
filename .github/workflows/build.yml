@@ -25,6 +25,22 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test modding tools
+        run: python3 -m unittest discover -s tools/tests -v
+
+      - name: Validate the example mod
+        run: python3 tools/iwmod.py validate-mod tools/iw_examples/sample-mod
+
+      - name: CLI capabilities and doctor (JSON smoke)
+        run: |
+          python3 tools/iwmod.py capabilities --json > /dev/null
+          python3 tools/iwmod.py doctor --json > /dev/null
+
   windows-cross:
     runs-on: ubuntu-latest
     steps:

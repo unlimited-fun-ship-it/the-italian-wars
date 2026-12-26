@@ -1,0 +1,42 @@
+# Tools
+
+Helpers for building, packaging, generating assets and (from v1.11.0) running the modding workflow. See [docs/plans/TOOLS_PLAN.md](../docs/plans/TOOLS_PLAN.md) for the full plan and [docs/plans/README.md](../docs/plans/README.md) for the night-shift plan index.
+
+## Quick start
+
+```sh
+python3 tools/iwmod_gui.py                 # IW Mod Studio (desktop GUI, needs Tk)
+python3 tools/iwmod.py doctor              # check toolchain/disk/build dirs
+python3 tools/iwmod.py status              # version, git, builds, save
+python3 tools/iwmod.py build --target both # Linux + Windows cross build
+python3 tools/iwmod.py test                # headless ctest suite
+python3 tools/iwmod.py inspect-save        # summarise the campaign save
+python3 tools/iwmod.py storage             # disk and /tmp report
+```
+
+## Tool index
+
+| Tool | Purpose |
+|---|---|
+| `iwmod.py` | CLI: doctor, status, configure, build, test, package, run, inspect-save, storage, new-mod, validate-mod, gui, capabilities |
+| `iwmod_gui.py` | IW Mod Studio / auto-build GUI (Tkinter; wraps the CLI) |
+| `mod.schema.json` | Draft mod manifest schema |
+| `iw_examples/sample-mod/` | Example content-pack manifest (validation only; engine loading planned) |
+| `tests/test_iwmod.py` | Tool tests (`python3 -m unittest discover -s tools/tests -v`) |
+| `build_art.py`, `build_audio.py`, `build_italy_map.py`, `build_title_art.py` | Original asset generators |
+| `build_windows.sh` | MinGW-w64 cross build script (also used by CI) |
+| `install_linux_desktop.sh` | Installs a local Linux copy and desktop/menu entry |
+
+## Agent/automation notes
+
+- `python3 tools/iwmod.py capabilities --json` describes commands, save versions and tool paths.
+- `doctor`, `status`, `storage`, `inspect-save` and `validate-mod` support `--json`.
+- `iwmod` does not push to git or GitHub; it only builds/tests/packages locally.
+- Never put tokens, personal data or credentials in manifests, logs or commits. `tools` and `docs/plans` are shared files.
+
+## Current limits (v1.11.0)
+
+- Content/mod loading in the engine is **planned, not implemented**. `new-mod` scaffolds a manifest and folders; `validate-mod` validates it; the game does not read these yet. A source fork remains the working route for gameplay changes.
+- The GUI edits no content yet; in-GUI content editing/editor is planned.
+- Total War/REX/Rome Remastered converters are gated (no reverse engineering/no Total War assets under current constraints); see [docs/plans/CONVERSION_PLAN.md](../docs/plans/CONVERSION_PLAN.md).
+- `/tmp` storage is reported, not auto-managed except for owned audit/night patterns; see the storage policy in the tools plan.
