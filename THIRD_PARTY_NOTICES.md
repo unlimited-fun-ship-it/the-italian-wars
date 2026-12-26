@@ -28,6 +28,13 @@ The Italian Wars' own code, writing, models, textures, UI and audio are licensed
 - `tools/build_italy_map.py` uses NumPy (BSD-3-Clause), SciPy (BSD-3-Clause) and Shapely (BSD-3-Clause) when regenerating the map header. These packages are not shipped with the game and do not affect the game's licence.
 - The Natural Earth GeoJSON is downloaded from the Natural Earth Vector repository at generation time; it is not committed.
 
+## Original 2D art
+
+- Files: `assets/ui/crest_france.png`, `crest_venice.png`, `crest_papal.png`, `crest_spain.png`, `icon_pikes.png`, `icon_swords.png`, `icon_crossbows.png`, `icon_cavalry.png`.
+- Source: drawn from scratch by `tools/build_art.py` (Pillow used for development reproduction). No downloaded images, clip-art or third-party art. The art is stylised, not a reproduction of specific historical coats of arms.
+- Licence: original project work, CC BY-NC-SA 4.0 + the source-availability requirement in [LICENSE](LICENSE). See [docs/ART.md](docs/ART.md).
+- 3D campaign/battle art is built procedurally in `src/main.cpp`; the crest PNGs are also used there as billboards.
+
 ## Original audio
 
 - Files: `assets/audio/title_theme.wav`, `campaign_theme.wav`, `battle_theme.wav`, `battle_horn.wav`, `ui_click.wav`.

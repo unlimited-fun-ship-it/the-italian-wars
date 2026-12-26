@@ -14,11 +14,11 @@
 
 ## Status
 
-**v0.7.0 — multiple field armies, power choice, campaign, battles, saves and original audio.** The game opens on a **power-selection screen**: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, multiple field armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A power can raise up to four living hosts; a new host must be raised at a free capital, and two friendly hosts cannot stack in one province. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`). **Original music and sound effects** now play on the title, campaign and battle screens, with a mute toggle.
+**v0.8.0 — multiple field armies, power choice, campaign, battles, saves, and original 2D/3D art and audio.** The game opens on a **power-selection screen** with original heraldic crests: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, multiple field armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A power can raise up to four living hosts; a new host must be raised at a free capital, and two friendly hosts cannot stack in one province. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`). **Original heraldic crests and company icons** now appear on the power cards, top bars, 3D army/battle banners and the battle company panel. **Original music and sound effects** play on the title, campaign and battle screens, with a mute toggle.
 
 A manual Xvfb smoke test verified choosing Venice on the start screen, starting the Venetian campaign with the correct colour, capital and army, moving the Royal Host off Milan, raising **The Royal Host II** at the now-free Milan and seeing it selected, both pre-battle paths (Fight Battle and Auto-Resolve), a full battle to victory with a campaign return, End Turn and the AI toast, F5 save, End Turn, and F9 loading the saved spring 1508 state. Under Xvfb the audio device initialized and **M** produced the expected "Sound off." toast; playback was not audibly evaluated. `--no-audio` disables audio. Headless tests cover all four powers, save/load, the campaign rules, the battle simulation and the campaign/battle handoff.
 
-Still to come for Release 1: agents/sieges, battle depth and the final art/asset pass. See [docs/DESIGN.md](docs/DESIGN.md).
+Still to come for Release 1: agents/sieges, battle depth, settings/packaging and final 3D model/animation polish. See [docs/DESIGN.md](docs/DESIGN.md).
 
 This is a free/gratis, source-available game. See [Licence](#licence).
 
@@ -125,6 +125,12 @@ xvfb-run -a -s "-screen 0 1600x900x24" \
     --screenshot docs/screenshots/campaign-map.png --select 1
 ```
 
+## Art
+
+All visuals are original. The four power crests and the pike/sword/crossbow/horse company icons are generated from scratch by [`tools/build_art.py`](tools/build_art.py) and committed under `assets/ui/`. They are used on the power-selection cards, campaign and battle top bars, 3D army and battle banners, and the battle selected-company panel; if a texture is missing the client falls back to its earlier procedural circles and text. The 3D world — map terrain and water, low-poly towns, army banners, soldiers, battle terrain, crest billboards and shaders — is built procedurally in C++.
+
+No downloaded images, heraldry clip-art, stock art, Total War art or AI image generators are used. See [docs/ART.md](docs/ART.md) for the assets, where they appear, and regeneration.
+
 ## Music and sound
 
 All music and sound effects are original, synthesized from scratch by [`tools/build_audio.py`](tools/build_audio.py): a title theme, campaign theme, battle theme, a battle horn and a UI click. There are no samples, stock tracks, soundfonts or third-party audio files. The WAVs are committed under `assets/audio/` and are covered by the same licence as the other original assets.
@@ -137,7 +143,7 @@ The title theme plays while choosing a power, the campaign theme on the map, and
 ctest --test-dir build --output-on-failure
 ```
 
-The headless tests cover deterministic world loading, all four playable powers with their capitals and victory/defeat conditions, province ownership, the Italian province graph, movement, auto-resolved attacks, multiple armies (raising, reinforcing, no stacking, replacement AI hosts), the AI turn, seasonal turns, income, victory/defeat, save/load round-trips (v2 and legacy v1) and malformed-save rejection, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff. Audio playback is device-dependent and is not part of the headless tests; `tools/build_audio.py` regenerates the WAVs.
+The headless tests cover deterministic world loading, all four playable powers with their capitals and victory/defeat conditions, province ownership, the Italian province graph, movement, auto-resolved attacks, multiple armies (raising, reinforcing, no stacking, replacement AI hosts), the AI turn, seasonal turns, income, victory/defeat, save/load round-trips (v2 and legacy v1) and malformed-save rejection, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff. Art/audio loading is client-side and not part of the headless tests; both generators are in `tools/`. Audio playback is device-dependent and is not part of the headless tests; `tools/build_audio.py` regenerates the WAVs.
 
 Two test executables are built: `italian-wars_tests` (campaign) and `italian-wars_battle_tests` (battle).
 
@@ -154,8 +160,9 @@ tests/              Headless campaign and battle tests
 tools/              The map-generation script (Natural Earth coastline -> header)
 assets/fonts/       DejaVu fonts (third-party, licensed separately)
 assets/audio/       Original synthesized music and sound effects
-tools/              Map generator, audio generator, data provenance
-docs/               Design, audio, data sources, clean-room notes, screenshots
+assets/ui/          Original faction crests and company icons (PNG)
+tools/              Map, audio and art generators; data provenance
+docs/               Design, art, audio, data sources, clean-room notes, screenshots
 CMakeLists.txt      C++20 + raylib build, tests
 ```
 
@@ -168,10 +175,10 @@ The first release is planned as a small, complete game:
 - 3D real-time battles: pike blocks, shot, horse and artillery in formation; flanking, morale, charges, routs, terrain; auto-resolve available.
 - Campaign/battle handoff: a player attack can be fought or auto-resolved; losses and province ownership return to the campaign.
 - Save/load for the campaign.
-- Original low-poly art, original music/sound and UI; no Total War assets.
+- Original low-poly 3D art, original 2D crest/icon art, original music/sound and UI; no Total War assets.
 - Public source under the licence below.
 
-Current gaps toward that release: the battle layer is a first slice (four companies, four types, no artillery, no siege), there are no agents or siege battles, and a final art/asset pass is still open.
+Current gaps toward that release: the battle layer is a first slice (four companies, four types, no artillery, no siege), there are no agents or siege battles, there is no settings screen or release archive yet, and the 3D models/animations remain low-poly procedural first-pass.
 
 See [docs/DESIGN.md](docs/DESIGN.md) and [docs/INSPIRATION.md](docs/INSPIRATION.md), and read [AGENTS.md](AGENTS.md) before making changes.
 

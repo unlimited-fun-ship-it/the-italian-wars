@@ -43,6 +43,11 @@ struct Fonts {
     bool loaded = false;
 };
 
+struct ArtState {
+    Texture2D crests[4] = {};
+    Texture2D icons[4] = {};
+};
+
 struct CameraRig {
     Vector3 target = {0.0f, 1.7f, 0.0f};
     float yaw = -0.42f;
@@ -100,6 +105,7 @@ struct TerrainScene {
 
 Fonts g_fonts;
 AudioState g_audio;
+ArtState g_art;
 TerrainScene g_scene;
 std::string g_asset_root = "assets";
 
@@ -154,6 +160,55 @@ void load_fonts() {
     g_fonts.loaded = true;
 }
 
+
+
+void load_art() {
+    const char* crest_names[4] = {"france", "venice", "papal", "spain"};
+    const char* icon_names[4] = {"pikes", "swords", "crossbows", "cavalry"};
+    for (int i = 0; i < 4; ++i) {
+        g_art.crests[i] = LoadTexture((g_asset_root + "/ui/crest_" + crest_names[i] + ".png").c_str());
+        g_art.icons[i] = LoadTexture((g_asset_root + "/ui/icon_" + icon_names[i] + ".png").c_str());
+        if (IsTextureValid(g_art.crests[i])) {
+            SetTextureFilter(g_art.crests[i], TEXTURE_FILTER_BILINEAR);
+        }
+        if (IsTextureValid(g_art.icons[i])) {
+            SetTextureFilter(g_art.icons[i], TEXTURE_FILTER_BILINEAR);
+        }
+    }
+}
+
+void unload_art() {
+    for (int i = 0; i < 4; ++i) {
+        if (IsTextureValid(g_art.crests[i])) UnloadTexture(g_art.crests[i]);
+        if (IsTextureValid(g_art.icons[i])) UnloadTexture(g_art.icons[i]);
+        g_art.crests[i] = Texture2D{};
+        g_art.icons[i] = Texture2D{};
+    }
+}
+
+bool draw_crest(int faction, float center_x, float center_y, float size) {
+    if (faction < 0 || faction >= 4 || !IsTextureValid(g_art.crests[faction])) {
+        return false;
+    }
+    const Texture2D& texture = g_art.crests[faction];
+    DrawTexturePro(texture,
+                   Rectangle{0.0f, 0.0f, static_cast<float>(texture.width), static_cast<float>(texture.height)},
+                   Rectangle{center_x - size * 0.5f, center_y - size * 0.5f, size, size},
+                   Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+    return true;
+}
+
+bool draw_unit_icon(int type, float center_x, float center_y, float size) {
+    if (type < 0 || type >= 4 || !IsTextureValid(g_art.icons[type])) {
+        return false;
+    }
+    const Texture2D& texture = g_art.icons[type];
+    DrawTexturePro(texture,
+                   Rectangle{0.0f, 0.0f, static_cast<float>(texture.width), static_cast<float>(texture.height)},
+                   Rectangle{center_x - size * 0.5f, center_y - size * 0.5f, size, size},
+                   Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+    return true;
+}
 
 void init_audio() {
     if (g_audio.ready) {
@@ -700,7 +755,7 @@ void draw_town(const World& world, const Province& province, Color faction) {
     }
 }
 
-void draw_army(const World& world, const Army& army, bool selected) {
+void draw_army(const World& world, const Army& army, bool selected, const CameraRig& rig) {
     const Color color = to_color(world.factions[static_cast<std::size_t>(army.faction)].color);
     const float base_y = terrain_height_at(world, army.pos.x, army.pos.z);
     const Vector3 base{army.pos.x, base_y, army.pos.z};
@@ -714,6 +769,9 @@ void draw_army(const World& world, const Army& army, bool selected) {
     const float pole_top = pole_base.y + 4.8f;
     DrawCylinderEx(pole_base, Vector3{pole_base.x, pole_top, pole_base.z}, 0.06f, 0.04f, 5, Color{45, 39, 30, 255});
     DrawCube(Vector3{pole_base.x - 0.55f, pole_top - 0.55f, pole_base.z}, 1.05f, 0.72f, 0.05f, color);
+    if (IsTextureValid(g_art.crests[army.faction])) {
+        DrawBillboard(rig.camera, g_art.crests[army.faction], Vector3{pole_base.x, pole_top + 0.95f, pole_base.z}, 1.35f, WHITE);
+    }
 }
 
 void draw_selected_marker(const World& world, const Province& province) {
@@ -906,10 +964,12 @@ void draw_top_bar(const World& world, int width) {
     DrawRectangle(0, 0, width, 2, Color{5, 8, 9, 255});
 
     const Vector2 crest_center{38.0f, 38.0f};
-    DrawCircleV(crest_center, 21.0f, Color{9, 14, 16, 255});
-    DrawCircleV(crest_center, 18.0f, faction_color);
-    DrawRing(crest_center, 19.0f, 21.5f, 0.0f, 360.0f, 48, kAmber);
-    draw_text_centered(g_fonts.serif, std::string(1, faction.name[0]), crest_center.x, crest_center.y - 14.0f, 23.0f, kInkText);
+    if (!draw_crest(world.player_faction, crest_center.x, crest_center.y, 48.0f)) {
+        DrawCircleV(crest_center, 21.0f, Color{9, 14, 16, 255});
+        DrawCircleV(crest_center, 18.0f, faction_color);
+        DrawRing(crest_center, 19.0f, 21.5f, 0.0f, 360.0f, 48, kAmber);
+        draw_text_centered(g_fonts.serif, std::string(1, faction.name[0]), crest_center.x, crest_center.y - 14.0f, 23.0f, kInkText);
+    }
 
     draw_text(g_fonts.serif, "THE ITALIAN WARS", Vector2{72.0f, 10.0f}, 22.0f, kSand, 1.8f);
     draw_text(g_fonts.sans, faction.name, Vector2{74.0f, 45.0f}, 15.0f, faction_color, 0.5f);
@@ -1060,6 +1120,8 @@ struct BattleScreenInfo {
     std::string defender_name;
     std::string attacker_faction;
     std::string defender_faction;
+    int attacker_faction_id = 0;
+    int defender_faction_id = 1;
     Color attacker_color = WHITE;
     Color defender_color = WHITE;
 };
@@ -1142,7 +1204,7 @@ Model build_battle_terrain(const Battlefield& field, Shader shader) {
     return model;
 }
 
-void draw_battle_unit(const Battle& battle, const BattleUnit& unit, Color color, bool selected) {
+void draw_battle_unit(const Battle& battle, const BattleUnit& unit, Color color, bool selected, const CameraRig& rig, int crest_faction) {
     const float base = battle.field.height_at(unit.x, unit.z);
     if (selected) {
         DrawCircle3D(Vector3{unit.x, base + 0.15f, unit.z}, 3.1f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmberBright);
@@ -1207,6 +1269,9 @@ void draw_battle_unit(const Battle& battle, const BattleUnit& unit, Color color,
     DrawCylinderEx(banner_base, Vector3{banner_base.x, banner_base.y + 4.5f, banner_base.z}, 0.055f, 0.035f, 5,
                    Color{48, 40, 30, 255});
     DrawCube(Vector3{banner_base.x - 0.52f, banner_base.y + 3.9f, banner_base.z}, 1.02f, 0.66f, 0.06f, color);
+    if (crest_faction >= 0 && crest_faction < 4 && IsTextureValid(g_art.crests[crest_faction])) {
+        DrawBillboard(rig.camera, g_art.crests[crest_faction], Vector3{banner_base.x, banner_base.y + 5.2f, banner_base.z}, 1.5f, WHITE);
+    }
 }
 
 int battle_pick_unit_screen(const Battle& battle, const CameraRig& rig, Vector2 mouse, float radius) {
@@ -1351,11 +1416,13 @@ void draw_battle_top_bar(const Battle& battle, const BattleScreenInfo& info, int
     DrawRectangle(0, 0, width, 2, Color{5, 8, 9, 255});
 
     const Vector2 crest_center{38.0f, 38.0f};
-    DrawCircleV(crest_center, 21.0f, Color{9, 14, 16, 255});
-    DrawCircleV(crest_center, 18.0f, info.attacker_color);
-    DrawRing(crest_center, 19.0f, 21.5f, 0.0f, 360.0f, 48, kAmber);
-    draw_text_centered(g_fonts.serif, info.attacker_faction.empty() ? "?" : std::string(1, info.attacker_faction[0]),
-                       crest_center.x, crest_center.y - 14.0f, 23.0f, kInkText);
+    if (!draw_crest(info.attacker_faction_id, crest_center.x, crest_center.y, 48.0f)) {
+        DrawCircleV(crest_center, 21.0f, Color{9, 14, 16, 255});
+        DrawCircleV(crest_center, 18.0f, info.attacker_color);
+        DrawRing(crest_center, 19.0f, 21.5f, 0.0f, 360.0f, 48, kAmber);
+        draw_text_centered(g_fonts.serif, info.attacker_faction.empty() ? "?" : std::string(1, info.attacker_faction[0]),
+                           crest_center.x, crest_center.y - 14.0f, 23.0f, kInkText);
+    }
 
     draw_text(g_fonts.serif, "THE ITALIAN WARS", Vector2{72.0f, 10.0f}, 22.0f, kSand, 1.8f);
     draw_text(g_fonts.sans, info.title, Vector2{74.0f, 45.0f}, 14.0f, kAmber, 1.0f);
@@ -1402,6 +1469,9 @@ void draw_battle_selected_panel(const Battle& battle, int selected, int height) 
     }
     const BattleUnit& unit = battle.units[static_cast<std::size_t>(selected)];
     const Color side = unit.side == BattleSide::Player ? Color{86, 125, 196, 255} : Color{186, 86, 72, 255};
+    if (!draw_unit_icon(static_cast<int>(unit.type), panel.x + panel.width - 58.0f, panel.y + 60.0f, 78.0f)) {
+        // The text alone remains readable when the optional icon asset is missing.
+    }
     draw_text(g_fonts.sans_bold, unit.side == BattleSide::Player ? "YOUR COMPANY" : "ENEMY COMPANY", Vector2{x, y}, 10.0f, side, 1.2f);
     draw_text(g_fonts.serif, unit.name, Vector2{x, y + 17.0f}, 25.0f, kSand, 0.3f);
     const std::string line = std::string(battle_unit_type_name(unit.type)) + "   -   " +
@@ -1584,7 +1654,7 @@ void run_battle_screen(Battle& battle, const BattleScreenInfo& info) {
                 continue;
             }
             const Color color = unit.side == BattleSide::Player ? info.attacker_color : info.defender_color;
-            draw_battle_unit(battle, unit, color, unit.id == selected);
+            draw_battle_unit(battle, unit, color, unit.id == selected, rig, unit.side == BattleSide::Player ? info.attacker_faction_id : info.defender_faction_id);
         }
         EndMode3D();
 
@@ -1656,6 +1726,8 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     info.defender_faction = world.factions[static_cast<std::size_t>(target.owner)].name;
     info.attacker_color = to_color(world.factions[static_cast<std::size_t>(army.faction)].color);
     info.defender_color = to_color(world.factions[static_cast<std::size_t>(target.owner)].color);
+    info.attacker_faction_id = army.faction;
+    info.defender_faction_id = target.owner;
 
     BattleSetup setup;
     setup.attacker_strength = army.strength;
@@ -1792,10 +1864,12 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
         const float crest_x = rect.x + (layout.compact ? 34.0f : 44.0f);
         const float crest_y = rect.y + (layout.compact ? 46.0f : 66.0f);
         const float crest_r = layout.compact ? 16.0f : 22.0f;
-        DrawCircleV(Vector2{crest_x, crest_y}, crest_r, faction);
-        DrawRing(Vector2{crest_x, crest_y}, crest_r + 1.0f, crest_r + 3.5f, 0.0f, 360.0f, 40, chosen ? kAmberBright : Fade(faction, 0.8f));
-        draw_text_centered(g_fonts.serif, std::string(1, card.name[0]), crest_x, crest_y - crest_r * 0.62f,
-                           layout.compact ? 19.0f : 26.0f, kInkText);
+        if (!draw_crest(i, crest_x, crest_y, layout.compact ? 58.0f : 82.0f)) {
+            DrawCircleV(Vector2{crest_x, crest_y}, crest_r, faction);
+            DrawRing(Vector2{crest_x, crest_y}, crest_r + 1.0f, crest_r + 3.5f, 0.0f, 360.0f, 40, chosen ? kAmberBright : Fade(faction, 0.8f));
+            draw_text_centered(g_fonts.serif, std::string(1, card.name[0]), crest_x, crest_y - crest_r * 0.62f,
+                               layout.compact ? 19.0f : 26.0f, kInkText);
+        }
 
         const float text_x = rect.x + (layout.compact ? 64.0f : 80.0f);
         draw_text(g_fonts.serif, card.name, Vector2{text_x, rect.y + (layout.compact ? 22.0f : 34.0f)},
@@ -1923,6 +1997,7 @@ int main(int argc, char** argv) {
     const bool screenshot_mode = !screenshot_path.empty();
 
     load_fonts();
+    load_art();
     if (!screenshot_mode && !no_audio) {
         init_audio();
     }
@@ -1933,6 +2008,7 @@ int main(int argc, char** argv) {
         player_faction = run_start_screen();
         if (player_faction < 0) {
             close_audio();
+            unload_art();
             UnloadFont(g_fonts.serif);
             UnloadFont(g_fonts.sans);
             UnloadFont(g_fonts.sans_bold);
@@ -2232,7 +2308,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
             const Army& army = world.armies[static_cast<std::size_t>(i)];
             if (army.strength > 0) {
-                draw_army(world, army, i == selected_army);
+                draw_army(world, army, i == selected_army, rig);
             }
         }
         if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
@@ -2306,6 +2382,7 @@ int main(int argc, char** argv) {
     UnloadShader(g_scene.terrain_shader);
     UnloadShader(g_scene.water_shader);
     close_audio();
+    unload_art();
     UnloadFont(g_fonts.serif);
     UnloadFont(g_fonts.sans);
     UnloadFont(g_fonts.sans_bold);
