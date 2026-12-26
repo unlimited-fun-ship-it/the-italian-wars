@@ -1,10 +1,14 @@
-# The Italian Wars — Release 1 (v1.0.0)
+# The Italian Wars — Release 1 (v1.0.1)
 
 **A small, complete, original 3D historical grand-strategy game for Linux, set in Italy in spring 1508.**
 
-This is a free/gratis, source-available Release 1. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
+This is a free/gratis, source-available Release 1. v1.0.1 adds the Windows x86_64 build and cleans up the terminology: "host" was only ever an archaic word for a field army; the game has no separate general/commander entity. Starting armies are now named The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
 
 ## What is in Release 1
+
+### Terminology
+
+Armies are abstract field forces. There are no general/commander units: an army is one banner, a name, a strength value and a province. Old wording called a field army a "host"; that wording has been replaced with "army". Existing v2 saves that contain old names still load; new campaigns use The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army.
 
 ### Campaign
 
@@ -12,7 +16,7 @@ This is a free/gratis, source-available Release 1. It is licensed under **CC BY-
 - A **3D campaign map** of the Italian mainland built on a real Natural Earth coastline with stylised Alpine/Apennine relief, 160 x 160 cells, custom lit/fogged terrain and animated water shaders, 3D low-poly settlements, army banners, borders, labels and camera/picking.
 - **Choose your power** on a start screen (France, Venice, Papal States or Spain); the other three are AI.
 - Turn-based campaign: one move per army per season; march to adjacent friendly provinces; attack adjacent enemy provinces; income; four seasons and a changing year; Muster at the capital; AI phase on End Turn; victory by taking all three enemy capitals; defeat if your own capital falls.
-- **Multiple field armies:** each power may have up to four living hosts; at most one friendly host per province; Muster reinforces a host at the capital or raises a new strength-4 host at a free capital; new hosts get numbered names; no stacking.
+- **Multiple field armies:** each power may have up to four living armies; at most one friendly army per province; Muster reinforces an army at the capital or raises a new strength-4 army at a free capital; new armies get numbered names; no stacking.
 - **Save/load:** F5 saves and F9 loads `~/.local/share/italian-wars/campaign.save`. The file format is `ITALIAN_WARS_SAVE 2` (every army's faction, strength, province, moves and name) and loads legacy v1 saves. Malformed saves are rejected without replacing the current campaign.
 - **Audio:** original synthesized title, campaign and battle music, a battle horn and UI click; M mutes; `--no-audio` starts silently.
 - **Original 2D/3D art:** original faction crests and company icons plus procedural low-poly 3D terrain, settlements, soldiers, horse, banners, shaders and crest billboards. No downloaded art, Total War assets or AI-generated images.
@@ -31,14 +35,26 @@ This is a free/gratis, source-available Release 1. It is licensed under **CC BY-
 - 1600 x 900 reference layout; start screen and campaign UI also checked at 1024 x 640.
 - Original 2D crest/icon art and procedural 3D art; original sound/music.
 - Public source, CMake build, headless tests (`world_tests`, `battle_tests`), design/art/audio/data-source/clean-room notes, third-party notices.
-- Source and Linux x86_64 binary archives are attached to the GitHub release for this version; the source archive is produced from the tagged tree and the binary archive from the clean Release build.
+- Source, Linux x86_64 and Windows x86_64 archives are attached to the GitHub release for this version; the source archive is produced from the tagged tree and the binary archives from the Release builds. Linux desktop shortcut: run `./tools/install_linux_desktop.sh`.
+
+## Windows build
+
+The Windows x86_64 build is cross-compiled with MinGW-w64 (`g++-mingw-w64-x86-64`):
+
+```sh
+./tools/build_windows.sh
+```
+
+It produces `build-windows/italian-wars.exe` (GUI subsystem, static C++/GCC runtime, icon/version resource) and copies `assets/` beside it. The Windows archive attached to this release contains the exe and assets; unzip it and run `italian-wars.exe`. Saves go to `%APPDATA%\italian-wars\campaign.save`.
+
+The Windows build was smoke-tested under Wine 9 (launched, displayed the campaign and saved a screenshot). It has not been run on a native Windows installation; MSVC is not supported/tested.
 
 ## Not in Release 1 (post-release roadmap)
 
 - Agents, sieges, diplomacy and naval movement.
 - Artillery, additional company types, campaign-province heightfield blending, battle objectives/deployment, a stronger battle AI, more control over formations/cohesion.
-- An AI that proactively raises multiple hosts; currently the AI replaces a lost last host but does not raise a second host while it has one.
-- Army merging/reorganisation inside a province; currently one host per province.
+- An AI that proactively raises multiple armies; currently the AI replaces a lost last army but does not raise a second army while it has one.
+- Army merging/reorganisation inside a province; currently one army per province.
 - Player auto-resolve inside an already-started battle, in-battle retreat and battle saving.
 - Settings screen, volume sliders, key rebinding, save slots/autosave.
 - Final sculpted 3D models/animation polish; 3D art is original low-poly procedural geometry. The 2D crests/icons are a finished small art pass.
@@ -69,14 +85,14 @@ Controls and mechanics are documented in [README.md](README.md); design notes ar
 ## Verification
 
 - Headless tests: `ctest --test-dir build --output-on-failure` — 2/2 passed (`world_tests`, `battle_tests`). They cover map/province data, all four powers, victory/defeat conditions, movement, auto-resolve, multiple armies (raise, reinforce, no stacking, AI replacement), seasons/income, save/load v2 and legacy v1, malformed saves, battle setup/orders/outcomes/determinism and the campaign/battle handoff.
-- Manual Xvfb smoke tests: start screen and Venice start; campaign actions; both pre-battle paths; a full 3D battle to victory and return to campaign with Verona captured; End Turn and AI toast; F5 save / F9 load; raising a second host at a free capital; audio-device initialisation with the "Sound off." mute toast. Start screen and campaign UI were also checked at 1024 x 640. Audio playback was not audibly evaluated; the audio device initialised under Xvfb.
+- Manual Xvfb smoke tests: start screen and Venice start; campaign actions; both pre-battle paths; a full 3D battle to victory and return to campaign with Verona captured; End Turn and AI toast; F5 save / F9 load; raising a second army at a free capital; audio-device initialisation with the "Sound off." mute toast. Start screen and campaign UI were also checked at 1024 x 640. Audio playback was not audibly evaluated; the audio device initialised under Xvfb. The Windows build was smoke-tested under Wine 9 (campaign screenshot; no native Windows test).
 - Not yet automated: the client's rendering/input and audio playback are tested manually; the headless rule tests do not use raylib.
 
 ## Known limitations and honesty notes
 
 - Historical accuracy is at the level of mainstream historical war games, not a simulation: Tuscany/Florence is grouped under the Papal sphere for the four-power setup; the mainland is compressed to twelve provinces; islands and several historical powers/events are omitted.
-- The battle layer is a first slice: company blocks rather than individual soldiers with full formation/cohesion simulation; a seeded rolling battlefield rather than campaign-province terrain; no artillery or objectives; AI is simple and does not proactively raise second hosts.
-- The campaign has one stack per province and no merging. The AI is simple. The player can exploit multiple hosts against an AI that usually has one.
+- The battle layer is a first slice: company blocks rather than individual soldiers with full formation/cohesion simulation; a seeded rolling battlefield rather than campaign-province terrain; no artillery or objectives; AI is simple and does not proactively raise second armies.
+- The campaign has one stack per province and no merging. The AI is simple. The player can exploit multiple armies against an AI that usually has one.
 - Art is original but deliberately low-poly/procedural; audio is synthesized loops. No sculpted models or recorded voice/music.
 - The game is Linux-focused and has been developed/tested on Linux Mint. Other platforms are not tested.
 - "The Italian Wars" is a descriptive working title; if it conflicts with an existing product, the title can change without changing the setting or code.

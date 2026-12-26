@@ -256,6 +256,48 @@ def icon_cavalry():
     print("wrote icon_cavalry.png")
 
 
+def game_icon():
+    """A four-colour roundel used for the window, desktop shortcut and .exe."""
+    size = 512
+    n = size * S
+    img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = n / 2
+    r = n * 0.46
+    d.ellipse((c - r, c - r, c + r, c + r), fill=rgba(DARK))
+    d.ellipse((c - r * 0.97, c - r * 0.97, c + r * 0.97, c + r * 0.97), outline=rgba(DARK_GOLD), width=int(4 * S))
+    d.ellipse((c - r * 0.91, c - r * 0.91, c + r * 0.91, c + r * 0.91), outline=rgba(GOLD), width=int(8 * S))
+    inner = r * 0.83
+    box = (c - inner, c - inner, c + inner, c + inner)
+    # top-left France, top-right Venice, bottom-right Spain, bottom-left Papal.
+    d.pieslice(box, 180, 270, fill=(54, 96, 178, 255))
+    d.pieslice(box, 270, 360, fill=(46, 120, 112, 255))
+    d.pieslice(box, 0, 90, fill=(160, 50, 48, 255))
+    d.pieslice(box, 90, 180, fill=(148, 124, 70, 255))
+    d.ellipse((c - inner, c - inner, c + inner, c + inner), outline=rgba(LIGHT_GOLD), width=int(4 * S))
+    # gold dividing arms, slimmed toward the centre
+    bar = inner * 0.055
+    d.rectangle((c - bar, c - inner, c + bar, c + inner), fill=rgba(GOLD))
+    d.rectangle((c - inner, c - bar, c + inner, c + bar), fill=rgba(GOLD))
+    # central four-pointed star
+    for radius, color in ((inner * 0.31, DARK_GOLD), (inner * 0.25, LIGHT_GOLD), (inner * 0.17, GOLD)):
+        pts = []
+        for i in range(8):
+            a = math.tau * i / 8.0 - math.pi / 2.0
+            rr = radius if i % 2 == 0 else radius * 0.36
+            pts.append((c + math.cos(a) * rr, c + math.sin(a) * rr))
+        d.polygon(pts, fill=rgba(color))
+    # shield rim and gloss
+    gloss = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(gloss)
+    gd.ellipse((c - r * 0.78, c - r * 0.82, c + r * 0.18, c - r * 0.18), fill=(255, 255, 255, 18))
+    img = Image.alpha_composite(img, gloss)
+    img = img.resize((size, size), Image.Resampling.LANCZOS)
+    img.save(OUT / "game_icon.png")
+    img.save(OUT / "game_icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    print("wrote game_icon.png and game_icon.ico")
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     crest("france", (54, 96, 178), fleur_de_lis, 1.65)
@@ -266,6 +308,7 @@ def main():
     icon_swords()
     icon_crossbows()
     icon_cavalry()
+    game_icon()
 
 
 if __name__ == "__main__":

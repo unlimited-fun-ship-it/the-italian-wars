@@ -19,6 +19,8 @@ No downloaded images, heraldry clip-art, stock art, Total War art, AI image gene
 | `assets/ui/icon_swords.png` | 128 x 128 | Sword company icon (sword and shield) |
 | `assets/ui/icon_crossbows.png` | 128 x 128 | Crossbow company icon |
 | `assets/ui/icon_cavalry.png` | 128 x 128 | Horse company icon |
+| `assets/ui/game_icon.png` | 512 x 512 | Four-colour game icon: window/taskbar, desktop shortcut |
+| `assets/ui/game_icon.ico` | multi-size ICO | Windows executable resource icon |
 
 ### Where they appear
 
@@ -26,6 +28,7 @@ No downloaded images, heraldry clip-art, stock art, Total War art, AI image gene
 - The campaign top bar and battle top bar use the player's/attacker's crest.
 - The campaign army banners and battle company banners carry the crest as a 3D billboard above the flag.
 - The battle selected-company panel shows the company-type icon.
+- The four-colour roundel is the window/taskbar icon, Linux desktop shortcut icon and embedded Windows `.exe` icon.
 - If a texture file is missing, the game falls back to its earlier procedural circle/letter and text-only UI; the images are not required for the rules or headless tests.
 
 ## Design notes

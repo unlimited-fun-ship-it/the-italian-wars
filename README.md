@@ -14,9 +14,9 @@
 
 ## Status
 
-**v1.0.0 — Release 1.** The game opens on a **power-selection screen** with original heraldic crests: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, multiple field armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A power can raise up to four living hosts; a new host must be raised at a free capital, and two friendly hosts cannot stack in one province. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`). **Original heraldic crests and company icons** now appear on the power cards, top bars, 3D army/battle banners and the battle company panel. **Original music and sound effects** play on the title, campaign and battle screens, with a mute toggle.
+**v1.0.1 — Release 1 (Windows build + terminology cleanup).** The game opens on a **power-selection screen** with original heraldic crests: choose France, Venice, the Papal States or Spain, then run the 3D campaign map and campaign loop — twelve provinces, multiple field armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A power can raise up to four living armies; a new army must be raised at a free capital, and two friendly armies cannot stack in one province. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve. The campaign can be **saved and loaded** (F5 / F9, or `~/.local/share/italian-wars/campaign.save`). **Original heraldic crests and company icons** now appear on the power cards, top bars, 3D army/battle banners and the battle company panel. **Original music and sound effects** play on the title, campaign and battle screens, with a mute toggle.
 
-A manual Xvfb smoke test verified choosing Venice on the start screen, starting the Venetian campaign with the correct colour, capital and army, moving the Royal Host off Milan, raising **The Royal Host II** at the now-free Milan and seeing it selected, both pre-battle paths (Fight Battle and Auto-Resolve), a full battle to victory with a campaign return, End Turn and the AI toast, F5 save, End Turn, and F9 loading the saved spring 1508 state. Under Xvfb the audio device initialized and **M** produced the expected "Sound off." toast; playback was not audibly evaluated. `--no-audio` disables audio. Headless tests cover all four powers, save/load, the campaign rules, the battle simulation and the campaign/battle handoff.
+A manual Xvfb smoke test verified choosing Venice on the start screen, starting the Venetian campaign with the correct colour, capital and army, moving the Royal Army off Milan, raising **The Royal Army II** at the now-free Milan and seeing it selected, both pre-battle paths (Fight Battle and Auto-Resolve), a full battle to victory with a campaign return, End Turn and the AI toast, F5 save, End Turn, and F9 loading the saved spring 1508 state. Under Xvfb the audio device initialized and **M** produced the expected "Sound off." toast; playback was not audibly evaluated. `--no-audio` disables audio. Headless tests cover all four powers, save/load, the campaign rules, the battle simulation and the campaign/battle handoff.
 
 **Release 1 is complete.** Post-release work: agents/sieges/diplomacy/naval, artillery and deeper battle formations, a settings screen, save slots/autosave, stronger AI, and sculpted 3D models/animations. See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the exact included scope and known limitations, and [docs/DESIGN.md](docs/DESIGN.md) for the design notes.
 
@@ -69,7 +69,7 @@ Requirements: C++20 compiler, CMake ≥ 3.20, and network access the first time 
 | Left click a province | Inspect it |
 | **Select Army** (province panel) | Choose the French army in that province |
 | Click an adjacent province | March to a friendly province, or attack an enemy one (attack opens a choice: Fight Battle or Auto-Resolve) |
-| **Muster -35** (capital panel) | At the capital: reinforce a host standing there, or raise a new host (strength 4) if the capital is free and you have fewer than four living armies |
+| **Muster -35** (capital panel) | At the capital: reinforce an army standing there, or raise a new army (strength 4) if the capital is free and you have fewer than four living armies |
 | End Turn | Enemy powers act, income is collected, the season advances |
 | F5 | Save the campaign |
 | F9 | Load the saved campaign |
@@ -79,13 +79,13 @@ Requirements: C++20 compiler, CMake ≥ 3.20, and network access the first time 
 
 At the start screen: **1-4** or click a power card to choose, **Enter** or **BEGIN CAMPAIGN** to start, **Esc** to quit. After starting, the campaign controls above apply; the player's capital is selected initially and the top-left crest shows the chosen power.
 
-Each power starts with one field army and may have up to **four living armies**. Only one friendly army may occupy a province, so a province with a host blocks another from entering it. To raise a second host, march the first away from the capital and use Muster at the now-empty capital; Muster reinforces a host standing at the capital instead. New hosts cost 35 gold and start at strength 4 with no moves that season. A player attack opens a pre-battle panel: **FIGHT BATTLE** enters the real-time 3D battle, **AUTO-RESOLVE** uses the campaign formula, and **CANCEL** leaves the army selected. The keyboard shortcuts in that panel are F (fight), A (auto-resolve) and Esc (cancel). AI attacks are resolved by the headless auto-resolve. If an army is destroyed, the capital can raise a new host with Muster.
+Armies are abstract field forces — the game has no separate general or commander entity, and an army is represented by one banner, a name, a strength value and its position. There are no "host" units: the starting armies are The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army. Each power starts with one field army and may have up to **four living armies**. Only one friendly army may occupy a province, so a province with an army blocks another from entering it. To raise a second army, march the first away from the capital and use Muster at the now-empty capital; Muster reinforces an army standing at the capital instead. New armies cost 35 gold and start at strength 4 with no moves that season. A player attack opens a pre-battle panel: **FIGHT BATTLE** enters the real-time 3D battle, **AUTO-RESOLVE** uses the campaign formula, and **CANCEL** leaves the army selected. The keyboard shortcuts in that panel are F (fight), A (auto-resolve) and Esc (cancel). AI attacks are resolved by the headless auto-resolve. If an army is destroyed, the capital can raise a new army with Muster.
 
 The save file is versioned text (`ITALIAN_WARS_SAVE 2`) and stores the campaign state, not the static map, faction names or colours. It now stores every army (faction, strength, province, moves and name), and still loads old `ITALIAN_WARS_SAVE 1` files, which had exactly one army per power. F5 writes it; F9 loads it and selects the player's capital. If there is no save, F9 reports an error instead of changing the campaign. There is no autosave yet.
 
-![Raising a second host at Milan](docs/screenshots/raising-a-host.png)
+![Raising a second army at Milan](docs/screenshots/raising-a-second-army.png)
 
-The screenshot above shows a second French host raised at Milan after the Royal Host marched to Piedmont. Each living host has its own banner, name, strength and move; the province panel follows the host in the selected province.
+The screenshot above shows a second French army raised at Milan after the Royal Army marched to Piedmont. Each living army has its own banner, name, strength and move; the province panel follows the army in the selected province.
 
 ### Battle controls
 
@@ -106,6 +106,27 @@ The screenshot above shows a second French host raised at Milan after the Royal 
 | Window close | Quit |
 
 The first battle slice has four companies per side, drawn as original procedural low-poly formations: a pike block, a sword company, a crossbow company and a horse company. Pikes are strong against cavalry, cavalry is strong against crossbows, and flank/rear attacks and cavalry charges hit harder. Companies that lose their morale rout; once a side has no effective companies left, the battle ends. Starting the battle paused gives time to read the field and issue orders in Total War-style pause-and-command fashion. The battle terrain is a deterministic rolling field seeded from the encounter; the campaign map's province heightfield is not yet blended into it. Battles are currently available only when the player attacks; auto-resolve is chosen in the pre-battle panel, and there is no in-battle auto-resolve button or retreat yet.
+
+### Windows build
+
+A Windows x86_64 GUI build is produced by cross-compiling with MinGW-w64 from Linux:
+
+```sh
+sudo apt install g++-mingw-w64-x86-64 cmake
+./tools/build_windows.sh
+```
+
+This produces `build-windows/italian-wars.exe` with assets in `build-windows/assets/`. It is a GUI-subsystem executable with the C++/GCC runtime linked statically, so no MinGW DLLs are needed next to it. The executable has a Windows icon/version resource and saves the campaign under `%APPDATA%\italian-wars\campaign.save`. On Windows, unzip the release's Windows archive and run `italian-wars.exe` with the `assets` folder beside it.
+
+The Windows binary is cross-compiled and was smoke-tested under Wine (launch, campaign screenshot); it has not been tested on a native Windows installation. Native MSVC is not supported/tested; use the MinGW build.
+
+### Linux desktop shortcut
+
+```sh
+./tools/install_linux_desktop.sh
+```
+
+This installs the Linux build under `~/Games/italian-wars` and creates **The Italian Wars** desktop shortcut and application-menu entry (`~/.local/share/applications/the-italian-wars.desktop`), using the game's own icon. It is safe to re-run; it copies the binary/assets and replaces the shortcut.
 
 Useful development flags:
 
@@ -143,7 +164,7 @@ The title theme plays while choosing a power, the campaign theme on the map, and
 ctest --test-dir build --output-on-failure
 ```
 
-The headless tests cover deterministic world loading, all four playable powers with their capitals and victory/defeat conditions, province ownership, the Italian province graph, movement, auto-resolved attacks, multiple armies (raising, reinforcing, no stacking, replacement AI hosts), the AI turn, seasonal turns, income, victory/defeat, save/load round-trips (v2 and legacy v1) and malformed-save rejection, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff. Art/audio loading is client-side and not part of the headless tests; both generators are in `tools/`. Audio playback is device-dependent and is not part of the headless tests; `tools/build_audio.py` regenerates the WAVs.
+The headless tests cover deterministic world loading, all four playable powers with their capitals and victory/defeat conditions, province ownership, the Italian province graph, movement, auto-resolved attacks, multiple armies (raising, reinforcing, no stacking, replacement AI armies), the AI turn, seasonal turns, income, victory/defeat, save/load round-trips (v2 and legacy v1) and malformed-save rejection, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff. Art/audio loading is client-side and not part of the headless tests; both generators are in `tools/`. Audio playback is device-dependent and is not part of the headless tests; `tools/build_audio.py` regenerates the WAVs.
 
 Two test executables are built: `italian-wars_tests` (campaign) and `italian-wars_battle_tests` (battle).
 
@@ -157,7 +178,7 @@ src/battle.hpp      Headless real-time battle model (no raylib)
 src/battle.cpp      Battlefield, units, orders, morale, melee/missile, routs, result
 src/main.cpp        raylib client: start screen, campaign map, 3D battle screen, UI, camera, input
 tests/              Headless campaign and battle tests
-tools/              Map, audio and 2D art generators; data provenance
+tools/              Map/audio/art generators; Windows cross-build and Linux desktop installers; data provenance
 assets/fonts/       DejaVu fonts (third-party, licensed separately)
 assets/audio/       Original synthesized music and sound effects
 assets/ui/          Original faction crests and company icons (PNG)
@@ -168,7 +189,7 @@ RELEASE_NOTES.md    Release 1 scope, verification and known limitations
 
 ## Release 1
 
-Release 1 is a small, complete game. Included:
+Release 1 is a small, complete game; v1.0.1 adds the Windows build and terminology cleanup. Included:
 
 - 3D campaign map from day one (no 2D fallback), with visible terrain, provinces, settlements, armies and borders.
 - Turn-based campaign: choose one of four powers, move multiple armies, muster, collect income, resolve or fight battles, win by taking the enemy capitals.
@@ -176,9 +197,9 @@ Release 1 is a small, complete game. Included:
 - Campaign/battle handoff: a player attack can be fought or auto-resolved; losses and province ownership return to the campaign.
 - Save/load for the campaign (v2 format; v1 saves accepted).
 - Original low-poly 3D art, original 2D crest/icon art, original music/sound and UI; no Total War assets.
-- Public source under the licence below.
+- Public source under the licence below; Linux and Windows x86_64 builds.
 
-**Not in Release 1** (post-release): agents, sieges, diplomacy, naval movement; artillery and deeper formation/cohesion mechanics; proactively multi-host AI; a settings screen; sculpted 3D models and animations; autosave/save slots. The full scope, verification record and limitations are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
+**Not in Release 1** (post-release): agents, sieges, diplomacy, naval movement; artillery and deeper formation/cohesion mechanics; proactively multi-army AI; a settings screen; sculpted 3D models and animations; autosave/save slots. The full scope, verification record and limitations are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
 See [docs/DESIGN.md](docs/DESIGN.md) and [docs/INSPIRATION.md](docs/INSPIRATION.md), and read [AGENTS.md](AGENTS.md) before making changes.
 

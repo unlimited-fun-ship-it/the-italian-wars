@@ -250,8 +250,8 @@ int main() {
         CHECK(!world.result_reason.empty());
     }
 
-    // Field armies: move the only host off the capital, raise a second one,
-    // reinforce it, and refuse to stack two hosts in the same province.
+    // Field armies: move the only army off the capital, raise a second one,
+    // reinforce it, and refuse to stack two armies in the same province.
     {
         World world = make_world();
         int own_neighbour = -1;
@@ -276,14 +276,14 @@ int main() {
         CHECK(new_army.province == world.factions[0].capital_province);
         CHECK(new_army.strength == kMusterGain);
         CHECK(new_army.moves_left == 0);
-        CHECK(new_army.name == "The Royal Host II");
+        CHECK(new_army.name == "The Royal Army II");
         CHECK(can_muster(world, 0));
         const std::string reinforce_message = muster_army(world, 0);
         CHECK(!reinforce_message.empty());
         CHECK(world.armies.back().strength == kMusterGain * 2);
         CHECK(world.armies.size() == 5);
 
-        // End the season, then try to march the new host onto the first one.
+        // End the season, then try to march the new army onto the first one.
         end_turn(world);
         const std::string stack_message = order_army_move(world, static_cast<int>(world.armies.size()) - 1, own_neighbour);
         CHECK(!stack_message.empty());
@@ -296,7 +296,7 @@ int main() {
         std::string error;
         CHECK(deserialize_world(serialized, loaded, error));
         CHECK(loaded.armies.size() == 5);
-        CHECK(loaded.armies.back().name == "The Royal Host II");
+        CHECK(loaded.armies.back().name == "The Royal Army II");
         CHECK(loaded.armies.back().strength == kMusterGain * 2);
         CHECK(loaded.armies.back().moves_left == 0);
         CHECK(serialize_world(loaded) == serialized);
@@ -313,14 +313,14 @@ int main() {
                 continue;
             }
             if (line.rfind("army ", 0) == 0) {
-                if (line.find("The Royal Host II") != std::string::npos) {
+                if (line.find("The Royal Army II") != std::string::npos) {
                     continue;  // v1 had one army per faction
                 }
-                const std::size_t name_pos = line.find(" The Royal Host");
+                const std::size_t name_pos = line.find(" The Royal Army");
                 if (name_pos != std::string::npos) {
                     line.erase(name_pos);
                 }
-                const std::size_t serene_pos = line.find(" The Serene Host");
+                const std::size_t serene_pos = line.find(" The Venetian Army");
                 if (serene_pos != std::string::npos) {
                     line.erase(serene_pos);
                 }
@@ -328,7 +328,7 @@ int main() {
                 if (papal_pos != std::string::npos) {
                     line.erase(papal_pos);
                 }
-                const std::size_t spanish_pos = line.find(" The Spanish Host");
+                const std::size_t spanish_pos = line.find(" The Spanish Army");
                 if (spanish_pos != std::string::npos) {
                     line.erase(spanish_pos);
                 }
@@ -427,7 +427,7 @@ int main() {
     }
 
     // An AI that loses its last field army can raise a replacement at its
-    // capital; an AI with a living army does not raise a second host.
+    // capital; an AI with a living army does not raise a second army.
     {
         World world = make_world();
         int enemy_army = -1;
@@ -442,7 +442,7 @@ int main() {
         run_ai_turn(world);
         bool raised = false;
         for (const std::string& event : world.last_events) {
-            if (event.find("raised a new host") != std::string::npos) {
+            if (event.find("raised a new army") != std::string::npos) {
                 raised = true;
             }
         }

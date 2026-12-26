@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(italian-wars VERSION 1.0.0 LANGUAGES CXX)
+project(italian-wars VERSION 1.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -26,9 +26,23 @@ if(ITALIAN_WARS_BUILD_GAME)
     )
     FetchContent_MakeAvailable(raylib)
 
+    if(WIN32)
+        enable_language(RC)
+        configure_file("${CMAKE_SOURCE_DIR}/assets/win/italian-wars.rc.in" "${CMAKE_BINARY_DIR}/italian-wars.rc" @ONLY)
+    endif()
+
     add_executable(italian-wars src/main.cpp)
     target_link_libraries(italian-wars PRIVATE italian_wars_core raylib)
     target_compile_options(italian-wars PRIVATE -Wall -Wextra)
+    if(WIN32)
+        target_sources(italian-wars PRIVATE "${CMAKE_BINARY_DIR}/italian-wars.rc")
+    endif()
+    if(MINGW)
+        # Portable Windows build: GUI subsystem (no console window on double
+        # click) with the C++/GCC runtimes linked in, so no MinGW DLLs are
+        # needed next to the .exe.
+        target_link_options(italian-wars PRIVATE -mwindows -static -static-libgcc -static-libstdc++)
+    endif()
     if(CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
         target_compile_options(italian-wars PRIVATE -O2)
     endif()

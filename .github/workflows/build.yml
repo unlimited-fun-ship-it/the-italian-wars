@@ -24,3 +24,21 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  windows-cross:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MinGW cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake g++-mingw-w64-x86-64
+
+      - name: Cross-build Windows GUI executable
+        run: ./tools/build_windows.sh
+
+      - name: Check executable
+        run: |
+          file build-windows/italian-wars.exe
+          x86_64-w64-mingw32-objdump -p build-windows/italian-wars.exe | grep 'DLL Name'

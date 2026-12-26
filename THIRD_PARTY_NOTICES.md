@@ -30,7 +30,7 @@ The Italian Wars' own code, writing, models, textures, UI and audio are licensed
 
 ## Original 2D art
 
-- Files: `assets/ui/crest_france.png`, `crest_venice.png`, `crest_papal.png`, `crest_spain.png`, `icon_pikes.png`, `icon_swords.png`, `icon_crossbows.png`, `icon_cavalry.png`.
+- Files: `assets/ui/crest_france.png`, `crest_venice.png`, `crest_papal.png`, `crest_spain.png`, `icon_pikes.png`, `icon_swords.png`, `icon_crossbows.png`, `icon_cavalry.png`, `game_icon.png`, `game_icon.ico`.
 - Source: drawn from scratch by `tools/build_art.py` (Pillow used for development reproduction). No downloaded images, clip-art or third-party art. The art is stylised, not a reproduction of specific historical coats of arms.
 - Licence: original project work, CC BY-NC-SA 4.0 + the source-availability requirement in [LICENSE](LICENSE). See [docs/ART.md](docs/ART.md).
 - 3D campaign/battle art is built procedurally in `src/main.cpp`; the crest PNGs are also used there as billboards.

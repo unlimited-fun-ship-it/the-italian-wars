@@ -41,10 +41,10 @@ const char* kFactionNames[kFactionCount] = {
 };
 
 const char* kArmyNames[kFactionCount] = {
-    "The Royal Host",
-    "The Serene Host",
+    "The Royal Army",
+    "The Venetian Army",
     "The Papal Guard",
-    "The Spanish Host",
+    "The Spanish Army",
 };
 
 const Rgb kFactionColors[kFactionCount] = {
@@ -182,7 +182,7 @@ std::string roman_numeral(int number) {
     return out.empty() ? "I" : out;
 }
 
-// New hosts at a capital get a numbered name so they remain distinguishable.
+// New armies at a capital get a numbered name so they remain distinguishable.
 std::string next_army_name(const World& world, int faction) {
     const std::string base = kArmyNames[faction];
     int count = 0;
@@ -417,10 +417,10 @@ bool can_muster(const World& world, int faction) {
     }
     const int at_capital = find_army_in_province(world, capital.id, faction);
     if (at_capital >= 0) {
-        // Reinforce the host standing at the capital.
+        // Reinforce the army standing at the capital.
         return world.armies[static_cast<std::size_t>(at_capital)].strength < kMaxArmyStrength;
     }
-    // The capital is free: raise a new host if the faction is under its
+    // The capital is free: raise a new army if the faction is under its
     // field-army limit.
     return living_armies(world, faction) < kMaxArmies;
 }
@@ -449,7 +449,7 @@ std::string muster_army(World& world, int faction) {
     f.treasury -= kMusterCost;
     world.armies.push_back(std::move(army));
     evaluate_result(world);
-    return f.name + " raised a new host at " + capital.name + ".";
+    return f.name + " raised a new army at " + capital.name + ".";
 }
 
 namespace {
@@ -510,7 +510,7 @@ std::string resolve_attack(World& world, int attacker_index, int target_province
     std::string message = world.factions[static_cast<std::size_t>(attacker.faction)].name + "'s attack on " +
                           target.name + " was repelled.";
     if (attacker.strength <= 0) {
-        message += " The host was destroyed.";
+        message += " The army was destroyed.";
     }
     return message;
 }
@@ -561,7 +561,7 @@ std::string order_army_move(World& world, int army_index, int target_province) {
     if (target.owner == army.faction) {
         const int other = find_army_in_province(world, target_province, army.faction);
         if (other >= 0 && other != army_index) {
-            return "Another host already holds " + target.name + ".";
+            return "Another army already holds " + target.name + ".";
         }
         army.province = target_province;
         army.pos = army_spot(world, target_province);
@@ -635,7 +635,7 @@ std::string apply_battle_result(World& world, int army_index, int target_provinc
     std::string message = world.factions[static_cast<std::size_t>(army.faction)].name + "'s attack on " +
                           target.name + " was repelled.";
     if (army.strength <= 0) {
-        message += " The host was destroyed.";
+        message += " The army was destroyed.";
     }
     return message;
 }
@@ -728,7 +728,7 @@ void run_ai_turn(World& world) {
             }
         }
         // Only replace a faction that has lost its last field army; an AI
-        // with a living army does not raise a second host proactively.
+        // with a living army does not raise a second army proactively.
         if (world.result == GameResult::Ongoing && living_armies(world, faction) == 0 && can_muster(world, faction)) {
             const std::string event = muster_army(world, faction);
             if (!event.empty()) {

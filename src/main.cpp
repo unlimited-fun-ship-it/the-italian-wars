@@ -177,6 +177,18 @@ void load_art() {
     }
 }
 
+void set_window_icon() {
+    const std::string path = g_asset_root + "/ui/game_icon.png";
+    if (!FileExists(path.c_str())) {
+        return;
+    }
+    Image icon = LoadImage(path.c_str());
+    if (icon.data != nullptr) {
+        SetWindowIcon(icon);
+        UnloadImage(icon);
+    }
+}
+
 void unload_art() {
     for (int i = 0; i < 4; ++i) {
         if (IsTextureValid(g_art.crests[i])) UnloadTexture(g_art.crests[i]);
@@ -1430,8 +1442,8 @@ void draw_battle_top_bar(const Battle& battle, const BattleScreenInfo& info, int
     if (width >= 1280) {
         const std::string matchup = info.attacker_faction + "  vs  " + info.defender_faction;
         draw_text_centered(g_fonts.serif, matchup, static_cast<float>(width) * 0.5f, 12.0f, 19.0f, kSand, 1.0f);
-        const std::string hosts = info.attacker_name + "  vs  " + info.defender_name;
-        draw_text_centered(g_fonts.sans, hosts, static_cast<float>(width) * 0.5f, 44.0f, 13.0f, kSandDim, 0.5f);
+        const std::string forces = info.attacker_name + "  vs  " + info.defender_name;
+        draw_text_centered(g_fonts.sans, forces, static_cast<float>(width) * 0.5f, 44.0f, 13.0f, kSandDim, 0.5f);
     }
 
     const int seconds = static_cast<int>(battle.elapsed);
@@ -1904,7 +1916,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
     draw_text_centered(g_fonts.sans_bold, "BEGIN CAMPAIGN", layout.begin.x + layout.begin.width * 0.5f, layout.begin.y + 14.0f,
                        layout.compact ? 15.0f : 17.0f, kInkText, 1.4f);
 
-    draw_text_centered(g_fonts.sans, "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   -   original game, original assets   v1.0.0",
+    draw_text_centered(g_fonts.sans, "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   -   original game, original assets   v1.0.1",
                        static_cast<float>(width) * 0.5f, layout.compact ? static_cast<float>(height) - 22.0f : 852.0f,
                        layout.compact ? 10.0f : 12.0f, Fade(kSandDim, 0.85f), 0.3f);
 }
@@ -1961,6 +1973,16 @@ int run_start_screen() {
 }
 
 std::string default_save_path() {
+#ifdef _WIN32
+    const char* appdata = std::getenv("APPDATA");
+    if (appdata != nullptr && *appdata != '\0') {
+        return (std::filesystem::path(appdata) / "italian-wars" / "campaign.save").string();
+    }
+    const char* profile = std::getenv("USERPROFILE");
+    if (profile != nullptr && *profile != '\0') {
+        return (std::filesystem::path(profile) / "Saved Games" / "italian-wars" / "campaign.save").string();
+    }
+#endif
     const char* home = std::getenv("HOME");
     if (home != nullptr && *home != '\0') {
         return (std::filesystem::path(home) / ".local" / "share" / "italian-wars" / "campaign.save").string();
@@ -1998,6 +2020,7 @@ int main(int argc, char** argv) {
 
     load_fonts();
     load_art();
+    set_window_icon();
     if (!screenshot_mode && !no_audio) {
         init_audio();
     }
@@ -2389,3 +2412,12 @@ int main(int argc, char** argv) {
     CloseWindow();
     return 0;
 }
+
+#ifdef _WIN32
+// MinGW's GUI-subsystem startup calls WinMain; arguments are available as
+// __argc/__argv without pulling <windows.h> into the raylib client (whose
+// GDI names such as Rectangle and CloseWindow would collide).
+extern "C" int __stdcall WinMain(void*, void*, char*, int) {
+    return main(__argc, __argv);
+}
+#endif
