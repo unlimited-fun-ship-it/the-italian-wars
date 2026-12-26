@@ -24,6 +24,12 @@ Running record of the 2026-12-26/27 night shift (user going to bed; work continu
 - Storage: after the shift `/tmp` used ~5.4 GB of 16 GB (32%); root disk ~73% used / a little over 100 GB free. Our audit/screenshot temp was removed; the large harness/wine/research directories were reported but not touched.
 - Plans: engine/modding/tools/conversion/feature backlog/night log/index written with TOCs and indexes. No engine content loader yet; no legacy converter work (gated); no game save-format change (v8).
 
-**Not started (gated):** any Total War/REX/Rome Remastered format converter; no reverse engineering and no third-party assets.
+**Released:** v1.11.0 (commit 79e116f, tag v1.11.0) — [release v1.11.0](https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.11.0). Installed Linux copy auto-updated from v1.10.0 to v1.11.0; Windows zip staged on Desktop as `italian-wars-1.11.0-windows-x86_64.zip`. Source, Linux and Windows archives now include `tools/` and `docs/plans/`. GitHub Actions: build + windows-cross + new tools job all green on `main` and `v1.11.0`.
+
+**Verification run (v1.11.0):** game build OK; `ctest` 3/3; `python3 -m unittest discover -s tools/tests -v` 9/9; `tools/iwmod.py doctor --json` exit 0; `validate-mod tools/iw_examples/sample-mod` valid (experimental warning); `iwmod.py package` built/tested and wrote all three archives + SHA256SUMS; `tools/iwmod_gui.py --self-test` OK under Xvfb; save inspector read a real v7 save (12 provinces, 4 armies, 45 characters). `share_audit` on the tracked tree: only the two pre-existing third-party font licence email findings.
+
+**Storage after the shift:** root disk ~73% used with >105 GB free; `/tmp` ~5.4 GB of 16 GB (32%). Old 1.10.0 dist archives were removed (dist now holds only v1.11.0); owned audit temp removed. Large non-project `/tmp` entries remain untouched (harness workspaces, Wine prefix, research clones).
+
+**Not started (gated):** any Total War/REX/Rome Remastered format converter; no reverse engineering and no third-party assets. The engine content loader is also not implemented yet; source forks remain the working route. Next engine step: Phase 1 data-driven scenario/powers on a branch.
 
 **User questions recorded:** D1 (revisit no-reverse-engineering/no-Total-War-assets for user-owned legacy mods?) and D2 (engine/mod licence). See [README.md](README.md#open-decisions).
