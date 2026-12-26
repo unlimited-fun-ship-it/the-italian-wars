@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <set>
 #include <string>
 #include <vector>
@@ -292,6 +293,92 @@ int main() {
         CHECK(world.armies[0].strength <= army_before);
         CHECK(world.armies[1].strength <= defender_before);
         CHECK(world.provinces[static_cast<std::size_t>(target)].garrison >= 1);
+    }
+
+    // A non-French player faction can be created and saved.
+    {
+        World world = make_world(2);
+        CHECK(world.player_faction == 2);
+        CHECK(world.factions[2].name == "Papal States");
+        CHECK(world.armies[2].province == 8);
+        CHECK(world.result == GameResult::Ongoing);
+        make_world(99);
+        CHECK(world.player_faction == 2);
+    }
+
+    // Save/load round-trip preserves campaign state; static world data is
+    // rebuilt from the same map and faction tables.
+    {
+        World world = make_world(3);
+        CHECK(world.player_faction == 3);
+        world.turn = 7;
+        world.season = 2;
+        world.year = 1509;
+        world.factions[3].treasury = 77;
+        world.provinces[4].owner = 3;
+        world.provinces[4].garrison = 2;
+        world.armies[0].strength = 4;
+        world.armies[0].province = 10;
+        world.armies[0].moves_left = 0;
+
+        const std::string serialized = serialize_world(world);
+        World loaded;
+        std::string error;
+        CHECK(deserialize_world(serialized, loaded, error));
+        CHECK(error.empty());
+        CHECK(loaded.player_faction == world.player_faction);
+        CHECK(loaded.turn == world.turn);
+        CHECK(loaded.season == world.season);
+        CHECK(loaded.year == world.year);
+        CHECK(loaded.result == world.result);
+        CHECK(loaded.factions[3].treasury == 77);
+        CHECK(loaded.provinces[4].owner == 3);
+        CHECK(loaded.provinces[4].garrison == 2);
+        CHECK(loaded.armies[0].strength == 4);
+        CHECK(loaded.armies[0].province == 10);
+        CHECK(loaded.armies[0].moves_left == 0);
+        CHECK(loaded.factions[3].province_count == 4);
+        int expected_income = 0;
+        for (const Province& province : world.provinces) {
+            if (province.owner == 3) {
+                expected_income += province.income;
+            }
+        }
+        CHECK(loaded.factions[3].income == expected_income);
+        CHECK(serialize_world(loaded) == serialized);
+
+        const std::filesystem::path path = std::filesystem::temp_directory_path() / "italian_wars_test_save.txt";
+        CHECK(save_world_file(world, path.string(), error));
+        World from_file;
+        CHECK(load_world_file(from_file, path.string(), error));
+        CHECK(from_file.turn == 7);
+        CHECK(from_file.armies[0].province == 10);
+        std::error_code remove_error;
+        std::filesystem::remove(path, remove_error);
+
+        // A completed campaign's result and reason survive the round-trip.
+        World finished = make_world();
+        finished.result = GameResult::Victory;
+        finished.result_reason = "Test victory.";
+        World finished_loaded;
+        CHECK(deserialize_world(serialize_world(finished), finished_loaded, error));
+        CHECK(finished_loaded.result == GameResult::Victory);
+        CHECK(finished_loaded.result_reason == "Test victory.");
+    }
+
+    // Malformed saves are rejected rather than partially applied.
+    {
+        World loaded;
+        std::string error;
+        CHECK(!deserialize_world("not a save", loaded, error));
+        CHECK(!error.empty());
+        World world = make_world();
+        std::string text = serialize_world(world);
+        const std::size_t position = text.find("province");
+        if (position != std::string::npos) {
+            text.erase(position, 8);
+            CHECK(!deserialize_world(text, loaded, error));
+        }
     }
 
     if (failures == 0) {

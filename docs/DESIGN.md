@@ -4,7 +4,7 @@
 
 **The Italian Wars** is an original 3D grand-strategy game inspired by the classic historical-war-game formula, set in Italy at the start of the Italian Wars (spring 1508). It is not a Total War remaster, mod, reimplementation or asset kit. No Total War engine code, data, maps, UI, models, audio, names or icons are used. No reverse engineering is done for this project, and "The Broken Shore" is not reused.
 
-The game is being built as a small, complete, free/gratis source-available release: a 3D campaign map from day one, turn-based strategy, and 3D real-time battles. The campaign layer and a first 3D battle slice are playable now. Player attacks open a 3D battle; AI attacks still auto-resolve; there is not yet a player auto-resolve fallback, save/load, faction selection or sound.
+The game is being built as a small, complete, free/gratis source-available release: a 3D campaign map from day one, turn-based strategy, and 3D real-time battles. The campaign layer and a first 3D battle slice are playable now. A player attack opens a choice between fighting the 3D battle and auto-resolving; AI attacks auto-resolve. The campaign can be saved and loaded. Faction selection, multiple armies, sound and the final art pass are still open.
 
 ## Design pillars
 
@@ -60,28 +60,31 @@ The game follows the real period at the level usual for historical war games, no
 
 If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## Current state (v0.3.0)
+## Current state (v0.4.0)
 
 Implemented:
 
 - **3D campaign map** of the Italian mainland at 160 x 160 cells: heightfield terrain, custom lit/fogged terrain shader, animated water plane, 3D low-poly settlements, 3D army banners, land-border lines, orbit/pan/zoom camera, heightfield ray picking.
 - **12 provinces, 4 factions** with homes, colours, income, garrisons, capitals and one army each.
 - **Settlement and region labels** with decluttering and leader lines, capital markers and selection highlight.
-- **Campaign loop:** one move per army per season; march to an adjacent friendly province; attack an adjacent enemy province. Player attacks open a 3D battle; AI attacks use deterministic auto-resolved combat. Capture, garrison and army losses update the campaign.
+- **Campaign loop:** one move per army per season; march to an adjacent friendly province; attack an adjacent enemy province. A player attack opens a pre-battle choice (Fight Battle or Auto-Resolve); AI attacks use deterministic auto-resolved combat. Capture, garrison and army losses update the campaign.
 - **AI phase:** each AI faction attacks the weakest adjacent enemy province when its army is reasonably matched; destroyed armies can be raised again by Muster at the capital; the client reports AI events.
 - **Muster:** at the capital, cost 35 gold for +4 strength (up to 14); a destroyed army can be raised from scratch.
 - **Economy and calendar:** four seasons (spring, summer, autumn, winter), income on End Turn, year advances after winter.
 - **Victory and defeat:** hold all three enemy capitals to win; lose Milan to lose.
-- **UI:** top bar, treasury/income/provinces, province panel, army statistics, Select Army, Muster, End Turn, toast messages, victory/defeat screen with New Campaign.
-- **3D real-time battle (first slice):** a player attack opens a battle screen with a 3D rolling battlefield, four companies per side (pike block, sword company, crossbow company, horse company), original procedural low-poly soldiers and banners, unit selection, move/attack orders, a Q "all attack" convenience order, pause-and-command real time, flank/rear and charge modifiers, missile fire, morale and routs, a 180-second limit, a result screen, and a return to the campaign with losses and province ownership applied.
+- **UI:** top bar, treasury/income/provinces, province panel, army statistics, Select Army, Muster, End Turn, pre-battle choice panel, toast messages, victory/defeat screen with New Campaign, F5 save / F9 load.
+- **3D real-time battle (first slice):** a player attack offers a battle screen with a 3D rolling battlefield, four companies per side (pike block, sword company, crossbow company, horse company), original procedural low-poly soldiers and banners, unit selection, move/attack orders, a Q "all attack" convenience order, pause-and-command real time, flank/rear and charge modifiers, missile fire, morale and routs, a 180-second limit, a result screen, and a return to the campaign with losses and province ownership applied.
 - **Campaign/battle handoff:** `apply_battle_result` applies a fought battle's survival ratios to the attacking army, defender, garrison and province; victory captures the province, defeat leaves it with the defender. AI attacks remain auto-resolved.
-- **Headless tests** for world loading, ownership, adjacency, movement, combat, muster, AI, seasons, income, victory, defeat, campaign/battle handoff, and battle simulation (orders, victory/defeat, determinism). The manual Xvfb smoke test verified selecting an army, attacking Verona, fighting through the battle to victory, continuing to the campaign with Verona captured, End Turn and the AI toast.
+- **Pre-battle choice:** clicking an adjacent enemy province opens a panel with FIGHT BATTLE, AUTO-RESOLVE and CANCEL (keys F, A, Esc). Auto-Resolve uses `order_army_move`; Fight Battle launches the 3D battle. The army stays selected on cancel.
+- **Save/load:** versioned text save `ITALIAN_WARS_SAVE 1` (`serialize_world`/`deserialize_world`, file helpers). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons and army strengths/provinces/moves; static map, names, colours and incomes are rebuilt.
+- **Headless tests** for world loading, ownership, adjacency, movement, combat, muster, AI, seasons, income, victory, defeat, save/load round-trips and malformed-save rejection, campaign/battle handoff, and battle simulation (orders, victory/defeat, determinism). The manual Xvfb smoke test verified the pre-battle choice (both Fight and Auto-Resolve), selecting a company, ordering an attack, fighting to victory, returning to the campaign with Verona captured, End Turn, the AI toast, F5 save, End Turn, and F9 loading the earlier spring 1508 state back.
 
 Not yet implemented (next):
 
-- **Player auto-resolve fallback**; only player attacks currently offer a battle. A pre-battle choice or in-battle auto-resolve is still needed.
+- Faction selection: the player is fixed to France. `make_world(player_faction)` and the save format already support a chosen power; a start screen is still needed.
+- Multiple armies, agents, sieges, diplomacy, naval movement; only one field army per faction and one battle map seed exist.
 - Battle depth: campaign-province terrain blending, objectives, artillery, more than four companies a side, faction-specific unit stats and models, better formation/collision behaviour, a less simple AI, battle sound and music.
-- Save/load, faction selection (the player is fixed to France), multiple armies, agents, sieges, diplomacy, naval movement.
+- Autosave, save slots, load confirmation; F5/F9 use one default file.
 - Sound and music; a proper settings screen.
 - A final art/asset pass for both campaign and battle models.
 
@@ -101,15 +104,28 @@ The generated header is `src/italy_map.hpp`. `tools/build_italy_map.py` regenera
 
 - **Start:** spring 1508, treasury 160 each, player France. Armies: France 9, Venice 8, Papal States 8, Spain 9; all armies begin at their capitals with one move.
 - **Income:** the sum of owned province incomes, collected on End Turn.
-- **Movement:** one move per army per season; only adjacent provinces. Friendly target = march; player attack on an enemy = 3D battle; AI attack on an enemy = auto-resolved attack.
+- **Movement:** one move per army per season; only adjacent provinces. Friendly target = march; player attack on an enemy = pre-battle choice (3D battle or auto-resolve); AI attack on an enemy = auto-resolved attack.
 - **Defense strength:** target garrison plus any defending army in the province.
-- **Auto-resolve (AI attacks):** attack value = attacker strength x (0.80 + 0.40 x roll), defense value = defense strength x (0.82 + 0.40 x roll), rolls derived from turn, season, faction, province, strength and fixed salts. The winner is the higher value. A successful attacker loses some strength, the defender's army is destroyed, the province changes hands and gets a new garrison. A failed attack costs the attacker strength and may reduce the defender. This remains deterministic for tests; it is used for AI attacks and will be the player's auto-resolve fallback.
+- **Auto-resolve:** attack value = attacker strength x (0.80 + 0.40 x roll), defense value = defense strength x (0.82 + 0.40 x roll), rolls derived from turn, season, faction, province, strength and fixed salts. The winner is the higher value. A successful attacker loses some strength, the defender's army is destroyed, the province changes hands and gets a new garrison. A failed attack costs the attacker strength and may reduce the defender. This remains deterministic for tests; it is used for AI attacks and for the player's Auto-Resolve choice in the pre-battle panel.
 - **AI:** each AI faction picks its weakest adjacent enemy province; if army strength x 10 >= defense x 7 it attacks, otherwise it holds. Destroyed AI armies can Muster at their capital.
 - **Muster:** only at the capital, while the faction owns the capital, if the army is at the capital or destroyed, below max strength and treasury >= 35. Cost 35; +4 strength to 14. A destroyed army is raised at the capital with no moves this season.
 - **Victory/defeat:** checked after every action and turn. France wins when it owns Venice, Rome and Naples; loses when it no longer owns Milan.
 - **Turn:** `play_turn` = AI phase then `end_turn` (income, reset moves, advance season; year increments after winter).
 
-## 3D battle layer (first slice, v0.3.0)
+## Save/load
+
+The campaign save is a versioned text file (`ITALIAN_WARS_SAVE 1`). It stores the dynamic state only:
+
+- player faction, turn, season, year, result, result reason;
+- treasury per faction;
+- owner and garrison per province;
+- strength, province and moves-left per army.
+
+The static map, province names/settlements/incomes, faction names/colours/capitals and battle code are rebuilt from the same build. Loading validates the header, counts, calendar, faction/province/army ids and result; malformed saves are rejected without replacing the current campaign. A completed campaign (victory/defeat) round-trips with its result and reason. `make_world(player_faction)` can create a campaign for any of the four powers; the UI does not yet expose a start screen for that.
+
+The default save path is `~/.local/share/italian-wars/campaign.save`. F5 saves and F9 loads; there is no autosave or slot UI yet. Save/load is covered by headless tests (round-trip, file round-trip, defeated/victory result preservation, malformed input).
+
+## 3D battle layer (first slice)
 
 The battle layer is a small, readable 3D fight. The first slice deliberately uses four company types and four companies a side; the target is pike-and-shot warfare, not a clone of any specific game.
 
@@ -120,18 +136,19 @@ Implemented:
 - **Real-time model:** each company moves, selects a target, closes or fires, fights in melee, loses morale and can rout. Enemy companies press the nearest player company. Player companies defend themselves automatically when the enemy comes close and otherwise wait for orders.
 - **Combat:** pikes strong against cavalry, cavalry strong against crossbows, swords strong against crossbows; front/flank/rear multiplier 1.0/1.18/1.4; cavalry charge bonus; crossbows fire every 2.8 seconds within 17 units; melee is continuous damage; morale falls with casualties, flanking and nearby routs. A company that breaks runs and counts as zero effective men for the result. A side with no effective companies loses; at 180 seconds the side with more effective men wins.
 - **Orders and flow:** the battle starts paused; SPACE starts/pauses; left click selects a player company; right click ground moves it; right click (or left click) an enemy attacks it; Q orders all active companies to attack nearest; TAB cycles companies; Esc deselects. The camera orbits with MMB, zooms with the wheel and pans with WASD. A result screen shows victory/defeat and the men kept by each side; CONTINUE returns to the campaign.
+- **Player attack choice:** a player attack first opens a pre-battle panel with FIGHT BATTLE (F), AUTO-RESOLVE (A) and CANCEL (Esc). Auto-Resolve calls the campaign auto-resolve and never creates a battle; Fight Battle starts the 3D battle. There is no separate in-battle auto-resolve button or retreat.
 - **Campaign handoff:** `apply_battle_result` takes the survival fractions from the battle (effective men as a fraction of starting men). A winning attack moves the player's army into the captured province, destroys the defending army, sets a new garrison and updates ownership; a losing attack leaves the province with the defender, reduces the player's army and may destroy it. The campaign's victory/defeat check runs after the handoff. AI attacks still use the auto-resolve formula.
 - **Presentation:** original procedural low-poly soldiers: pike poles, swords/shields, crossbows, horses and riders, coloured banners, a custom battle terrain shader, floating company labels with men bars, a top bar and a selected-company panel. No imported art.
 - **Tests:** headless `battle_tests` cover setup, deterministic outcomes, movement orders, attack orders, a strong-attacker victory and an outmatched defeat; `world_tests` cover applying battle wins and losses to the campaign.
 
 Not yet in the battle slice:
 
-- Player auto-resolve fallback; battle only when the player attacks.
 - Campaign terrain blending, objectives, artillery, multiple maps, faction-specific stats/models, skirmishers, reserves, collisions, a battle AI beyond pressing the nearest enemy.
+- In-battle retreat, auto-resolve, deployment phase and battle save.
 - Battle sound, music, pre-battle deployment, retreats, prisoners, siege battles.
 - Tuning: current outcomes are sensitive to target choice and morale; the Q/nearest attack is convenient but not a substitute for good orders, and balance will change with playtesting.
 
-Release 1 target for the battle layer: a complete land-battle loop with 4+ unit types and several battlefields, pike/shot/horse/artillery formations, cohesion/frontage/arcs, morale, routs, a competent enemy AI, campaign terrain handoff and a player auto-resolve option. Quality of the core formation/morale/flank loop matters more than unit count.
+Release 1 target for the battle layer: a complete land-battle loop with 4+ unit types and several battlefields, pike/shot/horse/artillery formations, cohesion/frontage/arcs, morale, routs, a competent enemy AI, and campaign terrain handoff. Quality of the core formation/morale/flank loop matters more than unit count.
 
 ## Architecture
 
@@ -170,14 +187,17 @@ A small, complete game rather than a demo:
 | Victory/defeat and New Campaign overlay | Done |
 | Campaign UI actions and feedback | Done (manual Xvfb smoke test: select army, attack/verona, End Turn, AI toast) |
 | 3D real-time battle slice and campaign handoff | Done (manual Xvfb test: attack Verona, fight to victory, return to campaign, province captured) |
-| Player auto-resolve fallback | Next |
+| Player auto-resolve choice | Done (pre-battle panel; tested Auto-Resolve and Fight paths) |
+| Save/load | Done (F5/F9, headless round-trip/malformed tests; manual F5 -> End Turn -> F9 test) |
 | Battle depth: terrain, objectives, artillery, more units, stronger AI | Next |
-| Save/load, faction selection, multiple armies | Planned for Release 1 |
+| Faction selection, multiple armies | Next / Release 1 |
 | Sound, final art pass, packaging | Planned for Release 1 |
 
 ## Risks and open questions
 
 - **Battle scope** is the big one: the first slice is intentionally four companies a side. Campaign terrain blending, objectives, artillery and a stronger AI remain. Tune the core formation/morale/flank loop before adding units.
+- **Faction selection** is now unblocked in the model (`make_world(player_faction)` and player id in saves) but needs a start screen. Victory/defeat currently checks all three enemy capitals and the player's own capital; verify each power's start state and capital selection when the screen lands.
+- **Save compatibility:** the versioned text format is simple but must be bumped or migrated when the dynamic campaign state grows (e.g., multiple armies). The map header must match the save's expectations.
 - **Battle balance** is currently sensitive to orders and target selection; Q/all-attack and auto-defend make the first slice playable but are not a substitute for AI or player skill. Re-tune with playtests.
 - **Historical accuracy vs. four-power balance** pulls in different directions. Tuscany is the obvious compromise; the design note records it. If the game later adds a fifth power, the map data and tests need to change.
 - **AI** is intentionally simple (one army, weakest-border heuristic). It is enough to exercise the campaign but not a challenge yet.

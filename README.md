@@ -8,13 +8,15 @@
 
 ![The Italian Wars — 3D battle for Verona](docs/screenshots/battle.png)
 
+![The Italian Wars — choosing to fight or auto-resolve](docs/screenshots/attack-modal.png)
+
 ## Status
 
-**v0.3.0 — campaign and first 3D battle slice.** The 3D campaign map and campaign loop are playable: four powers, twelve provinces, a 3D map of the Italian mainland, moving armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A player attack now opens a **real-time 3D battle**: four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen that returns losses and the province to the campaign. AI attacks still auto-resolve.
+**v0.4.0 — campaign, battle choice and saves.** The 3D campaign map and campaign loop are playable: four powers, twelve provinces, a 3D map of the Italian mainland, moving armies, mustering, an AI turn, seasonal turns, income, and victory/defeat. A player attack opens a **pre-battle choice**: fight a **real-time 3D battle** (four companies a side, pike/sword/crossbow/horse matchups, flank and charge bonuses, morale, routs, pause and orders, and a result screen) or **auto-resolve** it with the campaign formula. A played battle returns losses and the province to the campaign. AI attacks still auto-resolve.
 
-A manual Xvfb smoke test verified Select Army, attacking Verona, selecting a company, ordering an attack, running the battle to a result, returning to the campaign with Verona captured, End Turn and the AI event toast. The headless tests cover the campaign rules, the battle simulation and the campaign/battle handoff.
+The campaign can now be **saved and loaded** (F5 / F9, or the save file at `~/.local/share/italian-wars/campaign.save`). A manual Xvfb smoke test verified the pre-battle choice (both Fight Battle and Auto-Resolve), selecting a company, ordering an attack, running the battle to victory, returning to the campaign with Verona captured, End Turn, the AI event toast, F5 save, End Turn, and F9 loading the saved spring 1508 state back. The headless tests cover the campaign rules, save/load, the battle simulation and the campaign/battle handoff.
 
-Still to come for Release 1: player auto-resolve fallback, save/load, faction selection, multiple armies, sound, and a final art/asset pass. See [docs/DESIGN.md](docs/DESIGN.md).
+Still to come for Release 1: faction selection, multiple armies, battle depth, sound, and a final art/asset pass. See [docs/DESIGN.md](docs/DESIGN.md).
 
 This is a free/gratis, source-available game. See [Licence](#licence).
 
@@ -64,13 +66,17 @@ Requirements: C++20 compiler, CMake ≥ 3.20, and network access the first time 
 | W A S D / arrow keys | Pan |
 | Left click a province | Inspect it |
 | **Select Army** (province panel) | Choose the French army in that province |
-| Click an adjacent province | March to a friendly province, or attack an enemy one (a player attack opens a 3D battle) |
+| Click an adjacent province | March to a friendly province, or attack an enemy one (attack opens a choice: Fight Battle or Auto-Resolve) |
 | **Muster -35** (capital panel) | Spend 35 gold to add 4 strength at Milan |
 | End Turn | Enemy powers act, income is collected, the season advances |
+| F5 | Save the campaign |
+| F9 | Load the saved campaign |
 | Esc | Cancel army orders / clear selection |
 | Window close | Quit |
 
-Armies have one move per season. Player attacks are fought in a real-time 3D battle; AI attacks are resolved by the headless auto-resolve. If an army is destroyed, the capital can raise a new host with Muster.
+Armies have one move per season. A player attack opens a pre-battle panel: **FIGHT BATTLE** enters the real-time 3D battle, **AUTO-RESOLVE** uses the campaign formula, and **CANCEL** leaves the army selected. The keyboard shortcuts in that panel are F (fight), A (auto-resolve) and Esc (cancel). AI attacks are resolved by the headless auto-resolve. If an army is destroyed, the capital can raise a new host with Muster.
+
+The save file is versioned text (`ITALIAN_WARS_SAVE 1`) and stores the campaign state, not the static map, faction names or colours. F5 writes it; F9 loads it and selects the player's capital. If there is no save, F9 reports an error instead of changing the campaign. There is no autosave yet.
 
 ### Battle controls
 
@@ -89,7 +95,7 @@ Armies have one move per season. Player attacks are fought in a real-time 3D bat
 | Continue (after the result) | Return to the campaign with the battle's losses and province result |
 | Window close | Quit |
 
-The first battle slice has four companies per side, drawn as original procedural low-poly formations: a pike block, a sword company, a crossbow company and a horse company. Pikes are strong against cavalry, cavalry is strong against crossbows, and flank/rear attacks and cavalry charges hit harder. Companies that lose their morale rout; once a side has no effective companies left, the battle ends. Starting the battle paused gives time to read the field and issue orders in Total War-style pause-and-command fashion. The battle terrain is a deterministic rolling field seeded from the encounter; the campaign map's province heightfield is not yet blended into it. Battles are currently available only when the player attacks; there is no player auto-resolve button yet.
+The first battle slice has four companies per side, drawn as original procedural low-poly formations: a pike block, a sword company, a crossbow company and a horse company. Pikes are strong against cavalry, cavalry is strong against crossbows, and flank/rear attacks and cavalry charges hit harder. Companies that lose their morale rout; once a side has no effective companies left, the battle ends. Starting the battle paused gives time to read the field and issue orders in Total War-style pause-and-command fashion. The battle terrain is a deterministic rolling field seeded from the encounter; the campaign map's province heightfield is not yet blended into it. Battles are currently available only when the player attacks; auto-resolve is chosen in the pre-battle panel, and there is no in-battle auto-resolve button or retreat yet.
 
 Useful development flags:
 
@@ -113,7 +119,7 @@ xvfb-run -a -s "-screen 0 1600x900x24" \
 ctest --test-dir build --output-on-failure
 ```
 
-The headless tests cover deterministic world loading, province ownership, the Italian province graph, movement, auto-resolved attacks, mustering, the AI turn, seasonal turns, income, victory/defeat, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff.
+The headless tests cover deterministic world loading, province ownership, the Italian province graph, movement, auto-resolved attacks, mustering, the AI turn, seasonal turns, income, victory/defeat, save/load round-trips and malformed-save rejection, the battle simulation (orders, victory/defeat, determinism) and the campaign/battle handoff.
 
 Two test executables are built: `italian-wars_tests` (campaign) and `italian-wars_battle_tests` (battle).
 
@@ -139,12 +145,13 @@ The first release is planned as a small, complete game:
 
 - 3D campaign map from day one (no 2D fallback), with visible terrain, provinces, settlements, armies and borders.
 - Turn-based campaign: move armies, muster, collect income, resolve or fight battles, win by taking the enemy capitals.
-- 3D real-time battles: pike blocks, shot, horse and artillery in formation; flanking, morale, charges, routs, terrain; player auto-resolve still available.
-- Campaign/battle handoff: a player attack opens a battle; losses and province ownership return to the campaign.
+- 3D real-time battles: pike blocks, shot, horse and artillery in formation; flanking, morale, charges, routs, terrain; auto-resolve available.
+- Campaign/battle handoff: a player attack can be fought or auto-resolved; losses and province ownership return to the campaign.
+- Save/load for the campaign.
 - Original low-poly art, sound and UI; no Total War assets.
 - Public source under the licence below.
 
-Current gaps toward that release: the battle layer is a first slice (four companies, four types, no artillery, no player auto-resolve button, no siege), player faction is fixed to France, there is no save/load, and faction selection, sound and the final art pass are still open.
+Current gaps toward that release: the battle layer is a first slice (four companies, four types, no artillery, no siege), player faction is fixed to France, there is no faction-selection screen yet, there is only one field army per faction, and sound and the final art pass are still open.
 
 See [docs/DESIGN.md](docs/DESIGN.md) and [docs/INSPIRATION.md](docs/INSPIRATION.md), and read [AGENTS.md](AGENTS.md) before making changes.
 

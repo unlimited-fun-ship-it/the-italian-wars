@@ -5,6 +5,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <fstream>
+#include <filesystem>
+#include <sstream>
 #include <string>
 #include <utility>
 
@@ -226,7 +229,7 @@ float World::elevation_at_vertex(int ix, int iz) const {
     return elevation[static_cast<std::size_t>(iz * (kMapW + 1) + ix)];
 }
 
-World make_world() {
+World make_world(int player_faction) {
     World world;
 
     world.elevation.resize(static_cast<std::size_t>((kMapW + 1) * (kMapH + 1)));
@@ -312,7 +315,7 @@ World make_world() {
         world.armies.push_back(std::move(army));
     }
 
-    world.player_faction = 0;
+    world.player_faction = (player_faction >= 0 && player_faction < kFactionCount) ? player_faction : 0;
     world.turn = 1;
     world.season = 0;
     world.year = 1508;
@@ -708,6 +711,218 @@ void play_turn(World& world) {
 
 const char* season_name(int season) {
     return kSeasonNames[static_cast<std::size_t>(season % 4)];
+}
+
+
+// Save format v1:
+//   ITALIAN_WARS_SAVE 1
+//   player <faction> / turn / season / year / result / reason <text>
+//   treasury <t0> ... <t3>
+//   province <id> <owner> <garrison>          (12 lines)
+//   army <faction> <strength> <province> <moves> (4 lines)
+std::string serialize_world(const World& world) {
+    std::ostringstream out;
+    out << "ITALIAN_WARS_SAVE 1\n";
+    out << "player " << world.player_faction << "\n";
+    out << "turn " << world.turn << "\n";
+    out << "season " << world.season << "\n";
+    out << "year " << world.year << "\n";
+    out << "result " << static_cast<int>(world.result) << "\n";
+    out << "reason " << world.result_reason << "\n";
+    out << "treasury";
+    for (const Faction& faction : world.factions) {
+        out << ' ' << faction.treasury;
+    }
+    out << "\n";
+    for (const Province& province : world.provinces) {
+        out << "province " << province.id << ' ' << province.owner << ' ' << province.garrison << "\n";
+    }
+    for (const Army& army : world.armies) {
+        out << "army " << army.faction << ' ' << army.strength << ' ' << army.province << ' ' << army.moves_left << "\n";
+    }
+    return out.str();
+}
+
+bool deserialize_world(const std::string& text, World& out, std::string& error) {
+    std::istringstream input(text);
+    std::string line;
+    if (!std::getline(input, line) || line != "ITALIAN_WARS_SAVE 1") {
+        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 1).";
+        return false;
+    }
+
+    int player = 0;
+    int turn = 1;
+    int season = 0;
+    int year = 1508;
+    int result = 0;
+    std::string reason;
+    std::vector<int> treasuries;
+    struct ProvinceSave { int id; int owner; int garrison; };
+    std::vector<ProvinceSave> provinces;
+    struct ArmySave { int faction; int strength; int province; int moves; };
+    std::vector<ArmySave> armies;
+
+    while (std::getline(input, line)) {
+        if (line.empty()) {
+            continue;
+        }
+        std::istringstream row(line);
+        std::string key;
+        row >> key;
+        if (key == "player") {
+            row >> player;
+        } else if (key == "turn") {
+            row >> turn;
+        } else if (key == "season") {
+            row >> season;
+        } else if (key == "year") {
+            row >> year;
+        } else if (key == "result") {
+            row >> result;
+        } else if (key == "reason") {
+            std::string rest;
+            std::getline(row, rest);
+            if (!rest.empty() && rest.front() == ' ') {
+                rest.erase(rest.begin());
+            }
+            reason = rest;
+        } else if (key == "treasury") {
+            int value = 0;
+            while (row >> value) {
+                treasuries.push_back(value);
+            }
+        } else if (key == "province") {
+            ProvinceSave save{};
+            if (!(row >> save.id >> save.owner >> save.garrison)) {
+                error = "Malformed province line.";
+                return false;
+            }
+            provinces.push_back(save);
+        } else if (key == "army") {
+            ArmySave save{};
+            if (!(row >> save.faction >> save.strength >> save.province >> save.moves)) {
+                error = "Malformed army line.";
+                return false;
+            }
+            armies.push_back(save);
+        } else {
+            error = "Unknown save-file key: " + key;
+            return false;
+        }
+    }
+
+    if (player < 0 || player >= kFactionCount) {
+        error = "Save file has an invalid player faction.";
+        return false;
+    }
+    if (turn < 1 || season < 0 || season > 3 || year < 1) {
+        error = "Save file has an invalid calendar.";
+        return false;
+    }
+    if (result < 0 || result > 2) {
+        error = "Save file has an invalid result.";
+        return false;
+    }
+    if (treasuries.size() != static_cast<std::size_t>(kFactionCount)) {
+        error = "Save file has the wrong number of treasuries.";
+        return false;
+    }
+    if (provinces.size() != static_cast<std::size_t>(kProvinceCount)) {
+        error = "Save file has the wrong number of provinces.";
+        return false;
+    }
+    if (armies.size() != static_cast<std::size_t>(kFactionCount)) {
+        error = "Save file has the wrong number of armies.";
+        return false;
+    }
+
+    World world = make_world(player);
+    for (std::size_t i = 0; i < treasuries.size(); ++i) {
+        world.factions[i].treasury = std::max(0, treasuries[i]);
+    }
+    for (const ProvinceSave& save : provinces) {
+        if (save.id < 0 || save.id >= kProvinceCount) {
+            error = "Save file has an invalid province id.";
+            return false;
+        }
+        if (save.owner < 0 || save.owner >= kFactionCount) {
+            error = "Save file has an invalid province owner.";
+            return false;
+        }
+        Province& province = world.provinces[static_cast<std::size_t>(save.id)];
+        province.owner = save.owner;
+        province.garrison = std::max(1, save.garrison);
+    }
+    for (const ArmySave& save : armies) {
+        if (save.faction < 0 || save.faction >= kFactionCount) {
+            error = "Save file has an invalid army faction.";
+            return false;
+        }
+        if (save.province < 0 || save.province >= kProvinceCount) {
+            error = "Save file has an invalid army province.";
+            return false;
+        }
+        Army& army = world.armies[static_cast<std::size_t>(save.faction)];
+        army.province = save.province;
+        army.strength = std::clamp(save.strength, 0, kMaxArmyStrength);
+        army.moves_left = std::clamp(save.moves, 0, 1);
+        army.pos = army_spot(world, save.province);
+    }
+    refresh_faction_totals(world);
+    world.player_faction = player;
+    world.turn = turn;
+    world.season = season;
+    world.year = year;
+    world.result = static_cast<GameResult>(result);
+    world.result_reason = reason;
+    if (world.result == GameResult::Ongoing) {
+        evaluate_result(world);
+    }
+    out = std::move(world);
+    error.clear();
+    return true;
+}
+
+bool save_world_file(const World& world, const std::string& path, std::string& error) {
+    const std::filesystem::path file(path);
+    std::error_code ec;
+    if (!file.parent_path().empty()) {
+        std::filesystem::create_directories(file.parent_path(), ec);
+        if (ec) {
+            error = "Could not create the save directory: " + ec.message();
+            return false;
+        }
+    }
+    std::ofstream output(file, std::ios::binary | std::ios::trunc);
+    if (!output) {
+        error = "Could not open the save file for writing: " + path;
+        return false;
+    }
+    output << serialize_world(world);
+    if (!output) {
+        error = "Could not write the save file: " + path;
+        return false;
+    }
+    error.clear();
+    return true;
+}
+
+bool load_world_file(World& world, const std::string& path, std::string& error) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        error = "No saved campaign found at: " + path;
+        return false;
+    }
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+    World loaded;
+    if (!deserialize_world(buffer.str(), loaded, error)) {
+        return false;
+    }
+    world = std::move(loaded);
+    error.clear();
+    return true;
 }
 
 }  // namespace italianwars

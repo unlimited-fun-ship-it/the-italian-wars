@@ -90,7 +90,7 @@ struct World {
     float elevation_at_vertex(int ix, int iz) const;
 };
 
-World make_world();
+World make_world(int player_faction = 0);
 
 // Coordinates are in world units: x in [-kMapW/2, kMapW/2],
 // z in [-kMapH/2, kMapH/2], y is up.
@@ -126,5 +126,12 @@ void play_turn(World& world);
 void end_turn(World& world);
 
 const char* season_name(int season);
+
+// Campaign save/load. The format is a small versioned text format; static
+// world data (map, names, colours, incomes) is not stored in the file.
+std::string serialize_world(const World& world);
+bool deserialize_world(const std::string& text, World& out, std::string& error);
+bool save_world_file(const World& world, const std::string& path, std::string& error);
+bool load_world_file(World& world, const std::string& path, std::string& error);
 
 }  // namespace italianwars
