@@ -23,6 +23,13 @@ The Italian Wars' own code, writing, models, textures, UI and audio are licensed
 - Licences: SIL Open Font License 1.1. Full texts: [assets/fonts/OFL-Cinzel.txt](assets/fonts/OFL-Cinzel.txt), [assets/fonts/OFL-CinzelDecorative.txt](assets/fonts/OFL-CinzelDecorative.txt), [assets/fonts/OFL-EBGaramond.txt](assets/fonts/OFL-EBGaramond.txt).
 - Used for: Cinzel for engraved headings/map labels; Cinzel Decorative for main titles/battle results; EB Garamond for body text, labels, buttons and numbers. DejaVu remains the fallback.
 
+## nlohmann/json
+
+- Files: `third_party/nlohmann/json.hpp` (v3.11.3 single header) and `third_party/nlohmann/LICENSE.MIT`.
+- Source: https://github.com/nlohmann/json (downloaded 2026-12-26).
+- License: MIT. Full text: [third_party/nlohmann/LICENSE.MIT](third_party/nlohmann/LICENSE.MIT).
+- Used for: parsing Phase 1 scenario/powers data (`src/content.cpp`). The header is vendored so the headless core and source builds do not require an extra network fetch; it is not fetched by CMake.
+
 ## Natural Earth map data
 
 - Dataset: Natural Earth 1:50m Admin 0 – Countries (`ne_50m_admin_0_countries`), https://www.naturalearthdata.com/ — public domain.

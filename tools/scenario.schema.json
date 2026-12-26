@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/unlimited-fun-ship-it/the-italian-wars/tools/scenario.schema.json",
+  "title": "The Italian Wars scenario/powers data (Phase 1, draft)",
+  "description": "Scenario data loaded by the game via --scenario. Phase 1 supports exactly four powers; provinces/buildings/units/characters remain in code.",
+  "type": "object",
+  "required": ["schema_version", "id", "title", "year", "season", "starting_treasury", "powers"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "id": {"type": "string", "minLength": 1},
+    "title": {"type": "string", "minLength": 1},
+    "year": {"type": "integer", "minimum": 1},
+    "season": {"type": "integer", "minimum": 0, "maximum": 3},
+    "starting_treasury": {"type": "integer", "minimum": 0},
+    "powers": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "army_name", "seat", "color", "capital_province", "starting_strength", "starting_provinces", "taglines"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "maxLength": 64},
+          "name": {"type": "string", "minLength": 1},
+          "army_name": {"type": "string", "minLength": 1},
+          "seat": {"type": "string", "minLength": 1},
+          "color": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer", "minimum": 0, "maximum": 255}},
+          "capital_province": {"type": "integer", "minimum": 0, "maximum": 11},
+          "starting_strength": {"type": "integer", "minimum": 1, "maximum": 14},
+          "starting_provinces": {"type": "integer", "minimum": 1, "maximum": 12},
+          "taglines": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    }
+  }
+}

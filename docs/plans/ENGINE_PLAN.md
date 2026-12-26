@@ -124,7 +124,7 @@ See [MODDING_PLAN.md](MODDING_PLAN.md). The essential API split:
 | Phase | Name | Deliverables | Acceptance gate |
 |---|---|---|---|
 | 0 | Plans and tools | Plan docs; `iwmod` CLI; Mod Studio GUI; save inspector; storage/doctor; CI tools tests; night log | Tools run; plan docs have TOC/index; tests pass; no game behaviour regression |
-| 1 | Scenario and powers data | JSON/local config loader for scenario metadata and powers; base game data files; loader validation | Base game byte-for-byte/behaviour-equivalent under tests; a mod can rename/re-colour a power and change its capital/traits |
+| 1 | Scenario and powers data — **scenario/powers slice shipped v1.12.0**; province data remains in Phase 2 | JSON loader for scenario metadata and powers; `assets/data/italy_1508.json`; `--scenario`; start-screen/campaign wiring; validation; tools validator | **Done for scenario/powers:** base-equivalence tests; a scenario can rename/re-colour a power, rename its army, change year/treasury/starting strength, and save/load with the scenario. Still exactly 4 powers; traits/characters remain code-side. |
 | 2 | Province, building, roster data | Provinces, buildings, starting rosters move to data; base content in data files | Base tests unchanged; a content pack can add a province/building/company type (with documented limits) |
 | 3 | Mod manifest and loader | `mods/` overlay, manifest schema, load order, validation, `--mod`/mods list, logs | A sample mod (total-conversion seed) loads, validates, builds and saves; bad mods fail with clear errors |
 | 4 | Mod SDK and examples | Documented schema, sample "stretch" scenario, examples; maybe a small scripting/event layer | A new modder follows the guide to add a building/unit/character and run a test scenario |

@@ -94,6 +94,7 @@ class ModStudio:
         button(data, "Inspect save…", ["__inspect_save__"])
         button(data, "New mod…", ["__new_mod__"])
         button(data, "Validate example", ["validate-mod", "tools/iw_examples/sample-mod"])
+        button(data, "Validate scenario…", ["__validate_scenario__"])
         button(data, "Save folder", ["__open_save__"])
         button(data, "Plans / docs", ["__open_plans__"])
         button(data, "Open repo folder", ["__open_repo__"])
@@ -160,6 +161,14 @@ class ModStudio:
         elif args == ["__open_repo__"]:
             self.open_path(ROOT)
             return
+        elif args == ["__validate_scenario__"]:
+            from tkinter import filedialog
+            chosen = filedialog.askopenfilename(title="Validate scenario",
+                                               initialdir=str(ROOT / "assets" / "data"),
+                                               filetypes=[("Scenario JSON", "*.json"), ("All files", "*.*")])
+            if not chosen:
+                return
+            args = ["validate-scenario", chosen]
         elif args == ["__open_save__"]:
             save_dir = Path.home() / ".local/share/italian-wars"
             save_dir.mkdir(parents=True, exist_ok=True)

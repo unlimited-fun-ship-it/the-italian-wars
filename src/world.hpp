@@ -1,5 +1,6 @@
 #pragma once
 
+#include "content.hpp"
 #include "italy_map.hpp"
 
 #include <array>
@@ -8,12 +9,6 @@
 #include <vector>
 
 namespace italianwars {
-
-struct Rgb {
-    std::uint8_t r = 255;
-    std::uint8_t g = 255;
-    std::uint8_t b = 255;
-};
 
 struct MapPos {
     float x = 0.0f;
@@ -168,6 +163,9 @@ struct World {
 };
 
 World make_world(int player_faction = 0);
+// Phase 1 content: build the base campaign from a validated scenario (powers,
+// names/colours, capitals, starting strengths, calendar, starting treasury).
+World make_world(int player_faction, const ScenarioDef& scenario);
 
 // Coordinates are in world units: x in [-kMapW/2, kMapW/2],
 // z in [-kMapH/2, kMapH/2], y is up.
@@ -239,8 +237,10 @@ const char* season_name(int season);
 // Campaign save/load. The format is a small versioned text format; static
 // world data (map, names, colours, incomes) is not stored in the file.
 std::string serialize_world(const World& world);
-bool deserialize_world(const std::string& text, World& out, std::string& error);
+bool deserialize_world(const std::string& text, World& out, std::string& error,
+                       const ScenarioDef* scenario = nullptr);
 bool save_world_file(const World& world, const std::string& path, std::string& error);
-bool load_world_file(World& world, const std::string& path, std::string& error);
+bool load_world_file(World& world, const std::string& path, std::string& error,
+                     const ScenarioDef* scenario = nullptr);
 
 }  // namespace italianwars

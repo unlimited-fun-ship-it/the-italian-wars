@@ -34,6 +34,7 @@ The engine goal needs more than gameplay code. A modder (human or agent) must be
 | `tools/iwmod.py` | CLI | Doctor, status, build, test, package, run, save inspect, storage, mod scaffold/validate, GUI launch, agent capabilities |
 | `tools/iwmod_gui.py` | GUI (Tkinter) | IW Mod Studio: one-click doctor/status/build/test/package/save inspect/storage, log pane; the local auto-build companion |
 | `tools/mod.schema.json` | Schema | Draft manifest schema for mods |
+| `tools/scenario.schema.json` | Schema | Draft schema for Phase 1 scenario/powers data |
 | `tools/tests/test_iwmod.py` | Tests | Unit/CLI tests for the new tools |
 | `tools/iw_examples/` | Examples | Small example mod manifest/README for the future loader |
 
@@ -54,6 +55,7 @@ The CLI is standard-library Python and has no build step; it wraps CMake, ctest,
 | `storage [--json]` | Reports disk, `/tmp` total/top items, repo build/dist sizes, known generated temp | Keep the environment healthy |
 | `new-mod NAME --id slug` | Scaffolds `mods/<slug>/` with manifest, README, data/assets folders | Start a mod (loader integration is Phase 3) |
 | `validate-mod path` | Validates manifest schema, files, path safety and engine-version grammar | Catch mistakes before loading |
+| `validate-scenario path` | Validates a Phase 1 scenario/powers JSON file (4 powers, ranges, ids, colours, taglines) | Catch bad scenario data before `--scenario` |
 | `gui` | Launches IW Mod Studio | Non-terminal workflow |
 | `capabilities --json` | Machine-readable command list, exit codes, tool paths/version | Agents and automation |
 | `fork PATH` (planned) | Creates an engine source fork/worktree with a clear branch name | Total-conversion-style work today |

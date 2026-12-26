@@ -105,6 +105,20 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
         report = iwmod.validate_mod(ROOT / "tools" / "iw_examples" / "sample-mod")
         self.assertTrue(report["ok"], report)
 
+    def test_scenario_validator(self):
+        base = ROOT / "assets" / "data" / "italy_1508.json"
+        report = iwmod.validate_scenario(base)
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(report["powers"], ["france", "venice", "papal_states", "spain"])
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.json"
+            data = json.loads(base.read_text())
+            data["powers"][0]["capital_province"] = 99
+            bad.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(bad)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("capital_province" in e for e in report["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()

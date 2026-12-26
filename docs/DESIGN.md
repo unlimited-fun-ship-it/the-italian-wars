@@ -62,7 +62,7 @@ The game follows the real period at the level usual for historical war games, no
 
 If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## Current state (v1.11.0 — Release 1)
+## Current state (v1.12.0 — Release 1)
 
 Implemented:
 
@@ -85,6 +85,7 @@ Implemented:
 - **Pre-battle choice:** clicking an adjacent enemy province opens a panel with FIGHT BATTLE, AUTO-RESOLVE and CANCEL (keys F, A, Esc). Auto-Resolve uses `order_army_move`; Fight Battle launches the 3D battle. The army stays selected on cancel.
 - **Save/load:** versioned text save `ITALIAN_WARS_SAVE 8` (`serialize_world`/`deserialize_world`, file helpers; v7, v6, v5, v4, v3, v2 and v1 accepted). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons/buildings/active projects, every Character record and every army's faction/strength/province/moves/base command/name/general/traits/ancillaries/company roster/general id; static map, names, colours and base incomes are rebuilt.
 - **Recruitment and unit rosters (v1.5.0):** every army carries Pikes/Swords/Crossbows/Cavalry companies (one company = ten men; sum = strength, cap 14). Recruit individual companies at the capital (8/9/9/12 gold); Muster reinforces with four balanced companies or raises a four-company army. Battles deploy the actual rosters plus the garrison's companies; fought/auto-resolved losses scale rosters proportionally. Save v5 stores the roster; v1-v4 still load. See README for costs and limits.
+- **Engine Phase 1 — scenario/powers data (v1.12.0):** `assets/data/italy_1508.json` drives power names, army names, seats, colours, capital provinces, starting strengths/province counts, start-screen taglines, year and starting treasury; `--scenario <path>` selects another file; built-in fallback; JSON validation with field errors; `tools/scenario.schema.json`/`iwmod validate-scenario`; base-equivalence and modded-scenario tests. Limits: exactly 4 powers; provinces/map/buildings/units/characters still in code; no full mod loader yet. Save v8 unchanged.
 - **Modding foundation (v1.11.0):** engine/modding/tools/conversion plans and feature backlog under docs/plans (TOC/index per doc); `tools/iwmod.py` CLI (build/test/package/doctor/storage/save inspector/manifest scaffold+validator/capabilities), `tools/iwmod_gui.py` IW Mod Studio, manifest schema/example/tests. Engine content loading is not implemented yet; source forks remain the working route; legacy converters are gated (D1). Save v8 unchanged.
 - **Deeper sieges (v1.10.0):** BESIEGE (S) begins a persistent siege: army stays in its adjacent province; each End Turn walls-- then garrison--; when both 0 and no defending army, province surrenders and army moves in; moving/assaulting/destroyed/target-changing ends it; relief via ordinary attack. Bombardment remains. AI does not start persistent sieges. Save v8 stores siege_target. See [SIEGES.md](SIEGES.md).
 - **Stronger AI — development slice (v1.9.0):** AI powers reinforce the army at their capital with Muster when affordable, may raise a second army when wealthy and the capital is free, and start one province project per turn with a 40-gold reserve (lowest building line, capital first). Cautious attacks, auto-resolve and no AI bombardment/individual recruitment remain. Save v7 unchanged.
@@ -222,7 +223,7 @@ A small, complete game rather than a demo:
 3. **Presentation:** original low-poly 3D campaign and battle art, original 2D crest/icon art, original UI, original sound/music; readable at 1600 x 900 and usable at 1024 x 640 (start and campaign checked).
 4. **Packaging:** public source under CC BY-NC-SA 4.0 + source-availability; build instructions; tests; Linux and Windows x86_64 builds; credits, art, audio and data-source pages; no Total War assets or reverse engineering.
 
-Release 1 status: **complete** (v1.11.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
+Release 1 status: **complete** (v1.12.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
 
 ### Status board
 

@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "id": "italy_1508",
+  "title": "The Italian Wars",
+  "year": 1508,
+  "season": 0,
+  "starting_treasury": 160,
+  "powers": [
+    {
+      "id": "france",
+      "name": "France",
+      "army_name": "The Royal Army",
+      "seat": "Milan",
+      "color": [54, 96, 178],
+      "capital_province": 1,
+      "starting_strength": 9,
+      "starting_provinces": 3,
+      "taglines": ["The Valois claim to Italy.", "Gendarmes, Swiss pikes", "and the finest horse."]
+    },
+    {
+      "id": "venice",
+      "name": "Venice",
+      "army_name": "The Venetian Army",
+      "seat": "Venice",
+      "color": [46, 146, 132],
+      "capital_province": 3,
+      "starting_strength": 8,
+      "starting_provinces": 3,
+      "taglines": ["The Serene Republic.", "Stradiots, condottieri", "and crossbow companies."]
+    },
+    {
+      "id": "papal_states",
+      "name": "Papal States",
+      "army_name": "The Papal Guard",
+      "seat": "Rome",
+      "color": [226, 214, 176],
+      "capital_province": 8,
+      "starting_strength": 8,
+      "starting_provinces": 3,
+      "taglines": ["The Pope's temporal power.", "Swiss Guard, pikes", "and condottieri."]
+    },
+    {
+      "id": "spain",
+      "name": "Spain",
+      "army_name": "The Spanish Army",
+      "seat": "Naples",
+      "color": [178, 58, 52],
+      "capital_province": 9,
+      "starting_strength": 9,
+      "starting_provinces": 3,
+      "taglines": ["Aragon's Italian inheritance.", "Tercios, light horse", "and shot."]
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "content.hpp"
 #include "family.hpp"
 
 #include <algorithm>
@@ -6,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <sstream>
 #include <string>
@@ -207,6 +209,81 @@ int main() {
             }
         }
         CHECK(born);
+    }
+
+    // Phase 1 scenario data: the JSON asset loads, matches the built-in
+    // fallback exactly, and a modified scenario changes the campaign powers
+    // without changing the rules.
+    {
+        ScenarioDef builtin = default_scenario();
+        ScenarioDef loaded;
+        std::string error;
+        const std::string scenario_path = std::string(ITALIAN_WARS_SOURCE_DIR) + "/assets/data/italy_1508.json";
+        CHECK(load_scenario_file(scenario_path, loaded, error));
+        CHECK(error.empty());
+        CHECK(loaded.schema_version == 1);
+        CHECK(loaded.id == builtin.id);
+        CHECK(loaded.title == builtin.title);
+        CHECK(loaded.year == builtin.year);
+        CHECK(loaded.season == builtin.season);
+        CHECK(loaded.starting_treasury == builtin.starting_treasury);
+        for (int i = 0; i < kScenarioPowerCount; ++i) {
+            CHECK(loaded.powers[static_cast<std::size_t>(i)].id == builtin.powers[static_cast<std::size_t>(i)].id);
+            CHECK(loaded.powers[static_cast<std::size_t>(i)].name == builtin.powers[static_cast<std::size_t>(i)].name);
+            CHECK(loaded.powers[static_cast<std::size_t>(i)].army_name == builtin.powers[static_cast<std::size_t>(i)].army_name);
+            CHECK(loaded.powers[static_cast<std::size_t>(i)].color.r == builtin.powers[static_cast<std::size_t>(i)].color.r);
+            CHECK(loaded.powers[static_cast<std::size_t>(i)].capital_province ==
+                  builtin.powers[static_cast<std::size_t>(i)].capital_province);
+            CHECK(loaded.powers[static_cast<std::size_t>(i)].starting_strength ==
+                  builtin.powers[static_cast<std::size_t>(i)].starting_strength);
+        }
+        CHECK(serialize_world(make_world(0, loaded)) == serialize_world(make_world(0)));
+
+        // A modded scenario can rename/re-colour a power and rename its army.
+        ScenarioDef modded = loaded;
+        modded.powers[0].name = "Modded France";
+        modded.powers[0].army_name = "The Modded Army";
+        modded.powers[0].color = Rgb{12, 34, 56};
+        World modded_world = make_world(0, modded);
+        CHECK(modded_world.factions[0].name == "Modded France");
+        CHECK(modded_world.factions[0].army_name == "The Modded Army");
+        CHECK(modded_world.armies[0].name == "The Modded Army");
+        CHECK(modded_world.factions[0].color.r == 12);
+        CHECK(modded_world.armies[0].strength == modded.powers[0].starting_strength);
+        std::string modded_save_error;
+        const std::string modded_saved = serialize_world(modded_world);
+        World modded_loaded;
+        CHECK(deserialize_world(modded_saved, modded_loaded, modded_save_error, &modded));
+        CHECK(modded_loaded.factions[0].name == "Modded France");
+        CHECK(modded_loaded.factions[0].army_name == "The Modded Army");
+        CHECK(modded_loaded.armies[0].name == "The Modded Army");
+
+        // Invalid scenarios are rejected with a field-related message.
+        {
+            const std::filesystem::path temp = std::filesystem::temp_directory_path() / "italian_wars_bad_scenario.json";
+            std::ifstream input(scenario_path);
+            std::ostringstream buffer;
+            buffer << input.rdbuf();
+            std::string text = buffer.str();
+            const std::string needle = "\"capital_province\": 1";
+            const std::size_t at = text.find(needle);
+            CHECK(at != std::string::npos);
+            if (at != std::string::npos) {
+                text.replace(at, needle.size(), "\"capital_province\": 99");
+            }
+            {
+                std::ofstream output(temp);
+                output << text;
+            }
+            ScenarioDef bad;
+            CHECK(!load_scenario_file(temp.string(), bad, error));
+            CHECK(error.find("capital_province") != std::string::npos);
+            std::error_code remove_error;
+            std::filesystem::remove(temp, remove_error);
+        }
+        ScenarioDef missing;
+        CHECK(!load_scenario_file((std::filesystem::temp_directory_path() / "no-such-scenario.json").string(),
+                                  missing, error));
     }
 
     const World first = make_world();

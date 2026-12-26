@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(italian-wars VERSION 1.11.0 LANGUAGES CXX)
+project(italian-wars VERSION 1.12.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,8 +16,8 @@ else()
     set(ITALIAN_WARS_VERSION_STRING "${PROJECT_VERSION}")
 endif()
 
-add_library(italian_wars_core STATIC src/world.cpp src/battle.cpp src/updater.cpp src/family.cpp)
-target_include_directories(italian_wars_core PUBLIC "${CMAKE_SOURCE_DIR}/src")
+add_library(italian_wars_core STATIC src/world.cpp src/battle.cpp src/updater.cpp src/family.cpp src/content.cpp)
+target_include_directories(italian_wars_core PUBLIC "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/third_party")
 target_compile_options(italian_wars_core PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(italian_wars_core PUBLIC ITALIAN_WARS_VERSION="${ITALIAN_WARS_VERSION_STRING}")
 
@@ -66,6 +66,7 @@ if(ITALIAN_WARS_BUILD_TESTS)
     enable_testing()
     add_executable(italian-wars_tests tests/world_tests.cpp)
     target_link_libraries(italian-wars_tests PRIVATE italian_wars_core)
+    target_compile_definitions(italian-wars_tests PRIVATE ITALIAN_WARS_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_compile_options(italian-wars_tests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME world_tests COMMAND italian-wars_tests)
 

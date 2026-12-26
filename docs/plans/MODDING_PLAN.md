@@ -27,7 +27,7 @@ Three kinds of modification, in order of support:
 
 ## 2. Current mod route (v1.10.0)
 
-Everything beyond assets currently requires a source fork: province names/owners/incomes, faction names/colours, unit types/stats, building definitions, starting characters and many UI strings are in C++/headers. That is the main thing Phase 1-3 of the engine plan changes.
+**Phase 1 (v1.12.0):** scenario metadata and the four powers' names, army names, seats, colours, capitals, starting strengths/province counts, taglines, year and starting treasury are now data in `assets/data/italy_1508.json`; run another file with `--scenario <path>`, and validate it with `iwmod validate-scenario`. Everything beyond that currently still requires a source fork: province names/owners/incomes, unit types/stats, building definitions, starting characters and many UI strings are in C++/headers. That is what Phase 2-3 of the engine plan changes.
 
 Tools available now: `tools/iwmod.py` (build/test/package/doctor/storage/save inspect, mod scaffolding), `tools/iwmod_gui.py` (Mod Studio), plus art/audio/map generators. Native mod loading of content/asset packs is **planned**, not yet implemented. A `mods/` scaffold created now is a manifest and folder layout for the upcoming loader; engine loading must not be claimed until Phase 3 lands.
 

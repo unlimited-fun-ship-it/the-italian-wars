@@ -2474,23 +2474,6 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
 }
 
 
-struct StartCard {
-    const char* name;
-    const char* seat;
-    const char* line1;
-    const char* line2;
-    const char* line3;
-    int army;
-    Rgb color;
-};
-
-const StartCard kStartCards[4] = {
-    {"France", "Milan", "The Valois claim to Italy.", "Gendarmes, Swiss pikes", "and the finest horse.", 9, {54, 96, 178}},
-    {"Venice", "Venice", "The Serene Republic.", "Stradiots, condottieri", "and crossbow companies.", 8, {46, 146, 132}},
-    {"Papal States", "Rome", "The Pope's temporal power.", "Swiss Guard, pikes", "and condottieri.", 8, {226, 214, 176}},
-    {"Spain", "Naples", "Aragon's Italian inheritance.", "Tercios, light horse", "and shot.", 9, {178, 58, 52}},
-};
-
 struct StartLayout {
     Rectangle cards[4] = {};
     Rectangle begin = {};
@@ -2536,7 +2519,7 @@ StartLayout start_layout(int width, int height) {
     return layout;
 }
 
-void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
+void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, const ScenarioDef& scenario) {
     const int width = GetScreenWidth();
     const int height = GetScreenHeight();
     draw_title_backdrop(width, height);
@@ -2546,7 +2529,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
     const float title_y = layout.compact ? 22.0f : 66.0f + layout.offset;
     draw_text_centered_shadow(g_fonts.display, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, title_y, title_size,
                               Color{238, 221, 181, 255}, layout.compact ? 2.0f : 4.4f, layout.compact ? 1.5f : 3.0f);
-    draw_text_centered(g_fonts.serif, "ITALY, 1508", static_cast<float>(width) * 0.5f,
+    draw_text_centered(g_fonts.serif, "ITALY, " + std::to_string(scenario.year), static_cast<float>(width) * 0.5f,
                        layout.compact ? 72.0f : 158.0f + layout.offset,
                        layout.compact ? 16.0f : 24.0f, kAmber, layout.compact ? 2.4f : 4.0f);
     draw_text_centered(g_fonts.sans_bold, "CHOOSE A POWER", static_cast<float>(width) * 0.5f,
@@ -2554,7 +2537,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
                        layout.compact ? 14.0f : 18.0f, kSand, 2.2f);
 
     for (int i = 0; i < 4; ++i) {
-        const StartCard& card = kStartCards[i];
+        const PowerDef& card = scenario.powers[static_cast<std::size_t>(i)];
         const Rectangle rect = layout.cards[i];
         const bool chosen = i == selected;
         const bool hovered = point_in(rect, mouse);
@@ -2570,7 +2553,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
         if (!draw_crest(i, crest_x, crest_y, layout.compact ? 54.0f : 76.0f)) {
             DrawCircleV(Vector2{crest_x, crest_y}, crest_r, faction);
             DrawRing(Vector2{crest_x, crest_y}, crest_r + 1.0f, crest_r + 3.5f, 0.0f, 360.0f, 40, chosen ? kAmberBright : Fade(faction, 0.8f));
-            draw_text_centered(g_fonts.serif, std::string(1, card.name[0]), crest_x, crest_y - crest_r * 0.62f,
+            draw_text_centered(g_fonts.serif, card.name.substr(0, 1), crest_x, crest_y - crest_r * 0.62f,
                                layout.compact ? 19.0f : 26.0f, kInkText);
         }
 
@@ -2583,14 +2566,15 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
         const float desc_y = rect.y + (layout.compact ? 88.0f : 132.0f);
         const float line_gap = layout.compact ? 17.0f : 25.0f;
         const float desc_size = layout.compact ? 13.5f : 18.5f;
-        draw_text(g_fonts.sans, card.line1, Vector2{rect.x + 22.0f, desc_y}, desc_size, kSand, 0.2f);
-        draw_text(g_fonts.sans, card.line2, Vector2{rect.x + 22.0f, desc_y + line_gap}, desc_size, kSandDim, 0.2f);
-        draw_text(g_fonts.sans, card.line3, Vector2{rect.x + 22.0f, desc_y + line_gap * 2.0f}, desc_size, kSandDim, 0.2f);
+        draw_text(g_fonts.sans, card.taglines[0], Vector2{rect.x + 22.0f, desc_y}, desc_size, kSand, 0.2f);
+        draw_text(g_fonts.sans, card.taglines[1], Vector2{rect.x + 22.0f, desc_y + line_gap}, desc_size, kSandDim, 0.2f);
+        draw_text(g_fonts.sans, card.taglines[2], Vector2{rect.x + 22.0f, desc_y + line_gap * 2.0f}, desc_size, kSandDim, 0.2f);
 
         if (!layout.compact) {
             draw_ornamental_divider(rect.x + rect.width * 0.5f, rect.y + 271.0f, rect.width - 54.0f);
         }
-        const std::string detail = "Army " + std::to_string(card.army) + "   |   3 provinces";
+        const std::string detail = "Army " + std::to_string(card.starting_strength) + "   |   " +
+                                   std::to_string(card.starting_provinces) + " provinces";
         draw_text(g_fonts.sans, detail, Vector2{rect.x + 22.0f, rect.y + (layout.compact ? 156.0f : 300.0f)},
                   layout.compact ? 12.0f : 16.5f, kSandDim, 0.2f);
         draw_text(g_fonts.sans_bold, chosen ? "CHOSEN" : "CLICK TO CHOOSE",
@@ -2631,7 +2615,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
                        layout.compact ? 12.0f : 14.5f, footer_color, 0.3f);
 }
 
-int run_start_screen(bool check_updates) {
+int run_start_screen(const ScenarioDef& scenario, bool check_updates) {
     int selected = 0;
     if (check_updates) {
         begin_update_check();
@@ -2679,7 +2663,7 @@ int run_start_screen(bool check_updates) {
 
         BeginDrawing();
         ClearBackground(Color{7, 13, 15, 255});
-        draw_start_screen(selected, layout, mouse);
+        draw_start_screen(selected, layout, mouse, scenario);
         EndDrawing();
 
         bool pointer = point_in(layout.begin, mouse);
@@ -2716,6 +2700,7 @@ int main(int argc, char** argv) {
     bool initial_army = false;
     bool no_audio = false;
     bool no_update = false;
+    std::string scenario_argument;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshot_path = argv[++i];
@@ -2729,6 +2714,8 @@ int main(int argc, char** argv) {
             no_audio = true;
         } else if (std::strcmp(argv[i], "--no-update") == 0) {
             no_update = true;
+        } else if (std::strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) {
+            scenario_argument = argv[++i];
         }
     }
 
@@ -2746,11 +2733,23 @@ int main(int argc, char** argv) {
     if (!screenshot_mode && !no_audio) {
         init_audio();
     }
+    ScenarioDef scenario;
+    {
+        std::string scenario_error;
+        const std::string scenario_path =
+            scenario_argument.empty() ? (g_asset_root + "/data/italy_1508.json") : scenario_argument;
+        if (!load_scenario_file(scenario_path, scenario, scenario_error)) {
+            if (!scenario_argument.empty()) {
+                TraceLog(LOG_ERROR, "SCENARIO: %s", scenario_error.c_str());
+            }
+            scenario = default_scenario();
+        }
+    }
     int player_faction = initial_faction;
     const bool started_from_menu = !screenshot_mode && player_faction < 0;
     if (started_from_menu) {
         play_music(MusicTrack::Title);
-        player_faction = run_start_screen(!no_update);
+        player_faction = run_start_screen(scenario, !no_update);
         if (player_faction < 0) {
             close_audio();
             unload_art();
@@ -2767,7 +2766,7 @@ int main(int argc, char** argv) {
     }
     setup_shaders();
 
-    World world = make_world(player_faction);
+    World world = make_world(player_faction, scenario);
     play_music(MusicTrack::Campaign);
     const CameraRig initial_camera;
     CameraRig rig = initial_camera;
@@ -2961,7 +2960,7 @@ int main(int argc, char** argv) {
             if (!modal && IsKeyPressed(KEY_F9)) {
                 std::string load_error;
                 World loaded;
-                if (load_world_file(loaded, save_path, load_error)) {
+                if (load_world_file(loaded, save_path, load_error, &scenario)) {
                     world = std::move(loaded);
                     selected = world.factions[static_cast<std::size_t>(world.player_faction)].capital_province;
                     selected_army = -1;
@@ -3009,7 +3008,7 @@ int main(int argc, char** argv) {
                 if (game_over) {
                     if (point_in(ui.restart_button, mouse)) {
                         const int faction = world.player_faction;
-                        world = make_world(faction);
+                        world = make_world(faction, scenario);
                         selected = world.factions[static_cast<std::size_t>(world.player_faction)].capital_province;
                         selected_army = -1;
                         pending.active = false;

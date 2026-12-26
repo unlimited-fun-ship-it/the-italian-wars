@@ -2,6 +2,18 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-26/27 — Phase 1 scenario/powers data (v1.12.0)
+
+- Created branch `night/phase-1-scenario-data` from `main` after v1.11.0.
+- Added vendored nlohmann/json v3.11.3 (MIT) under `third_party/nlohmann/`; notice added to THIRD_PARTY_NOTICES.
+- Added `src/content.hpp/.cpp`: `ScenarioDef`, `PowerDef`, built-in `default_scenario()`, strict `load_scenario_file()` with field-named errors; exactly 4 powers for this phase.
+- Added `assets/data/italy_1508.json` with the base powers (names, armies, seats, colours, capitals, starting strengths/provinces, taglines) plus title/year/season/treasury.
+- `make_world(player, scenario)` and `make_world(player)` fallback; `deserialize_world`/`load_world_file` accept an optional scenario; start screen, title year, power cards, campaign factions/armies, restart and F9 load use the scenario. `--scenario <path>` added.
+- Tools: `iwmod validate-scenario`, `tools/scenario.schema.json`, GUI button; `new-mod` copies the base scenario into `data/scenario.json`.
+- Verified: 3/3 C++ tests (new scenario equality/modded-save-invalid tests), 10/10 tool tests, GUI self-test. Manual Xvfb: default title unchanged; `--scenario /tmp/modded_scenario.json` showed "Modded France", year 1520, purple stripe and custom tagline on the start screen. Base data loads and serialises identically to the original fallback.
+- Not done yet: province/map, building, unit and character data; full loader/overlay; scenario id in saves. Next: Phase 2.
+- Merge/release process: branch commit → push branch → merge to main after tests → tag/release v1.12.0.
+
 ## 2026-12-26 — opening assessment and foundation
 
 **Time check:** shift starts 21:27 Australia/Perth. The user asked: does the engine/modding ambition make sense and is it actionable?

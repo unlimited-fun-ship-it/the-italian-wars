@@ -34,20 +34,6 @@ const char* kSettlementNames[kProvinceCount] = {
     "Naples", "Bari", "Cosenza",
 };
 
-const char* kFactionNames[kFactionCount] = {
-    "France",
-    "Venice",
-    "Papal States",
-    "Spain",
-};
-
-const char* kArmyNames[kFactionCount] = {
-    "The Royal Army",
-    "The Venetian Army",
-    "The Papal Guard",
-    "The Spanish Army",
-};
-
 struct CharacterEffectDef {
     const char* name;
     int command;
@@ -69,13 +55,6 @@ const CharacterEffectDef kAncillaryEffects[] = {
     {"Reliquary", 0, 2},
 };
 
-const Rgb kFactionColors[kFactionCount] = {
-    {54, 96, 178},    // France: royal blue
-    {46, 146, 132},   // Venice: sea green
-    {226, 214, 176},  // Papal States: ivory and gold
-    {178, 58, 52},    // Spain: crimson
-};
-
 const int kProvinceIncome[kProvinceCount] = {
     14, 18, 13,
     17, 13, 11,
@@ -89,15 +68,6 @@ const int kProvinceGarrison[kProvinceCount] = {
     5, 5, 7,
     7, 5, 4,
 };
-
-const int kFactionCapital[kFactionCount] = {
-    1,  // France: Milan (Lombardy)
-    3,  // Venice: Venice (Venetia)
-    8,  // Papal States: Rome (Latium)
-    9,  // Spain: Naples (Naples)
-};
-
-const int kStartingStrength[kFactionCount] = {9, 8, 8, 9};
 
 const char* kSeasonNames[4] = {"Spring", "Summer", "Autumn", "Winter"};
 
@@ -207,7 +177,7 @@ std::string roman_numeral(int number) {
 
 // New armies at a capital get a numbered name so they remain distinguishable.
 std::string next_army_name(const World& world, int faction) {
-    const std::string base = kArmyNames[faction];
+    const std::string base = world.factions[static_cast<std::size_t>(faction)].army_name;
     int count = 0;
     for (const Army& army : world.armies) {
         if (army.faction == faction) {
@@ -410,7 +380,7 @@ float World::elevation_at_vertex(int ix, int iz) const {
     return elevation[static_cast<std::size_t>(iz * (kMapW + 1) + ix)];
 }
 
-World make_world(int player_faction) {
+World make_world(int player_faction, const ScenarioDef& scenario) {
     World world;
 
     world.elevation.resize(static_cast<std::size_t>((kMapW + 1) * (kMapH + 1)));
@@ -438,16 +408,17 @@ World make_world(int player_faction) {
         province.seed = find_settlement_spot(world, province.id, province.seed);
     }
     for (int i = 0; i < kFactionCount; ++i) {
-        world.provinces[static_cast<std::size_t>(kFactionCapital[i])].capital = true;
+        world.provinces[static_cast<std::size_t>(scenario.powers[static_cast<std::size_t>(i)].capital_province)].capital = true;
     }
 
     for (int i = 0; i < kFactionCount; ++i) {
+        const PowerDef& power = scenario.powers[static_cast<std::size_t>(i)];
         Faction faction;
-        faction.name = kFactionNames[i];
-        faction.army_name = kArmyNames[i];
-        faction.color = kFactionColors[i];
-        faction.treasury = 160;
-        faction.capital_province = kFactionCapital[i];
+        faction.name = power.name;
+        faction.army_name = power.army_name;
+        faction.color = power.color;
+        faction.treasury = scenario.starting_treasury;
+        faction.capital_province = power.capital_province;
         world.factions.push_back(std::move(faction));
     }
 
@@ -485,13 +456,14 @@ World make_world(int player_faction) {
 
     seed_characters(world);
     for (int i = 0; i < kFactionCount; ++i) {
-        const int capital_id = kFactionCapital[i];
+        const PowerDef& power = scenario.powers[static_cast<std::size_t>(i)];
+        const int capital_id = power.capital_province;
         Province& capital = world.provinces[static_cast<std::size_t>(capital_id)];
         Army army;
         army.faction = i;
         army.province = capital.id;
-        army.name = kArmyNames[i];
-        army.strength = kStartingStrength[i];
+        army.name = power.army_name;
+        army.strength = power.starting_strength;
         army.companies = default_composition(army.strength);
         army.moves_left = 1;
         army.pos = army_spot(world, capital.id);
@@ -502,10 +474,14 @@ World make_world(int player_faction) {
 
     world.player_faction = (player_faction >= 0 && player_faction < kFactionCount) ? player_faction : 0;
     world.turn = 1;
-    world.season = 0;
-    world.year = 1508;
+    world.season = scenario.season;
+    world.year = scenario.year;
     world.result = GameResult::Ongoing;
     return world;
+}
+
+World make_world(int player_faction) {
+    return make_world(player_faction, default_scenario());
 }
 
 float terrain_height_at(const World& world, float x, float z) {
@@ -1719,7 +1695,7 @@ std::string serialize_world(const World& world) {
     return out.str();
 }
 
-bool deserialize_world(const std::string& text, World& out, std::string& error) {
+bool deserialize_world(const std::string& text, World& out, std::string& error, const ScenarioDef* scenario) {
     std::istringstream input(text);
     std::string line;
     if (!std::getline(input, line)) {
@@ -2047,7 +2023,8 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         return false;
     }
 
-    World world = make_world(player);
+    const ScenarioDef& active_scenario = scenario != nullptr ? *scenario : default_scenario();
+    World world = make_world(player, active_scenario);
     for (std::size_t i = 0; i < treasuries.size(); ++i) {
         world.factions[i].treasury = std::max(0, treasuries[i]);
     }
@@ -2131,7 +2108,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         army.province = save.province;
         army.strength = std::clamp(save.strength, 0, kMaxArmyStrength);
         army.moves_left = std::clamp(save.moves, 0, 1);
-        army.name = save.name.empty() ? kArmyNames[save.faction] : save.name;
+        army.name = save.name.empty() ? world.factions[static_cast<std::size_t>(save.faction)].army_name : save.name;
         army.general = save.general;
         army.general_id = save.has_general_id ? save.general_id : -1;
         army.command = std::clamp(save.command, 1, 5);
@@ -2256,7 +2233,7 @@ bool save_world_file(const World& world, const std::string& path, std::string& e
     return true;
 }
 
-bool load_world_file(World& world, const std::string& path, std::string& error) {
+bool load_world_file(World& world, const std::string& path, std::string& error, const ScenarioDef* scenario) {
     std::ifstream input(path, std::ios::binary);
     if (!input) {
         error = "No saved campaign found at: " + path;
@@ -2265,7 +2242,7 @@ bool load_world_file(World& world, const std::string& path, std::string& error) 
     std::ostringstream buffer;
     buffer << input.rdbuf();
     World loaded;
-    if (!deserialize_world(buffer.str(), loaded, error)) {
+    if (!deserialize_world(buffer.str(), loaded, error, scenario)) {
         return false;
     }
     world = std::move(loaded);

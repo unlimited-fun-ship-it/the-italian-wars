@@ -661,9 +661,13 @@ def scaffold_mod(root: Path, slug: str, title: str, version: str | None = None) 
     (mod / "scripts").mkdir()
     manifest = _mod_manifest(slug, title, version)
     (mod / "mod.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    base_scenario = root / "assets" / "data" / "italy_1508.json"
+    if base_scenario.is_file():
+        shutil.copy2(base_scenario, mod / "data" / "scenario.json")
     (mod / "data" / "README.md").write_text(
-        "# Data\n\nContent data files for this mod. The engine content loader is planned (Phase 1-3); "
-        "see docs/plans/MODDING_PLAN.md.\n", encoding="utf-8")
+        "# Data\n\nContent data files for this mod. `scenario.json` is a copy of the Phase 1 base "
+        "scenario and can be passed to the game with `--scenario <path>`; the full engine mod loader is "
+        "planned. See docs/plans/MODDING_PLAN.md.\n", encoding="utf-8")
     (mod / "assets" / "README.md").write_text(
         "# Assets\n\nOnly original, open-licence or otherwise legally usable assets. "
         "Record provenance in mod.json. No Total War/REX/M2EX assets.\n", encoding="utf-8")
@@ -799,14 +803,91 @@ def cmd_validate_mod(args) -> int:
 # Commands: capabilities, gui, main
 # --------------------------------------------------------------------------
 
+def validate_scenario(path: Path) -> dict:
+    errors: list[str] = []
+    warnings: list[str] = []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        return {"ok": False, "errors": [f"cannot read scenario: {exc}"], "warnings": []}
+    except json.JSONDecodeError as exc:
+        return {"ok": False, "errors": [f"scenario is not valid JSON: {exc}"], "warnings": []}
+    if not isinstance(data, dict):
+        return {"ok": False, "errors": ["scenario must be a JSON object"], "warnings": []}
+    if data.get("schema_version") != 1:
+        errors.append("schema_version must be 1")
+    for key in ("id", "title"):
+        if not isinstance(data.get(key), str) or not data.get(key, "").strip():
+            errors.append(f"{key} must be a non-empty string")
+    for key in ("year", "season", "starting_treasury"):
+        if not isinstance(data.get(key), int) or isinstance(data.get(key), bool):
+            errors.append(f"{key} must be an integer")
+    if isinstance(data.get("year"), int) and data["year"] < 1:
+        errors.append("year must be at least 1")
+    if isinstance(data.get("season"), int) and not 0 <= data["season"] <= 3:
+        errors.append("season must be 0-3")
+    if isinstance(data.get("starting_treasury"), int) and data["starting_treasury"] < 0:
+        errors.append("starting_treasury must not be negative")
+    powers = data.get("powers")
+    if not isinstance(powers, list) or len(powers) != 4:
+        errors.append("powers must be an array of exactly 4 powers")
+        powers = powers if isinstance(powers, list) else []
+    seen_ids: set[str] = set()
+    seen_capitals: set[int] = set()
+    for index, power in enumerate(powers):
+        where = f"powers[{index}]"
+        if not isinstance(power, dict):
+            errors.append(f"{where} must be an object")
+            continue
+        for key in ("id", "name", "army_name", "seat"):
+            if not isinstance(power.get(key), str) or not power.get(key, "").strip():
+                errors.append(f"{where}.{key} must be a non-empty string")
+        if isinstance(power.get("id"), str):
+            if power["id"] in seen_ids:
+                errors.append(f"{where}.id duplicates {power['id']!r}")
+            seen_ids.add(power["id"])
+        for key, lo, hi in (("capital_province", 0, 11), ("starting_strength", 1, 14), ("starting_provinces", 1, 12)):
+            value = power.get(key)
+            if not isinstance(value, int) or isinstance(value, bool):
+                errors.append(f"{where}.{key} must be an integer")
+            elif not lo <= value <= hi:
+                errors.append(f"{where}.{key} must be {lo}-{hi}")
+        if isinstance(power.get("capital_province"), int):
+            if power["capital_province"] in seen_capitals:
+                errors.append(f"{where}.capital_province {power['capital_province']} is duplicated")
+            seen_capitals.add(power["capital_province"])
+        color = power.get("color")
+        if not isinstance(color, list) or len(color) != 3 or not all(isinstance(c, int) and 0 <= c <= 255 for c in color):
+            errors.append(f"{where}.color must be three integers 0-255")
+        tags = power.get("taglines")
+        if not isinstance(tags, list) or len(tags) != 3 or not all(isinstance(t, str) and t for t in tags):
+            errors.append(f"{where}.taglines must be three non-empty strings")
+    warnings.append("Phase 1 scenarios support exactly 4 powers and change powers/calendar/treasury only; provinces, buildings, units and characters are still in code.")
+    return {"ok": not errors, "errors": errors, "warnings": warnings, "path": str(path),
+            "id": data.get("id"), "year": data.get("year"), "powers": [p.get("id") for p in powers if isinstance(p, dict)]}
+
+
+def cmd_validate_scenario(args) -> int:
+    report = validate_scenario(Path(args.path))
+    if args.json:
+        emit_json(report)
+    else:
+        for err in report["errors"]:
+            print("ERROR: " + err)
+        for warn in report["warnings"]:
+            print("WARN: " + warn)
+        print("Scenario valid." if report["ok"] else "Scenario invalid.")
+    return 0 if report["ok"] else 1
+
+
 def cmd_capabilities(args) -> int:
     info = {
         "tool": "iwmod", "version": version_from_cmake(), "repo": str(ROOT),
         "commands": ["doctor", "status", "configure", "build", "test", "package", "run",
-                     "inspect-save", "storage", "new-mod", "validate-mod", "gui", "capabilities"],
+                     "inspect-save", "storage", "new-mod", "validate-mod", "validate-scenario", "gui", "capabilities"],
         "save_versions": list(SAVE_VERSIONS),
         "exit_codes": {"0": "success", "1": "failure / invalid input", "2": "usage error"},
-        "json_commands": ["doctor", "status", "storage", "inspect-save", "validate-mod", "capabilities"],
+        "json_commands": ["doctor", "status", "storage", "inspect-save", "validate-mod", "validate-scenario", "capabilities"],
         "tools": {"cli": str(TOOLS / "iwmod.py"), "gui": str(TOOLS / "iwmod_gui.py"),
                   "mod_schema": str(TOOLS / "mod.schema.json"), "plans": str(PLANS / "README.md")},
         "notes": "Content/mod loading is planned; see docs/plans/MODDING_PLAN.md. No command pushes to git/GitHub.",
@@ -876,6 +957,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true")
     p.add_argument("--engine-version", default=None)
     p.set_defaults(func=cmd_validate_mod)
+    p = sub.add_parser("validate-scenario", help="validate a Phase 1 scenario/powers JSON file")
+    p.add_argument("path")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_validate_scenario)
     p = sub.add_parser("gui", help="launch IW Mod Studio")
     p.set_defaults(func=cmd_gui)
     p = sub.add_parser("capabilities", help="machine-readable tool/command description")
