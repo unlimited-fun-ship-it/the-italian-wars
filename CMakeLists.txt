@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(italian-wars VERSION 1.0.1 LANGUAGES CXX)
+project(italian-wars VERSION 1.0.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,10 +8,18 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(ITALIAN_WARS_BUILD_GAME "Build the raylib game client" ON)
 option(ITALIAN_WARS_BUILD_TESTS "Build the headless test suite" ON)
+set(ITALIAN_WARS_VERSION_OVERRIDE "" CACHE STRING "Override the version reported by the updater (testing only)")
 
-add_library(italian_wars_core STATIC src/world.cpp src/battle.cpp)
+if(ITALIAN_WARS_VERSION_OVERRIDE)
+    set(ITALIAN_WARS_VERSION_STRING "${ITALIAN_WARS_VERSION_OVERRIDE}")
+else()
+    set(ITALIAN_WARS_VERSION_STRING "${PROJECT_VERSION}")
+endif()
+
+add_library(italian_wars_core STATIC src/world.cpp src/battle.cpp src/updater.cpp)
 target_include_directories(italian_wars_core PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_compile_options(italian_wars_core PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(italian_wars_core PUBLIC ITALIAN_WARS_VERSION="${ITALIAN_WARS_VERSION_STRING}")
 
 if(ITALIAN_WARS_BUILD_GAME)
     include(FetchContent)
@@ -65,4 +73,9 @@ if(ITALIAN_WARS_BUILD_TESTS)
     target_link_libraries(italian-wars_battle_tests PRIVATE italian_wars_core)
     target_compile_options(italian-wars_battle_tests PRIVATE -Wall -Wextra -Wpedantic)
     add_test(NAME battle_tests COMMAND italian-wars_battle_tests)
+
+    add_executable(italian-wars_updater_tests tests/updater_tests.cpp)
+    target_link_libraries(italian-wars_updater_tests PRIVATE italian_wars_core)
+    target_compile_options(italian-wars_updater_tests PRIVATE -Wall -Wextra -Wpedantic)
+    add_test(NAME updater_tests COMMAND italian-wars_updater_tests)
 endif()

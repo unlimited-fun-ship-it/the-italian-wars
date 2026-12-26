@@ -62,7 +62,7 @@ The game follows the real period at the level usual for historical war games, no
 
 If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## Current state (v1.0.1 — Release 1)
+## Current state (v1.0.2 — Release 1)
 
 Implemented:
 
@@ -84,6 +84,7 @@ Implemented:
 - **Multiple armies:** every army has its own index, name, strength, province, moves and position. Names for raised armies are numbered ("The Royal Army II", ...). Friendly armies cannot stack; a move into a friendly province occupied by another army is refused. The AI acts with each of its living armies, and can raise a replacement army only when it has lost its last field army. The player can raise a second army at a free capital and select/command it through the province panel.
 - **Pre-battle choice:** clicking an adjacent enemy province opens a panel with FIGHT BATTLE, AUTO-RESOLVE and CANCEL (keys F, A, Esc). Auto-Resolve uses `order_army_move`; Fight Battle launches the 3D battle. The army stays selected on cancel.
 - **Save/load:** versioned text save `ITALIAN_WARS_SAVE 2` (`serialize_world`/`deserialize_world`, file helpers; legacy v1 accepted). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons and every army's faction/strength/province/moves/name; static map, names, colours and incomes are rebuilt.
+- **Auto-updater (v1.0.2):** title-screen background check of the latest GitHub release; downloads/stages the platform archive; `U` installs via a detached helper that waits for exit and relaunches. Explicit update-state enum, worker thread, `--no-update`; no signature checks; see [RELEASE_NOTES.md](../RELEASE_NOTES.md) and [PATTERNS.md](PATTERNS.md).
 - **Windows build:** `tools/build_windows.sh` cross-compiles a GUI-subsystem x86_64 MinGW executable with static C++/GCC runtimes, icon/version resource, `%APPDATA%` save path and the same assets. Smoke-tested under Wine 9; no native Windows test. The game sets the window icon from `game_icon.png`.
 - **Headless tests** for all four powers' capitals and victory/defeat conditions, world loading, ownership, adjacency, movement, combat, multiple armies (raise, reinforce, no stacking, AI replacement), muster, AI, seasons, income, victory, defeat, save/load round-trips (v2 and legacy v1) and malformed-save rejection, campaign/battle handoff, and battle simulation (orders, victory/defeat, determinism). Audio and 2D art loading are client-side and not part of the headless tests; both generators are in `tools/`. The manual Xvfb smoke test verified the start screen (chose Venice, began the Venetian campaign), moving the Royal Army off Milan and raising The Royal Army II at the free capital, the pre-battle choice (both Fight and Auto-Resolve), selecting a company, ordering an attack, fighting to victory, returning to the campaign with Verona captured, End Turn, the AI toast, F5 save, End Turn, and F9 loading the earlier spring 1508 state back.
 
@@ -210,7 +211,7 @@ A small, complete game rather than a demo:
 3. **Presentation:** original low-poly 3D campaign and battle art, original 2D crest/icon art, original UI, original sound/music; readable at 1600 x 900 and usable at 1024 x 640 (start and campaign checked).
 4. **Packaging:** public source under CC BY-NC-SA 4.0 + source-availability; build instructions; tests; Linux and Windows x86_64 builds; credits, art, audio and data-source pages; no Total War assets or reverse engineering.
 
-Release 1 status: **complete** (v1.0.1). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
+Release 1 status: **complete** (v1.0.2). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
 
 ### Status board
 
@@ -233,6 +234,7 @@ Release 1 status: **complete** (v1.0.1). The detailed included/not-included list
 | Agents, sieges, diplomacy, naval | Post-Release 1 |
 | Final 3D model/animation polish, settings, save slots | Post-Release 1 |
 | Release 1 packaging: notes, archives, licence/credits, Windows build | Done (Windows exe smoke-tested under Wine; native Windows untested) |
+| Auto-updater: title-screen check, staging, U-install helper | Done (Linux end-to-end with a real release; Windows helper compiled/Wine smoke only; no checksum verification) |
 
 ## Risks and open questions
 

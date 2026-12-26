@@ -47,3 +47,7 @@ The Italian Wars' own code, writing, models, textures, UI and audio are licensed
 CMake, GCC/Clang, the C++ standard library and the X11/OpenGL development packages are build tools, not shipped as part of the game. They retain their own licenses.
 
 No Creative Assembly, SEGA or Total War code, data, models, textures, UI, audio, names or other assets are included in The Italian Wars.
+
+## Runtime tools used by the auto-updater
+
+The auto-updater does not bundle any HTTP, archive or JSON library. It invokes tools supplied by the operating system: `curl` and `tar` (and PowerShell on Windows) to download/unpack releases, and a small PowerShell helper on Windows to install a staged update. Those tools are not distributed with the game and remain under their own licences. The release feed is the public GitHub REST API for `unlimited-fun-ship-it/the-italian-wars`; the game sends no account credentials or telemetry.

@@ -1,8 +1,8 @@
-# The Italian Wars — Release 1 (v1.0.1)
+# The Italian Wars — Release 1 (v1.0.2)
 
 **A small, complete, original 3D historical grand-strategy game for Linux, set in Italy in spring 1508.**
 
-This is a free/gratis, source-available Release 1. v1.0.1 adds the Windows x86_64 build and cleans up the terminology: "host" was only ever an archaic word for a field army; the game has no separate general/commander entity. Starting armies are now named The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
+This is a free/gratis, source-available Release 1. v1.0.2 adds the in-game auto-updater. v1.0.1 added the Windows x86_64 build and cleaned up the terminology: "host" was only ever an archaic word for a field army; the game has no separate general/commander entity. Starting armies are now named The Royal Army, The Venetian Army, The Papal Guard and The Spanish Army. It is licensed under **CC BY-NC-SA 4.0 plus a source-availability requirement**. It is not affiliated with, endorsed by, or derived from Creative Assembly, SEGA, or any Total War game, and it contains no Total War code, data, or assets. No reverse engineering was done for this project.
 
 ## What is in Release 1
 
@@ -36,6 +36,15 @@ Armies are abstract field forces. There are no general/commander units: an army 
 - Original 2D crest/icon art and procedural 3D art; original sound/music.
 - Public source, CMake build, headless tests (`world_tests`, `battle_tests`), design/art/audio/data-source/clean-room notes, third-party notices.
 - Source, Linux x86_64 and Windows x86_64 archives are attached to the GitHub release for this version; the source archive is produced from the tagged tree and the binary archives from the Release builds. Linux desktop shortcut: run `./tools/install_linux_desktop.sh`.
+
+## Automatic updates (v1.0.2)
+
+- On a normal launch the title screen checks the latest public GitHub release in the background (`GET /repos/unlimited-fun-ship-it/the-italian-wars/releases/latest`).
+- If the latest tag is newer than the running version, it downloads the matching release asset (`italian-wars-<version>-linux-x86_64.tar.gz` or `italian-wars-<version>-windows-x86_64.zip`) over HTTPS with the system `curl`, unpacks it with `tar` (PowerShell `Expand-Archive` as a Windows fallback), and stages it in `~/.local/share/italian-wars/updates` (Linux) or `%LOCALAPPDATA%\italian-wars\updates` (Windows).
+- The title-screen footer shows `Downloading update vX...`, then `Update vX downloaded - press U to restart and install`. Press **U**: a detached helper waits for the game process to exit, copies the staged package over the installed game, and starts the new executable. On Linux the helper is a small `sh` script; on Windows it is a hidden PowerShell helper launched with `CreateProcessA`.
+- The game never restarts by itself. Starting a campaign leaves the staged update; the next launch checks/downloads again. The check/download needs system `curl` and `tar` (Windows 10+ ships both; the Windows helper uses PowerShell). `--no-update` disables it for a launch.
+- Tests: `updater_tests` covers version ordering, release-JSON tag parsing/rejection and the asset/URL conventions. The Linux update path was tested end-to-end against a real release with a test build reporting an older version; the Windows helper/download path is compiled and smoke-tested only under Wine, not on a native Windows installation.
+- Not included: download progress percentage, checksum/signature verification, delta updates, self-update from inside a campaign, or updates for a read-only install directory.
 
 ## Windows build
 
@@ -84,7 +93,7 @@ Controls and mechanics are documented in [README.md](README.md); design notes ar
 
 ## Verification
 
-- Headless tests: `ctest --test-dir build --output-on-failure` — 2/2 passed (`world_tests`, `battle_tests`). They cover map/province data, all four powers, victory/defeat conditions, movement, auto-resolve, multiple armies (raise, reinforce, no stacking, AI replacement), seasons/income, save/load v2 and legacy v1, malformed saves, battle setup/orders/outcomes/determinism and the campaign/battle handoff.
+- Headless tests: `ctest --test-dir build --output-on-failure` — 3/3 passed (`world_tests`, `battle_tests`, `updater_tests`). They cover map/province data, all four powers, victory/defeat conditions, movement, auto-resolve, multiple armies (raise, reinforce, no stacking, AI replacement), seasons/income, save/load v2 and legacy v1, malformed saves, battle setup/orders/outcomes/determinism the campaign/battle handoff, and the updater version/tag/URL rules.
 - Manual Xvfb smoke tests: start screen and Venice start; campaign actions; both pre-battle paths; a full 3D battle to victory and return to campaign with Verona captured; End Turn and AI toast; F5 save / F9 load; raising a second army at a free capital; audio-device initialisation with the "Sound off." mute toast. Start screen and campaign UI were also checked at 1024 x 640. Audio playback was not audibly evaluated; the audio device initialised under Xvfb. The Windows build was smoke-tested under Wine 9 (campaign screenshot; no native Windows test).
 - Not yet automated: the client's rendering/input and audio playback are tested manually; the headless rule tests do not use raylib.
 

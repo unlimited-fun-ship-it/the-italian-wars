@@ -1,5 +1,6 @@
 #include "world.hpp"
 #include "battle.hpp"
+#include "updater.hpp"
 
 #include "raylib.h"
 #include "raymath.h"
@@ -1916,13 +1917,25 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
     draw_text_centered(g_fonts.sans_bold, "BEGIN CAMPAIGN", layout.begin.x + layout.begin.width * 0.5f, layout.begin.y + 14.0f,
                        layout.compact ? 15.0f : 17.0f, kInkText, 1.4f);
 
-    draw_text_centered(g_fonts.sans, "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   -   original game, original assets   v1.0.1",
+    std::string footer = "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   -   original game, original assets   v" + current_version();
+    Color footer_color = Fade(kSandDim, 0.85f);
+    const UpdateStatus update = update_status();
+    if (update.state == UpdateState::Downloading) {
+        footer = "Downloading update v" + update.version + "...";
+    } else if (update.state == UpdateState::Ready) {
+        footer = "Update v" + update.version + " downloaded - press U to restart and install";
+        footer_color = kAmberBright;
+    }
+    draw_text_centered(g_fonts.sans, footer,
                        static_cast<float>(width) * 0.5f, layout.compact ? static_cast<float>(height) - 22.0f : 852.0f,
-                       layout.compact ? 10.0f : 12.0f, Fade(kSandDim, 0.85f), 0.3f);
+                       layout.compact ? 10.0f : 12.0f, footer_color, 0.3f);
 }
 
-int run_start_screen() {
+int run_start_screen(bool check_updates) {
     int selected = 0;
+    if (check_updates) {
+        begin_update_check();
+    }
     while (!WindowShouldClose()) {
         update_audio();
         if (IsKeyPressed(KEY_M)) {
@@ -1937,6 +1950,12 @@ int run_start_screen() {
         if (IsKeyPressed(KEY_TWO)) selected = 1;
         if (IsKeyPressed(KEY_THREE)) selected = 2;
         if (IsKeyPressed(KEY_FOUR)) selected = 3;
+        if (IsKeyPressed(KEY_U) && update_status().state == UpdateState::Ready) {
+            const char* directory = GetApplicationDirectory();
+            if (directory != nullptr && apply_ready_update(directory)) {
+                return -1;
+            }
+        }
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
             return selected;
         }
@@ -1996,6 +2015,7 @@ int main(int argc, char** argv) {
     int initial_faction = -1;
     bool initial_army = false;
     bool no_audio = false;
+    bool no_update = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshot_path = argv[++i];
@@ -2007,6 +2027,8 @@ int main(int argc, char** argv) {
             initial_faction = std::atoi(argv[++i]);
         } else if (std::strcmp(argv[i], "--no-audio") == 0) {
             no_audio = true;
+        } else if (std::strcmp(argv[i], "--no-update") == 0) {
+            no_update = true;
         }
     }
 
@@ -2028,7 +2050,7 @@ int main(int argc, char** argv) {
     const bool started_from_menu = !screenshot_mode && player_faction < 0;
     if (started_from_menu) {
         play_music(MusicTrack::Title);
-        player_faction = run_start_screen();
+        player_faction = run_start_screen(!no_update);
         if (player_faction < 0) {
             close_audio();
             unload_art();
