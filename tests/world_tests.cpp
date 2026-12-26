@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -249,6 +250,97 @@ int main() {
         CHECK(!world.result_reason.empty());
     }
 
+    // Field armies: move the only host off the capital, raise a second one,
+    // reinforce it, and refuse to stack two hosts in the same province.
+    {
+        World world = make_world();
+        int own_neighbour = -1;
+        for (int neighbour : world.adjacency[1]) {
+            if (world.provinces[static_cast<std::size_t>(neighbour)].owner == 0) {
+                own_neighbour = neighbour;
+                break;
+            }
+        }
+        CHECK(own_neighbour >= 0);
+        const std::string move_message = order_army_move(world, 0, own_neighbour);
+        CHECK(!move_message.empty());
+        CHECK(world.armies.size() == 4);
+        CHECK(can_muster(world, 0));
+        const int treasury_before = world.factions[0].treasury;
+        const std::string raise_message = muster_army(world, 0);
+        CHECK(!raise_message.empty());
+        CHECK(world.armies.size() == 5);
+        CHECK(world.factions[0].treasury == treasury_before - kMusterCost);
+        const Army& new_army = world.armies.back();
+        CHECK(new_army.faction == 0);
+        CHECK(new_army.province == world.factions[0].capital_province);
+        CHECK(new_army.strength == kMusterGain);
+        CHECK(new_army.moves_left == 0);
+        CHECK(new_army.name == "The Royal Host II");
+        CHECK(can_muster(world, 0));
+        const std::string reinforce_message = muster_army(world, 0);
+        CHECK(!reinforce_message.empty());
+        CHECK(world.armies.back().strength == kMusterGain * 2);
+        CHECK(world.armies.size() == 5);
+
+        // End the season, then try to march the new host onto the first one.
+        end_turn(world);
+        const std::string stack_message = order_army_move(world, static_cast<int>(world.armies.size()) - 1, own_neighbour);
+        CHECK(!stack_message.empty());
+        CHECK(world.armies.back().province == world.factions[0].capital_province);
+
+        // Save/load keeps every army, its name and its state.
+        world.armies.back().moves_left = 0;
+        const std::string serialized = serialize_world(world);
+        World loaded;
+        std::string error;
+        CHECK(deserialize_world(serialized, loaded, error));
+        CHECK(loaded.armies.size() == 5);
+        CHECK(loaded.armies.back().name == "The Royal Host II");
+        CHECK(loaded.armies.back().strength == kMusterGain * 2);
+        CHECK(loaded.armies.back().moves_left == 0);
+        CHECK(serialize_world(loaded) == serialized);
+
+        // A version-1 save (four nameless armies) still loads.
+        std::istringstream old_format(serialized);
+        std::string line;
+        std::string v1_text;
+        bool first_line = true;
+        while (std::getline(old_format, line)) {
+            if (first_line) {
+                v1_text += "ITALIAN_WARS_SAVE 1\n";
+                first_line = false;
+                continue;
+            }
+            if (line.rfind("army ", 0) == 0) {
+                if (line.find("The Royal Host II") != std::string::npos) {
+                    continue;  // v1 had one army per faction
+                }
+                const std::size_t name_pos = line.find(" The Royal Host");
+                if (name_pos != std::string::npos) {
+                    line.erase(name_pos);
+                }
+                const std::size_t serene_pos = line.find(" The Serene Host");
+                if (serene_pos != std::string::npos) {
+                    line.erase(serene_pos);
+                }
+                const std::size_t papal_pos = line.find(" The Papal Guard");
+                if (papal_pos != std::string::npos) {
+                    line.erase(papal_pos);
+                }
+                const std::size_t spanish_pos = line.find(" The Spanish Host");
+                if (spanish_pos != std::string::npos) {
+                    line.erase(spanish_pos);
+                }
+            }
+            v1_text += line + "\n";
+        }
+        World old_loaded;
+        CHECK(deserialize_world(v1_text, old_loaded, error));
+        CHECK(old_loaded.armies.size() == 4);
+        CHECK(old_loaded.player_faction == 0);
+    }
+
     // 3D-battle results are applied back to the campaign without using the
     // auto-resolve formula: a win captures the province, a loss leaves it held.
     {
@@ -315,6 +407,7 @@ int main() {
         }
         evaluate_result(winning);
         CHECK(winning.result == GameResult::Victory);
+        CHECK(winning.result_reason.find(world.factions[static_cast<std::size_t>(faction)].name) != std::string::npos);
 
         World losing = make_world(faction);
         losing.provinces[static_cast<std::size_t>(capital)].owner = (faction + 1) % 4;
@@ -331,6 +424,32 @@ int main() {
         CHECK(world.result == GameResult::Ongoing);
         make_world(99);
         CHECK(world.player_faction == 2);
+    }
+
+    // An AI that loses its last field army can raise a replacement at its
+    // capital; an AI with a living army does not raise a second host.
+    {
+        World world = make_world();
+        int enemy_army = -1;
+        for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
+            if (world.armies[static_cast<std::size_t>(i)].faction == 1) {
+                enemy_army = i;
+                break;
+            }
+        }
+        CHECK(enemy_army >= 0);
+        world.armies[static_cast<std::size_t>(enemy_army)].strength = 0;
+        run_ai_turn(world);
+        bool raised = false;
+        for (const std::string& event : world.last_events) {
+            if (event.find("raised a new host") != std::string::npos) {
+                raised = true;
+            }
+        }
+        CHECK(raised);
+        CHECK(world.armies.size() == 5);
+        CHECK(world.armies.back().faction == 1);
+        CHECK(world.armies.back().province == world.factions[1].capital_province);
     }
 
     // Save/load round-trip preserves campaign state; static world data is

@@ -61,6 +61,7 @@ constexpr float kSeaLevel = 0.40f;
 constexpr int kMusterCost = 35;
 constexpr int kMusterGain = 4;
 constexpr int kMaxArmyStrength = 14;
+constexpr int kMaxArmies = 4;  // living field armies per faction
 
 enum class GameResult {
     Ongoing = 0,

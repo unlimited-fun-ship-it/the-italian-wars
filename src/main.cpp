@@ -2171,6 +2171,7 @@ int main(int argc, char** argv) {
                     if (!message.empty()) {
                         toast_text = message;
                         toast_timer = 3.0f;
+                        selected_army = army_at(world, selected, world.player_faction);
                     }
                 } else if (over_ui) {
                     // Consumed by the interface.

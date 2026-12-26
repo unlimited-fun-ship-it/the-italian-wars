@@ -4,7 +4,7 @@
 
 **The Italian Wars** is an original 3D grand-strategy game inspired by the classic historical-war-game formula, set in Italy at the start of the Italian Wars (spring 1508). It is not a Total War remaster, mod, reimplementation or asset kit. No Total War engine code, data, maps, UI, models, audio, names or icons are used. No reverse engineering is done for this project, and "The Broken Shore" is not reused.
 
-The game is being built as a small, complete, free/gratis source-available release: a 3D campaign map from day one, turn-based strategy, and 3D real-time battles. The campaign layer and a first 3D battle slice are playable now. A player attack opens a choice between fighting the 3D battle and auto-resolving; AI attacks auto-resolve. The campaign can be saved and loaded. The player chooses one of the four powers at a start screen. Original music and sound effects play on the title, campaign and battle screens. Multiple armies and the final art pass are still open.
+The game is being built as a small, complete, free/gratis source-available release: a 3D campaign map from day one, turn-based strategy, and 3D real-time battles. The campaign layer and a first 3D battle slice are playable now. A player attack opens a choice between fighting the 3D battle and auto-resolving; AI attacks auto-resolve. The campaign can be saved and loaded. The player chooses one of the four powers at a start screen. Powers can raise multiple field armies (up to four living). Original music and sound effects play on the title, campaign and battle screens. Agents/sieges, battle depth and the final art pass are still open.
 
 ## Design pillars
 
@@ -60,30 +60,31 @@ The game follows the real period at the level usual for historical war games, no
 
 If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## Current state (v0.6.0)
+## Current state (v0.7.0)
 
 Implemented:
 
 - **3D campaign map** of the Italian mainland at 160 x 160 cells: heightfield terrain, custom lit/fogged terrain shader, animated water plane, 3D low-poly settlements, 3D army banners, land-border lines, orbit/pan/zoom camera, heightfield ray picking.
 - **Start screen:** choose France, Venice, the Papal States or Spain (mouse or keys 1-4, Enter/click BEGIN CAMPAIGN). Each card shows the seat, colour, army size and three provinces. The choice sets the player faction; the other three are AI. The start screen is skipped by `--faction N` and by screenshot mode.
-- **12 provinces, 4 factions** with homes, colours, income, garrisons, capitals and one army each; any of the four can be the player.
+- **12 provinces, 4 factions** with homes, colours, income, garrisons and capitals; any of the four can be the player. Each power starts with one field army and can have up to four living hosts; at most one friendly host may occupy a province.
 - **Settlement and region labels** with decluttering and leader lines, capital markers and selection highlight.
 - **Campaign loop:** one move per army per season; march to an adjacent friendly province; attack an adjacent enemy province. A player attack opens a pre-battle choice (Fight Battle or Auto-Resolve); AI attacks use deterministic auto-resolved combat. Capture, garrison and army losses update the campaign.
 - **AI phase:** each AI faction attacks the weakest adjacent enemy province when its army is reasonably matched; destroyed armies can be raised again by Muster at the capital; the client reports AI events.
-- **Muster:** at the capital, cost 35 gold for +4 strength (up to 14); a destroyed army can be raised from scratch.
+- **Muster:** at the capital, cost 35 gold. If a host stands at the capital, Muster adds +4 strength (up to 14); if the capital is free and the power has fewer than four living armies, Muster raises a new host at strength 4 with no moves that season. A host that leaves the capital allows a second one to be raised.
 - **Economy and calendar:** four seasons (spring, summer, autumn, winter), income on End Turn, year advances after winter.
 - **Victory and defeat:** hold all three enemy capitals to win; lose your own capital to lose.
 - **UI:** top bar, treasury/income/provinces, province panel, army statistics, Select Army, Muster, End Turn, pre-battle choice panel, toast messages, victory/defeat screen with New Campaign, F5 save / F9 load, M mute.
 - **Audio:** original synthesized title, campaign and battle loops, a battle horn and a UI click. The title screen plays the title theme, the campaign plays the campaign theme, and a 3D battle plays the battle theme and horn. `M` toggles mute with a campaign toast; `--no-audio` disables audio; screenshot mode never initializes audio. Audio initialization is optional and device-dependent; no audio is loaded in headless tests.
 - **3D real-time battle (first slice):** a player attack offers a battle screen with a 3D rolling battlefield, four companies per side (pike block, sword company, crossbow company, horse company), original procedural low-poly soldiers and banners, unit selection, move/attack orders, a Q "all attack" convenience order, pause-and-command real time, flank/rear and charge modifiers, missile fire, morale and routs, a 180-second limit, a result screen, and a return to the campaign with losses and province ownership applied.
 - **Campaign/battle handoff:** `apply_battle_result` applies a fought battle's survival ratios to the attacking army, defender, garrison and province; victory captures the province, defeat leaves it with the defender. AI attacks remain auto-resolved.
+- **Multiple armies:** every army has its own index, name, strength, province, moves and position. Names for raised hosts are numbered ("The Royal Host II", ...). Friendly hosts cannot stack; a move into a friendly province occupied by another host is refused. The AI acts with each of its living hosts, and can raise a replacement host only when it has lost its last field army. The player can raise a second host at a free capital and select/command it through the province panel.
 - **Pre-battle choice:** clicking an adjacent enemy province opens a panel with FIGHT BATTLE, AUTO-RESOLVE and CANCEL (keys F, A, Esc). Auto-Resolve uses `order_army_move`; Fight Battle launches the 3D battle. The army stays selected on cancel.
-- **Save/load:** versioned text save `ITALIAN_WARS_SAVE 1` (`serialize_world`/`deserialize_world`, file helpers). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons and army strengths/provinces/moves; static map, names, colours and incomes are rebuilt.
-- **Headless tests** for all four powers' capitals and victory/defeat conditions, world loading, ownership, adjacency, movement, combat, muster, AI, seasons, income, victory, defeat, save/load round-trips and malformed-save rejection, campaign/battle handoff, and battle simulation (orders, victory/defeat, determinism). Audio is not part of the headless tests. The manual Xvfb smoke test verified the start screen (chose Venice, began the Venetian campaign), the pre-battle choice (both Fight and Auto-Resolve), selecting a company, ordering an attack, fighting to victory, returning to the campaign with Verona captured, End Turn, the AI toast, F5 save, End Turn, and F9 loading the earlier spring 1508 state back.
+- **Save/load:** versioned text save `ITALIAN_WARS_SAVE 2` (`serialize_world`/`deserialize_world`, file helpers; legacy v1 accepted). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons and every army's faction/strength/province/moves/name; static map, names, colours and incomes are rebuilt.
+- **Headless tests** for all four powers' capitals and victory/defeat conditions, world loading, ownership, adjacency, movement, combat, multiple armies (raise, reinforce, no stacking, AI replacement), muster, AI, seasons, income, victory, defeat, save/load round-trips (v2 and legacy v1) and malformed-save rejection, campaign/battle handoff, and battle simulation (orders, victory/defeat, determinism). Audio is not part of the headless tests. The manual Xvfb smoke test verified the start screen (chose Venice, began the Venetian campaign), moving the Royal Host off Milan and raising The Royal Host II at the free capital, the pre-battle choice (both Fight and Auto-Resolve), selecting a company, ordering an attack, fighting to victory, returning to the campaign with Verona captured, End Turn, the AI toast, F5 save, End Turn, and F9 loading the earlier spring 1508 state back.
 
 Not yet implemented (next):
 
-- Multiple armies, agents, sieges, diplomacy, naval movement; only one field army per faction and one battle map seed exist.
+- Agents, sieges, diplomacy, naval movement; one battle map seed and no agent layer exist.
 - Battle depth: campaign-province terrain blending, objectives, artillery, more than four companies a side, faction-specific unit stats and models, better formation/collision behaviour, a less simple AI, and more battle-specific audio cues.
 - Autosave, save slots, load confirmation; F5/F9 use one default file.
 - Settings screen; currently only M mute and `--no-audio`.
@@ -108,23 +109,25 @@ The generated header is `src/italy_map.hpp`. `tools/build_italy_map.py` regenera
 - **Movement:** one move per army per season; only adjacent provinces. Friendly target = march; player attack on an enemy = pre-battle choice (3D battle or auto-resolve); AI attack on an enemy = auto-resolved attack.
 - **Defense strength:** target garrison plus any defending army in the province.
 - **Auto-resolve:** attack value = attacker strength x (0.80 + 0.40 x roll), defense value = defense strength x (0.82 + 0.40 x roll), rolls derived from turn, season, faction, province, strength and fixed salts. The winner is the higher value. A successful attacker loses some strength, the defender's army is destroyed, the province changes hands and gets a new garrison. A failed attack costs the attacker strength and may reduce the defender. This remains deterministic for tests; it is used for AI attacks and for the player's Auto-Resolve choice in the pre-battle panel.
-- **AI:** each AI faction picks its weakest adjacent enemy province; if army strength x 10 >= defense x 7 it attacks, otherwise it holds. Destroyed AI armies can Muster at their capital.
-- **Muster:** only at the capital, while the faction owns the capital, if the army is at the capital or destroyed, below max strength and treasury >= 35. Cost 35; +4 strength to 14. A destroyed army is raised at the capital with no moves this season.
+- **AI:** each AI faction acts with every living host, picking its weakest adjacent enemy province; if army strength x 10 >= defense x 7 it attacks, otherwise it holds. If an AI loses its last field army it may raise a replacement at its capital. It does not proactively raise a second host, so the player's multiple hosts are an advantage.
+- **Muster:** only at the capital, while the faction owns it and treasury >= 35. If a living host stands at the capital and is below max strength, spend 35 for +4 strength (to 14). Otherwise, if the capital is free and the power has fewer than four living armies, spend 35 to raise a new strength-4 host at the capital with no moves this season. A power cannot raise a second host while its capital is occupied by one. Only one friendly host may occupy a province; moving into a friendly province occupied by another host is refused.
 - **Victory/defeat:** checked after every action and turn. France wins when it owns Venice, Rome and Naples; loses when it no longer owns Milan.
 - **Turn:** `play_turn` = AI phase then `end_turn` (income, reset moves, advance season; year increments after winter).
 
 ## Save/load
 
-The campaign save is a versioned text file (`ITALIAN_WARS_SAVE 1`). It stores the dynamic state only:
+The campaign save is a versioned text file (`ITALIAN_WARS_SAVE 2`). It stores the dynamic state only:
 
 - player faction, turn, season, year, result, result reason;
 - treasury per faction;
 - owner and garrison per province;
-- strength, province and moves-left per army.
+- every army: faction, strength, province, moves-left and name (including dead hosts until they are no longer needed).
 
-The static map, province names/settlements/incomes, faction names/colours/capitals and battle code are rebuilt from the same build. Loading validates the header, counts, calendar, faction/province/army ids and result; malformed saves are rejected without replacing the current campaign. A completed campaign (victory/defeat) round-trips with its result and reason. `make_world(player_faction)` can create a campaign for any of the four powers, and the start screen exposes the choice. F9 loads the saved player faction.
+Old `ITALIAN_WARS_SAVE 1` files (exactly four armies, no names) are still accepted on load and get the default per-faction host names. The current writer always emits v2.
 
-The default save path is `~/.local/share/italian-wars/campaign.save`. F5 saves and F9 loads; there is no autosave or slot UI yet. Save/load is covered by headless tests (round-trip, file round-trip, defeated/victory result preservation, malformed input).
+The static map, province names/settlements/incomes, faction names/colours/capitals and battle code are rebuilt from the same build. Loading validates the header, counts, calendar, faction/province/army ids and result; malformed saves are rejected without replacing the current campaign. A completed campaign (victory/defeat) round-trips with its result and reason. `make_world(player_faction)` can create a campaign for any of the four powers, and the start screen exposes the choice. F9 loads the saved player faction. The save format must be bumped if the dynamic army model changes again.
+
+The default save path is `~/.local/share/italian-wars/campaign.save`. F5 saves and F9 loads; there is no autosave or slot UI yet. Save/load is covered by headless tests (v2 round-trip with multiple armies, legacy v1 load, file round-trip, defeated/victory result preservation, malformed input).
 
 ## 3D battle layer (first slice)
 
@@ -205,7 +208,8 @@ A small, complete game rather than a demo:
 | Save/load | Done (F5/F9, headless round-trip/malformed tests; manual F5 -> End Turn -> F9 test) |
 | Audio: title/campaign/battle loops, horn, click, mute | Done (original synthesis; Xvfb audio device initialized, M produced "Sound off." toast; not audibly evaluated; no headless audio test) |
 | Battle depth: terrain, objectives, artillery, more units, stronger AI | Next |
-| Multiple armies, agents, sieges | Next / Release 1 |
+| Multiple field armies (up to 4), raise/reinforce, no stacking | Done (headless + manual Xvfb: raised The Royal Host II at Milan) |
+| Agents, sieges, diplomacy, naval | Next / Release 1 |
 | Final art/asset pass, settings, packaging | Planned for Release 1 |
 
 ## Risks and open questions
@@ -215,7 +219,8 @@ A small, complete game rather than a demo:
 - **Save compatibility:** the versioned text format is simple but must be bumped or migrated when the dynamic campaign state grows (e.g., multiple armies). The map header must match the save's expectations.
 - **Battle balance** is currently sensitive to orders and target selection; Q/all-attack and auto-defend make the first slice playable but are not a substitute for AI or player skill. Re-tune with playtests.
 - **Historical accuracy vs. four-power balance** pulls in different directions. Tuscany is the obvious compromise; the design note records it. If the game later adds a fifth power, the map data and tests need to change.
-- **AI** is intentionally simple (one army, weakest-border heuristic). It is enough to exercise the campaign but not a challenge yet.
+- **AI** is intentionally simple (weakest-border heuristic; it replaces a lost last army but does not proactively raise a second host). Multiple player hosts therefore give the player a real advantage; this needs playtesting and a better AI for Release 1.
+- **Multiple armies** currently use one stack per province and no merging/reorganization. Raising a host at a free capital, selecting hosts by province, and names/state in v2 saves work; army management UI is still minimal.
 - **Map** is the mainland only; islands and naval power are future work. Natural Earth coastline is public domain and compatible with the licence; any new data must be checked.
 - **Naming:** "The Italian Wars" is a descriptive historical title. If it conflicts with an existing product, the project title can change without changing the setting or code.
 

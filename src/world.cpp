@@ -168,13 +168,43 @@ void refresh_faction_totals(World& world) {
     }
 }
 
-int army_of_faction(const World& world, int faction) {
-    for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
-        if (world.armies[static_cast<std::size_t>(i)].faction == faction) {
-            return i;
+std::string roman_numeral(int number) {
+    static const std::pair<int, const char*> table[] = {
+        {10, "X"}, {9, "IX"}, {5, "V"}, {4, "IV"}, {1, "I"},
+    };
+    std::string out;
+    for (const auto& entry : table) {
+        while (number >= entry.first) {
+            out += entry.second;
+            number -= entry.first;
         }
     }
-    return -1;
+    return out.empty() ? "I" : out;
+}
+
+// New hosts at a capital get a numbered name so they remain distinguishable.
+std::string next_army_name(const World& world, int faction) {
+    const std::string base = kArmyNames[faction];
+    int count = 0;
+    for (const Army& army : world.armies) {
+        if (army.faction == faction) {
+            ++count;
+        }
+    }
+    if (count == 0) {
+        return base;
+    }
+    return base + " " + roman_numeral(count + 1);
+}
+
+int living_armies(const World& world, int faction) {
+    int count = 0;
+    for (const Army& army : world.armies) {
+        if (army.faction == faction && army.strength > 0) {
+            ++count;
+        }
+    }
+    return count;
 }
 
 int find_army_in_province(const World& world, int province, int faction) {
@@ -206,13 +236,6 @@ MapPos army_spot(const World& world, int province_id) {
         }
     }
     return seed;
-}
-
-void place_army_at_capital(World& world, Army& army) {
-    const Faction& faction = world.factions[static_cast<std::size_t>(army.faction)];
-    const Province& capital = world.provinces[static_cast<std::size_t>(faction.capital_province)];
-    army.province = capital.id;
-    army.pos = army_spot(world, capital.id);
 }
 
 // A deterministic pseudo-random roll derived from the action's state. No
@@ -389,18 +412,17 @@ bool can_muster(const World& world, int faction) {
     if (capital.owner != faction) {
         return false;
     }
-    const int index = army_of_faction(world, faction);
-    if (index < 0) {
+    if (f.treasury < kMusterCost) {
         return false;
     }
-    const Army& army = world.armies[static_cast<std::size_t>(index)];
-    if (army.strength >= kMaxArmyStrength) {
-        return false;
+    const int at_capital = find_army_in_province(world, capital.id, faction);
+    if (at_capital >= 0) {
+        // Reinforce the host standing at the capital.
+        return world.armies[static_cast<std::size_t>(at_capital)].strength < kMaxArmyStrength;
     }
-    if (army.strength > 0 && army.province != capital.id) {
-        return false;
-    }
-    return f.treasury >= kMusterCost;
+    // The capital is free: raise a new host if the faction is under its
+    // field-army limit.
+    return living_armies(world, faction) < kMaxArmies;
 }
 
 std::string muster_army(World& world, int faction) {
@@ -409,18 +431,25 @@ std::string muster_army(World& world, int faction) {
     }
     Faction& f = world.factions[static_cast<std::size_t>(faction)];
     const Province& capital = world.provinces[static_cast<std::size_t>(f.capital_province)];
-    const int index = army_of_faction(world, faction);
-    Army& army = world.armies[static_cast<std::size_t>(index)];
-    const bool raising = army.strength <= 0;
-    if (raising) {
-        place_army_at_capital(world, army);
-        army.moves_left = 0;
+    const int at_capital = find_army_in_province(world, capital.id, faction);
+    if (at_capital >= 0) {
+        Army& army = world.armies[static_cast<std::size_t>(at_capital)];
+        f.treasury -= kMusterCost;
+        army.strength = std::min(kMaxArmyStrength, army.strength + kMusterGain);
+        evaluate_result(world);
+        return f.name + " mustered reinforcements at " + capital.name + ".";
     }
+    Army army;
+    army.faction = faction;
+    army.province = capital.id;
+    army.name = next_army_name(world, faction);
+    army.strength = kMusterGain;
+    army.moves_left = 0;
+    army.pos = army_spot(world, capital.id);
     f.treasury -= kMusterCost;
-    army.strength = std::min(kMaxArmyStrength, army.strength + kMusterGain);
+    world.armies.push_back(std::move(army));
     evaluate_result(world);
-    return raising ? f.name + " raised a new host at " + capital.name + "."
-                   : f.name + " mustered reinforcements at " + capital.name + ".";
+    return f.name + " raised a new host at " + capital.name + ".";
 }
 
 namespace {
@@ -530,6 +559,10 @@ std::string order_army_move(World& world, int army_index, int target_province) {
 
     Province& target = world.provinces[static_cast<std::size_t>(target_province)];
     if (target.owner == army.faction) {
+        const int other = find_army_in_province(world, target_province, army.faction);
+        if (other >= 0 && other != army_index) {
+            return "Another host already holds " + target.name + ".";
+        }
         army.province = target_province;
         army.pos = army_spot(world, target_province);
         army.moves_left = 0;
@@ -634,7 +667,19 @@ void evaluate_result(World& world) {
     }
     if (all_enemy_capitals) {
         world.result = GameResult::Victory;
-        world.result_reason = "Venice, Rome and Naples are yours. Italy answers to France.";
+        std::string enemy_names;
+        for (int faction = 0; faction < static_cast<int>(world.factions.size()); ++faction) {
+            if (faction == world.player_faction) {
+                continue;
+            }
+            const Province& enemy_capital =
+                world.provinces[static_cast<std::size_t>(world.factions[static_cast<std::size_t>(faction)].capital_province)];
+            if (!enemy_names.empty()) {
+                enemy_names += ", ";
+            }
+            enemy_names += enemy_capital.name;
+        }
+        world.result_reason = player.name + " holds " + enemy_names + ". Italy answers to " + player.name + ".";
     }
 }
 
@@ -651,32 +696,41 @@ void run_ai_turn(World& world) {
         if (world.result != GameResult::Ongoing) {
             break;
         }
-        const int army_index = army_of_faction(world, faction);
-        if (army_index < 0) {
-            continue;
+        std::vector<int> indices;
+        for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
+            if (world.armies[static_cast<std::size_t>(i)].faction == faction) {
+                indices.push_back(i);
+            }
         }
-        Army& army = world.armies[static_cast<std::size_t>(army_index)];
-        if (army.strength <= 0) {
-            if (can_muster(world, faction)) {
-                const std::string event = muster_army(world, faction);
+        for (int army_index : indices) {
+            if (world.result != GameResult::Ongoing) {
+                break;
+            }
+            if (army_index < 0 || army_index >= static_cast<int>(world.armies.size())) {
+                continue;
+            }
+            Army& army = world.armies[static_cast<std::size_t>(army_index)];
+            if (army.strength <= 0 || army.moves_left <= 0) {
+                continue;
+            }
+            const int target = choose_ai_target(world, army);
+            if (target < 0) {
+                continue;
+            }
+            // A cautious AI: attack when the match-up is reasonable, otherwise
+            // hold its ground for a better season.
+            const int defense = defense_strength(world, target);
+            if (army.strength * 10 >= defense * 7) {
+                const std::string event = order_army_move(world, army_index, target);
                 if (!event.empty()) {
                     world.last_events.push_back(event);
                 }
             }
-            continue;
         }
-        if (army.moves_left <= 0) {
-            continue;
-        }
-        const int target = choose_ai_target(world, army);
-        if (target < 0) {
-            continue;
-        }
-        // A cautious AI: attack when the match-up is reasonable, otherwise
-        // hold its ground for a better season.
-        const int defense = defense_strength(world, target);
-        if (army.strength * 10 >= defense * 7) {
-            const std::string event = order_army_move(world, army_index, target);
+        // Only replace a faction that has lost its last field army; an AI
+        // with a living army does not raise a second host proactively.
+        if (world.result == GameResult::Ongoing && living_armies(world, faction) == 0 && can_muster(world, faction)) {
+            const std::string event = muster_army(world, faction);
             if (!event.empty()) {
                 world.last_events.push_back(event);
             }
@@ -714,15 +768,16 @@ const char* season_name(int season) {
 }
 
 
-// Save format v1:
-//   ITALIAN_WARS_SAVE 1
+// Save format v2:
+//   ITALIAN_WARS_SAVE 2
 //   player <faction> / turn / season / year / result / reason <text>
 //   treasury <t0> ... <t3>
 //   province <id> <owner> <garrison>          (12 lines)
-//   army <faction> <strength> <province> <moves> (4 lines)
+//   army <faction> <strength> <province> <moves> <name> (one per army)
+// Version 1 (exactly four armies, no names) is still accepted on load.
 std::string serialize_world(const World& world) {
     std::ostringstream out;
-    out << "ITALIAN_WARS_SAVE 1\n";
+    out << "ITALIAN_WARS_SAVE 2\n";
     out << "player " << world.player_faction << "\n";
     out << "turn " << world.turn << "\n";
     out << "season " << world.season << "\n";
@@ -738,7 +793,8 @@ std::string serialize_world(const World& world) {
         out << "province " << province.id << ' ' << province.owner << ' ' << province.garrison << "\n";
     }
     for (const Army& army : world.armies) {
-        out << "army " << army.faction << ' ' << army.strength << ' ' << army.province << ' ' << army.moves_left << "\n";
+        out << "army " << army.faction << ' ' << army.strength << ' ' << army.province << ' ' << army.moves_left
+            << ' ' << army.name << "\n";
     }
     return out.str();
 }
@@ -746,8 +802,17 @@ std::string serialize_world(const World& world) {
 bool deserialize_world(const std::string& text, World& out, std::string& error) {
     std::istringstream input(text);
     std::string line;
-    if (!std::getline(input, line) || line != "ITALIAN_WARS_SAVE 1") {
-        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 1).";
+    if (!std::getline(input, line)) {
+        error = "Not an Italian Wars save file.";
+        return false;
+    }
+    int save_version = 0;
+    if (line == "ITALIAN_WARS_SAVE 1") {
+        save_version = 1;
+    } else if (line == "ITALIAN_WARS_SAVE 2") {
+        save_version = 2;
+    } else {
+        error = "Not an Italian Wars save file (expected ITALIAN_WARS_SAVE 2).";
         return false;
     }
 
@@ -760,7 +825,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
     std::vector<int> treasuries;
     struct ProvinceSave { int id; int owner; int garrison; };
     std::vector<ProvinceSave> provinces;
-    struct ArmySave { int faction; int strength; int province; int moves; };
+    struct ArmySave { int faction; int strength; int province; int moves; std::string name; };
     std::vector<ArmySave> armies;
 
     while (std::getline(input, line)) {
@@ -805,6 +870,14 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
                 error = "Malformed army line.";
                 return false;
             }
+            if (save_version >= 2) {
+                std::string rest;
+                std::getline(row, rest);
+                if (!rest.empty() && rest.front() == ' ') {
+                    rest.erase(rest.begin());
+                }
+                save.name = rest;
+            }
             armies.push_back(save);
         } else {
             error = "Unknown save-file key: " + key;
@@ -832,8 +905,12 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         error = "Save file has the wrong number of provinces.";
         return false;
     }
-    if (armies.size() != static_cast<std::size_t>(kFactionCount)) {
+    if (save_version == 1 && armies.size() != static_cast<std::size_t>(kFactionCount)) {
         error = "Save file has the wrong number of armies.";
+        return false;
+    }
+    if (save_version >= 2 && armies.size() > 64) {
+        error = "Save file has too many armies.";
         return false;
     }
 
@@ -854,6 +931,8 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
         province.owner = save.owner;
         province.garrison = std::max(1, save.garrison);
     }
+    world.armies.clear();
+    world.armies.reserve(armies.size());
     for (const ArmySave& save : armies) {
         if (save.faction < 0 || save.faction >= kFactionCount) {
             error = "Save file has an invalid army faction.";
@@ -863,11 +942,14 @@ bool deserialize_world(const std::string& text, World& out, std::string& error) 
             error = "Save file has an invalid army province.";
             return false;
         }
-        Army& army = world.armies[static_cast<std::size_t>(save.faction)];
+        Army army;
+        army.faction = save.faction;
         army.province = save.province;
         army.strength = std::clamp(save.strength, 0, kMaxArmyStrength);
         army.moves_left = std::clamp(save.moves, 0, 1);
+        army.name = save.name.empty() ? kArmyNames[save.faction] : save.name;
         army.pos = army_spot(world, save.province);
+        world.armies.push_back(std::move(army));
     }
     refresh_faction_totals(world);
     world.player_faction = player;
