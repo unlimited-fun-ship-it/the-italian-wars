@@ -148,6 +148,43 @@ bool army_visible_to_faction(const World& world, int faction, const Army& army) 
     return tile_visible_to_faction(world, faction, army.tile_x, army.tile_z);
 }
 
+unsigned long long fog_visibility_state_key(const World& world, int faction) {
+    unsigned long long hash = 1469598103934665603ULL;
+    auto mix = [&hash](unsigned long long value) {
+        hash ^= value;
+        hash *= 1099511628211ULL;
+    };
+    mix(static_cast<unsigned long long>(faction + 1));
+    for (const Province& province : world.provinces) {
+        mix(static_cast<unsigned long long>(province.owner + 1));
+    }
+    // Live vision depends only on the faction's own living armies and owned
+    // provinces; the order of armies is stable between frames.
+    for (const Army& army : world.armies) {
+        if (army.faction != faction || army.strength <= 0) {
+            continue;
+        }
+        mix(static_cast<unsigned long long>(army.tile_x + 1));
+        mix(static_cast<unsigned long long>(army.tile_z + 1));
+    }
+    return hash;
+}
+
+std::vector<unsigned char> fog_visibility_mask(const World& world, int faction) {
+    std::vector<unsigned char> mask(static_cast<std::size_t>(kMapW * kMapH), 1);
+    for (int z = 0; z < kMapH; ++z) {
+        for (int x = 0; x < kMapW; ++x) {
+            const std::size_t index = static_cast<std::size_t>(z * kMapW + x);
+            if (world.province[index] < 0) {
+                mask[index] = 1;  // sea stays visible; the water shader is untouched
+            } else {
+                mask[index] = tile_visible_to_faction(world, faction, x, z) ? 1 : 0;
+            }
+        }
+    }
+    return mask;
+}
+
 bool province_visible_to_faction(const World& world, int faction, int province) {
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return false;

@@ -221,6 +221,11 @@ bool province_visible_to_faction(const World& world, int faction, int province);
 // True when a living army would be shown to the faction: its own armies and
 // enemy armies standing on a tile the faction can see.
 bool army_visible_to_faction(const World& world, int faction, const Army& army);
+// v1.35 fog overlay helpers (CPU-side, testable): a cheap state key that
+// changes when the faction's live vision changes, and the 160x160 land mask
+// (1 = visible land or sea, 0 = unseen land) sampled by the terrain shader.
+unsigned long long fog_visibility_state_key(const World& world, int faction);
+std::vector<unsigned char> fog_visibility_mask(const World& world, int faction);
 MapPos tile_center(int x, int z);
 int army_at_tile(const World& world, int x, int z, int ignore_army = -1);
 bool tile_occupied(const World& world, int x, int z, int ignore_army = -1);

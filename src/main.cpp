@@ -140,6 +140,12 @@ struct TerrainScene {
     int loc_deep = -1;
     int loc_shallow = -1;
     int loc_sky = -1;
+    // v1.35: terrain fog-of-war mask (unseen land darkened).
+    Texture2D fog_mask = {};
+    unsigned long long fog_hash = 0;
+    int loc_fog_mask = -1;
+    int loc_fog_map_size = -1;
+    int loc_fog_enabled = -1;
 };
 
 Fonts g_fonts;
@@ -905,6 +911,9 @@ uniform vec3 cameraPos;
 uniform vec3 fogColor;
 uniform float fogStart;
 uniform float fogEnd;
+uniform sampler2D fogMask;
+uniform float fogMapSize;
+uniform float fogEnabled;
 out vec4 finalColor;
 void main()
 {
@@ -914,7 +923,13 @@ void main()
     vec3 lit = base * (0.62 + 0.56 * diffuse);
     float distance = length(fragWorld - cameraPos);
     float fog = clamp((distance - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
-    finalColor = vec4(mix(lit, fogColor, fog * 0.68), 1.0);
+    vec3 color = mix(lit, fogColor, fog * 0.68);
+    if (fogEnabled > 0.5) {
+        vec2 uv = clamp((fragWorld.xz + vec2(fogMapSize * 0.5)) / fogMapSize, 0.0, 1.0);
+        float visible = texture(fogMask, uv).r;
+        color = mix(vec3(0.025, 0.038, 0.042), color, visible);
+    }
+    finalColor = vec4(color, 1.0);
 }
 )GLSL";
 
@@ -973,6 +988,9 @@ void setup_shaders() {
     g_scene.loc_fog_color = GetShaderLocation(g_scene.terrain_shader, "fogColor");
     g_scene.loc_fog_start = GetShaderLocation(g_scene.terrain_shader, "fogStart");
     g_scene.loc_fog_end = GetShaderLocation(g_scene.terrain_shader, "fogEnd");
+    g_scene.loc_fog_mask = GetShaderLocation(g_scene.terrain_shader, "fogMask");
+    g_scene.loc_fog_map_size = GetShaderLocation(g_scene.terrain_shader, "fogMapSize");
+    g_scene.loc_fog_enabled = GetShaderLocation(g_scene.terrain_shader, "fogEnabled");
 
     g_scene.loc_time = GetShaderLocation(g_scene.water_shader, "time");
     g_scene.loc_deep = GetShaderLocation(g_scene.water_shader, "deepColor");
@@ -992,7 +1010,7 @@ void set_float(Shader shader, int location, float value) {
     }
 }
 
-void update_shader_common(const CameraRig& rig, const Color& fog) {
+void update_shader_common(const CameraRig& rig, const Color& fog, bool fog_of_war = false) {
     const Vector3 light = Vector3Normalize(Vector3{-0.44f, 0.84f, 0.32f});
     const Vector3 fog_color = {static_cast<float>(fog.r) / 255.0f, static_cast<float>(fog.g) / 255.0f, static_cast<float>(fog.b) / 255.0f};
     const float fog_start = 105.0f;
@@ -1004,6 +1022,8 @@ void update_shader_common(const CameraRig& rig, const Color& fog) {
     set_vec3(g_scene.terrain_shader, g_scene.loc_fog_color, fog_color);
     set_float(g_scene.terrain_shader, g_scene.loc_fog_start, fog_start);
     set_float(g_scene.terrain_shader, g_scene.loc_fog_end, fog_end);
+    set_float(g_scene.terrain_shader, g_scene.loc_fog_enabled, fog_of_war ? 1.0f : 0.0f);
+    set_float(g_scene.terrain_shader, g_scene.loc_fog_map_size, static_cast<float>(kMapW));
 
     // The water shader reuses the same location ids for its shared uniforms.
     set_vec3(g_scene.water_shader, GetShaderLocation(g_scene.water_shader, "lightDir"), light);
@@ -1017,6 +1037,41 @@ void update_shader_common(const CameraRig& rig, const Color& fog) {
 
     const float time = static_cast<float>(GetTime());
     set_float(g_scene.water_shader, g_scene.loc_time, time);
+}
+
+
+// v1.35: build/refresh the terrain visibility mask only when the player's
+// vision state key changes. The key is cheap (owners + own living armies);
+// the 160x160 tile mask and texture are rebuilt only on a change.
+void update_fog_mask(const World& world) {
+    const unsigned long long hash = fog_visibility_state_key(world, world.player_faction);
+    if (hash == g_scene.fog_hash && IsTextureValid(g_scene.fog_mask)) {
+        return;
+    }
+    const std::vector<unsigned char> mask = fog_visibility_mask(world, world.player_faction);
+    Image image = GenImageColor(kMapW, kMapH, Color{255, 255, 255, 255});
+    for (int z = 0; z < kMapH; ++z) {
+        for (int x = 0; x < kMapW; ++x) {
+            if (mask[static_cast<std::size_t>(z * kMapW + x)] == 0) {
+                ImageDrawPixel(&image, x, z, Color{0, 0, 0, 255});
+            }
+        }
+    }
+    // Keep the old texture until the new one has loaded, so a failed load
+    // falls back cleanly (fog_active false) instead of sampling an unbound
+    // texture.
+    Texture2D next = LoadTextureFromImage(image);
+    UnloadImage(image);
+    if (!IsTextureValid(next)) {
+        g_scene.fog_hash = 0;
+        return;
+    }
+    if (IsTextureValid(g_scene.fog_mask)) {
+        UnloadTexture(g_scene.fog_mask);
+    }
+    g_scene.fog_mask = next;
+    SetTextureFilter(g_scene.fog_mask, TEXTURE_FILTER_POINT);
+    g_scene.fog_hash = hash;
 }
 
 void update_camera(CameraRig& rig) {
@@ -4799,13 +4854,23 @@ int main(int argc, char** argv) {
         ClearBackground(kWaterTop);
         DrawRectangleGradientV(0, 0, width, height, sky_top, sky_bottom);
 
+        update_fog_mask(world);
+        const bool fog_active = IsTextureValid(g_scene.fog_mask) && g_scene.loc_fog_mask >= 0 &&
+                                g_scene.loc_fog_map_size >= 0 && g_scene.loc_fog_enabled >= 0;
         BeginMode3D(rig.camera);
-        update_shader_common(rig, fog_color);
+        update_shader_common(rig, fog_color, fog_active);
+        if (fog_active) {
+            SetShaderValueTexture(g_scene.terrain_shader, g_scene.loc_fog_mask, g_scene.fog_mask);
+        }
         DrawModel(g_scene.terrain, Vector3{0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
         DrawModel(g_scene.water, Vector3{0.0f, 0.10f, 0.0f}, 1.0f, WHITE);
         draw_rivers_3d(world);
         draw_borders(world, selected);
         for (const Province& province : world.provinces) {
+            if (fog_active && !tile_visible_to_faction(world, world.player_faction, settlement_tile_x(world, province.id),
+                                                       settlement_tile_z(world, province.id))) {
+                continue;  // sight unseen: no town model until its tile is scouted
+            }
             draw_town(world, province, to_color(world.factions[static_cast<std::size_t>(province.owner)].color));
         }
         for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
@@ -4815,7 +4880,14 @@ int main(int argc, char** argv) {
             }
         }
         if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
-            draw_selected_marker(world, world.provinces[static_cast<std::size_t>(selected)]);
+            // A province can be selected through a visible border tile while its
+            // settlement is unseen; do not let the ring reveal that settlement.
+            const Province& selected_province = world.provinces[static_cast<std::size_t>(selected)];
+            if (!fog_active || tile_visible_to_faction(world, world.player_faction,
+                                                       settlement_tile_x(world, selected),
+                                                       settlement_tile_z(world, selected))) {
+                draw_selected_marker(world, selected_province);
+            }
         }
         EndMode3D();
 
@@ -4886,6 +4958,10 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (IsTextureValid(g_scene.fog_mask)) {
+        UnloadTexture(g_scene.fog_mask);
+        g_scene.fog_mask = Texture2D{};
+    }
     UnloadModel(g_scene.terrain);
     UnloadModel(g_scene.water);
     UnloadShader(g_scene.terrain_shader);

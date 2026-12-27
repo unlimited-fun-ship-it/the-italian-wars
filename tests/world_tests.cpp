@@ -2627,6 +2627,59 @@ int main() {
         // in Spain, so pick another power's capital (Papal States) far from it.
         const int papal = w.factions[2].capital_province;
         CHECK(!province_visible_to_faction(w, 0, papal));
+
+        // v1.35 fog overlay state helpers: the cheap state key changes when
+        // live vision changes; the 160x160 mask is 1 for visible land/sea and
+        // 0 for unseen land at the same settlement-tile predicate as towns.
+        World fog_world = make_world();
+        const unsigned long long key0 = fog_visibility_state_key(fog_world, 0);
+        std::vector<unsigned char> mask = fog_visibility_mask(fog_world, 0);
+        CHECK(mask.size() == static_cast<std::size_t>(kMapW * kMapH));
+        CHECK(mask[static_cast<std::size_t>(settlement_tile_z(fog_world, 1) * kMapW + settlement_tile_x(fog_world, 1))] == 1);
+        const int spanish_capital = fog_world.factions[3].capital_province;
+        const int spanish_x = settlement_tile_x(fog_world, spanish_capital);
+        const int spanish_z = settlement_tile_z(fog_world, spanish_capital);
+        CHECK(mask[static_cast<std::size_t>(spanish_z * kMapW + spanish_x)] == 0);
+        bool sea_is_visible = false;
+        for (int z = 0; z < kMapH && !sea_is_visible; ++z) {
+            for (int x = 0; x < kMapW; ++x) {
+                if (!tile_is_land(fog_world, x, z)) {
+                    sea_is_visible = mask[static_cast<std::size_t>(z * kMapW + x)] == 1;
+                    break;
+                }
+            }
+        }
+        CHECK(sea_is_visible);
+        // Move the player's army next to Spain: key and mask both change.
+        int fog_near_x = -1;
+        int fog_near_z = -1;
+        for (int radius = 1; radius <= 3 && fog_near_x < 0; ++radius) {
+            for (int dx = -radius; dx <= radius && fog_near_x < 0; ++dx) {
+                for (int dz = -radius; dz <= radius && fog_near_x < 0; ++dz) {
+                    const int nx = spanish_x + dx;
+                    const int nz = spanish_z + dz;
+                    if (tile_is_land(fog_world, nx, nz) && !tile_occupied(fog_world, nx, nz)) {
+                        fog_near_x = nx;
+                        fog_near_z = nz;
+                    }
+                }
+            }
+        }
+        CHECK(fog_near_x >= 0 && fog_near_z >= 0);
+        place_army_on_tile(fog_world, fog_world.armies[0], fog_near_x, fog_near_z);
+        CHECK(fog_visibility_state_key(fog_world, 0) != key0);
+        mask = fog_visibility_mask(fog_world, 0);
+        CHECK(mask[static_cast<std::size_t>(spanish_z * kMapW + spanish_x)] == 1);
+        // Ownership change and player change both invalidate the key.
+        const unsigned long long key_after_move = fog_visibility_state_key(fog_world, 0);
+        fog_world.provinces[static_cast<std::size_t>(spanish_capital)].owner = 0;
+        CHECK(fog_visibility_state_key(fog_world, 0) != key_after_move);
+        CHECK(fog_visibility_state_key(fog_world, 1) != fog_visibility_state_key(fog_world, 0));
+        // A save/load round-trip derives the same key.
+        World fog_loaded;
+        std::string fog_error;
+        CHECK(deserialize_world(serialize_world(fog_world), fog_loaded, fog_error));
+        CHECK(fog_visibility_state_key(fog_loaded, 0) == fog_visibility_state_key(fog_world, 0));
     }
 
     // Muster still reinforces a depleted army at the capital when the power
