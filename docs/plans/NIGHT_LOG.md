@@ -8,8 +8,9 @@ Running record of the 2026-12-26/27 night shift (user going to bed; work continu
 - `src/main.cpp`: new `--mod <mod-dir>`; cannot combine with `--scenario`; loads manifest+scenario before opening the window, so invalid mods exit 1 with a `MOD:` error. Logs that assets/scripts are not loaded. All existing start-screen/campaign/save-load paths use the loaded scenario.
 - Tools: `new-mod`/README messages updated (run with `--mod`), `validate-mod` warns about unsupported dependencies, sample mod now includes `data/scenario.json`, docs/schema updated.
 - Tests: 3/3 C++ (engine version range grammar, sample mod manifest + scenario loading, missing/ nonexistent mod rejection) + 10/10 tools + GUI self-test. Manual Xvfb: `--mod /tmp/phase3-mod` loaded Mod Loader France/year 1521 (`docs/screenshots/mod-loader.png`); `--mod` with engine range `<1.0.0` exited 1 with `MOD: mod.json: engine_version ...`; no asset overlay tested because not implemented.
-- Limits: one data-only mod; no dependencies/load order/asset overlay/scripts. Save v8 unchanged. Next: rosters/characters data and Phase 3B overlays/load order/assets.
-- Release steps: docs/version, audit, package, tag/release v1.15.0, installed update, CI, Discussion.
+- Limits: one data-only mod; no dependencies/load order/asset overlay/scripts. Save v8 unchanged.
+- Released **v1.15.0** (commit f14836f): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.15.0 — source/Linux/Windows archives + SHA256SUMS; CI green on branch/main/tag; installed copy auto-updated and tested with `--mod tools/iw_examples/sample-mod`; Windows zip staged on Desktop; Discussion updated. Share audit: same three pre-existing public upstream e-mail findings.
+- Next: rosters/characters data, then Phase 3B (multiple mods/load order/dependencies, asset overlays, scripts, save metadata).
 
 ## 2026-12-27 — Phase 2B building catalogue data (v1.14.0, branch `night/phase-2b-building-data`)
 
