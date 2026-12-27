@@ -7,7 +7,8 @@ Running record of the 2026-12-26/27 night shift (user going to bed; work continu
 - New commit on `origin/main` from the author's other session: `0667eac Add curated More works` (title-screen W overlay, README section; CI green).
 - Merged `main` into `night/phase-1-scenario-data`; resolved the single `src/main.cpp` conflict: kept the scenario-aware start screen and the More works overlay; added the overlay to the render call; hid the start-screen pointing-hand cursor while the overlay is open. Merge commit `64a80e8`.
 - Rebuilt and verified: 3/3 C++ tests, 10/10 tool tests, GUI self-test, scenario validation; manual 1600×900 title and W overlay. (No browser link was opened manually.)
-- Released and pushed as v1.12.0 from the merged branch; release notes/README include More works + Phase 1; screenshots updated to v1.12.0.
+- Released as **v1.12.0** (tag/commit `358d71d`): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.12.0 — source/Linux/Windows archives + SHA256SUMS; installed Linux copy auto-updated from v1.11.0 to v1.12.0 (installed tree now has `assets/data/italy_1508.json`, More works screenshot and scenario schema); Windows zip staged on Desktop. CI (build/windows-cross/tools) green on main, the branch and the tag. Share audit found only the pre-existing font licence e-mails and the upstream nlohmann header author e-mail (all public upstream text; no secrets). Discussion welcome thread updated.
+- Merge verification: 3/3 C++ tests, 10/10 tool tests, GUI self-test, scenario validator; manual title at 1600×900 and 1920×1080, W overlay at 1600×900, modded scenario (`--scenario`, Modded France/year 1520) at 1600×900. The merge resolution hid the hidden-card pointing-hand cursor while the overlay is open and kept the scenario-aware start screen.
 
 ## 2026-12-26/27 — Phase 1 scenario/powers data (v1.12.0)
 
