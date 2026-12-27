@@ -1462,6 +1462,37 @@ void add_companies(std::vector<int>& target, const std::vector<int>& extra) {
     }
 }
 
+void gather_field_side(const World& world, const std::vector<int>& group, int& strength, int& command, int& morale,
+                       std::vector<int>& companies) {
+    strength = 0;
+    command = 0;
+    morale = 0;
+    companies.clear();
+    for (int index : group) {
+        const Army& member = world.armies[static_cast<std::size_t>(index)];
+        strength += member.strength;
+        command = std::max(command, effective_command(world, member));
+        morale = std::max(morale, battle_morale_bonus(world, member));
+        add_companies(companies, member.companies);
+    }
+}
+
+int group_command(const World& world, const std::vector<int>& group, int fallback_primary) {
+    int command = 0;
+    for (int index : group) {
+        command = std::max(command, effective_command(world, world.armies[static_cast<std::size_t>(index)]));
+    }
+    return command;
+}
+
+std::string group_battle_name(const World& world, int primary_index, const std::vector<int>& group) {
+    std::string name = world.armies[static_cast<std::size_t>(primary_index)].name;
+    if (group.size() > 1) {
+        name += " +" + std::to_string(group.size() - 1);
+    }
+    return name;
+}
+
 UiState layout_ui(int width, int height, int selected, const World& world, int selected_army, int recruit_page) {
     UiState ui;
     ui.top_bar = Rectangle{0.0f, 0.0f, static_cast<float>(width), 76.0f};
@@ -3070,14 +3101,14 @@ PlayerBattleResult fight_player_field_battle(World& world, int army_index, int d
 
     BattleSetup setup;
     setup.company_defs = world.company_defs;
-    setup.attacker_strength = army.strength;
-    setup.defender_strength = enemy.strength;
-    setup.attacker_command = effective_command(world, army);
-    setup.defender_command = effective_command(world, enemy);
-    setup.attacker_morale_bonus = battle_morale_bonus(world, army);
-    setup.defender_morale_bonus = battle_morale_bonus(world, enemy);
-    setup.attacker_companies = army.companies;
-    setup.defender_companies = enemy.companies;
+    const std::vector<int> attacker_group = field_battle_group(world, army_index, enemy.province);
+    const std::vector<int> defender_group = field_battle_group(world, defender_army_index, enemy.province);
+    gather_field_side(world, attacker_group, setup.attacker_strength, setup.attacker_command,
+                      setup.attacker_morale_bonus, setup.attacker_companies);
+    gather_field_side(world, defender_group, setup.defender_strength, setup.defender_command,
+                      setup.defender_morale_bonus, setup.defender_companies);
+    info.attacker_name = group_battle_name(world, army_index, attacker_group);
+    info.defender_name = group_battle_name(world, defender_army_index, defender_group);
     setup.site_elevation = campaign_battle_site_tile(world, tile_x, tile_z);
     setup.site_river = !province.river.empty();
     setup.defender_site_morale_bonus = river_morale_bonus(world, enemy.province);
@@ -3188,16 +3219,16 @@ PlayerBattleResult fight_field_defense_battle(World& world, int attacker_index, 
 
     BattleSetup setup;
     setup.company_defs = world.company_defs;
-    setup.attacker_strength = defender.strength;
-    setup.attacker_companies = defender.companies;
-    setup.attacker_command = effective_command(world, defender);
-    setup.attacker_morale_bonus = battle_morale_bonus(world, defender);
+    const std::vector<int> defender_group = field_battle_group(world, defender_army_index, province_id);
+    const std::vector<int> attacker_group = field_battle_group(world, attacker_index, province_id);
+    gather_field_side(world, defender_group, setup.attacker_strength, setup.attacker_command,
+                      setup.attacker_morale_bonus, setup.attacker_companies);
+    gather_field_side(world, attacker_group, setup.defender_strength, setup.defender_command,
+                      setup.defender_morale_bonus, setup.defender_companies);
+    info.attacker_name = group_battle_name(world, defender_army_index, defender_group);
+    info.defender_name = group_battle_name(world, attacker_index, attacker_group);
     setup.attacker_site_morale_bonus = river_morale_bonus(world, province_id);
     add_companies(setup.attacker_companies, default_composition(river_defence_bonus(world, province_id), world.company_defs));
-    setup.defender_strength = enemy.strength;
-    setup.defender_companies = enemy.companies;
-    setup.defender_command = effective_command(world, enemy);
-    setup.defender_morale_bonus = battle_morale_bonus(world, enemy);
     setup.site_elevation = campaign_battle_site_tile(world, tile_x, tile_z);
     setup.site_river = !province.river.empty();
     setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
@@ -3227,9 +3258,20 @@ bool run_defense_prompt(const World& world, const PendingDefense& pending, bool&
         defender_index = -1;
     }
     const Army* defender = defender_index >= 0 ? &world.armies[static_cast<std::size_t>(defender_index)] : nullptr;
+    const std::vector<int> field_attackers =
+        pending.field ? field_battle_group(world, pending.attacker, pending.province) : std::vector<int>{};
+    const std::vector<int> field_defenders =
+        pending.field && defender_index >= 0 ? field_battle_group(world, defender_index, pending.province) : std::vector<int>{};
     const int defender_strength = pending.field
-        ? (defender != nullptr ? defender->strength : 0)
+        ? (defender_index >= 0 ? field_battle_group_strength(world, defender_index, pending.province) : 0)
         : defense_strength_at_tile(world, pending.province, tile_x, tile_z);
+    const int enemy_strength_show = pending.field ? field_battle_group_strength(world, pending.attacker, pending.province)
+                                                  : enemy.strength;
+    const int enemy_command_show = pending.field ? group_command(world, field_attackers, pending.attacker)
+                                                 : effective_command(world, enemy);
+    const int defender_command_show = pending.field && defender_index >= 0
+        ? group_command(world, field_defenders, defender_index)
+        : (defender != nullptr ? effective_command(world, *defender) : 0);
     bool first_frame = true;
     while (!WindowShouldClose()) {
         update_audio();
@@ -3272,16 +3314,20 @@ bool run_defense_prompt(const World& world, const PendingDefense& pending, bool&
         draw_text_centered_shadow(g_fonts.display, title, static_cast<float>(width) * 0.5f, panel.y + 52.0f, 42.0f,
                                   kSand, 1.6f, 2.0f);
         draw_ornamental_divider(static_cast<float>(width) * 0.5f, panel.y + 106.0f, 460.0f);
-        const std::string defender_name = defender != nullptr
-            ? defender->name : (pending.field ? std::string("No defender") : "Garrison of " + target.settlement);
-        const std::string armies_line = enemy.name + "  (" + std::to_string(enemy.strength) + ")   vs   " +
+        const std::string attacker_name_ui =
+            pending.field ? group_battle_name(world, pending.attacker, field_attackers) : enemy.name;
+        const std::string defender_name = pending.field && defender_index >= 0
+            ? group_battle_name(world, defender_index, field_defenders)
+            : (defender != nullptr ? defender->name
+                                   : (pending.field ? std::string("No defender") : "Garrison of " + target.settlement));
+        const std::string armies_line = attacker_name_ui + "  (" + std::to_string(enemy_strength_show) + ")   vs   " +
                                         defender_name + "  (" + std::to_string(defender_strength) + ")";
         draw_text_centered(g_fonts.sans, armies_line, static_cast<float>(width) * 0.5f, panel.y + 124.0f, 18.0f,
                            kSand, 0.3f);
         const std::string defender_general = defender != nullptr
-            ? defender->general + " (Command " + std::to_string(effective_command(world, *defender)) + ")"
+            ? defender->general + " (Command " + std::to_string(defender_command_show) + ")"
             : std::string("no commander (Command 0)");
-        const std::string generals_line = enemy.general + " (Command " + std::to_string(effective_command(world, enemy)) +
+        const std::string generals_line = enemy.general + " (Command " + std::to_string(enemy_command_show) +
                                           ")   attacks   " + defender_general;
         draw_text_centered(g_fonts.sans, generals_line, static_cast<float>(width) * 0.5f, panel.y + 148.0f,
                            fit_text_size(g_fonts.sans, generals_line, 15.0f, panel.width - 260.0f, 0.3f, 10.0f),
@@ -3394,12 +3440,31 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
     if (defender_army < 0 || defender_army >= static_cast<int>(world.armies.size()) || world.armies[static_cast<std::size_t>(defender_army)].strength <= 0) {
         defender_army = pending.field ? -1 : army_at_tile(world, pending.tile_x, pending.tile_z);
     }
-    const std::string defender_name = defender_army >= 0 ? world.armies[static_cast<std::size_t>(defender_army)].name
-                                                        : (pending.field ? std::string("No defender") : "Garrison of " + target.settlement);
+    std::string defender_name = defender_army >= 0 ? world.armies[static_cast<std::size_t>(defender_army)].name
+                                                   : (pending.field ? std::string("No defender") : "Garrison of " + target.settlement);
     const bool can_bombard = layout.can_bombard && !pending.field;
-    const int target_defence = pending.field
+    const std::vector<int> field_attackers =
+        pending.field ? field_battle_group(world, pending.army, pending.target) : std::vector<int>{};
+    const std::vector<int> field_defenders =
+        pending.field && defender_army >= 0 ? field_battle_group(world, defender_army, pending.target) : std::vector<int>{};
+    std::string attacker_name = army.name;
+    int attacker_strength = army.strength;
+    int attacker_show_command = effective_command(world, army);
+    int defender_show_command = defender_army >= 0
+        ? effective_command(world, world.armies[static_cast<std::size_t>(defender_army)]) : 0;
+    int target_defence = pending.field
         ? (defender_army >= 0 ? world.armies[static_cast<std::size_t>(defender_army)].strength : 0)
         : defense_strength_at_tile(world, pending.target, pending.tile_x, pending.tile_z);
+    if (pending.field) {
+        attacker_name = group_battle_name(world, pending.army, field_attackers);
+        attacker_strength = field_battle_group_strength(world, pending.army, pending.target);
+        attacker_show_command = group_command(world, field_attackers, pending.army);
+        if (defender_army >= 0) {
+            defender_name = group_battle_name(world, defender_army, field_defenders);
+            target_defence = field_battle_group_strength(world, defender_army, pending.target);
+            defender_show_command = group_command(world, field_defenders, defender_army);
+        }
+    }
 
     DrawRectangle(0, 0, width, height, Color{4, 7, 8, 190});
     const float panel_h = can_bombard ? 480.0f : 370.0f;
@@ -3414,15 +3479,15 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
     draw_text_centered_shadow(g_fonts.display, battle_title,
                               static_cast<float>(width) * 0.5f, panel.y + 52.0f, 42.0f, kSand, 1.6f, 2.0f);
     draw_ornamental_divider(static_cast<float>(width) * 0.5f, panel.y + 106.0f, 460.0f);
-    const std::string armies_line = army.name + "  (" + std::to_string(army.strength) + ")   vs   " +
+    const std::string armies_line = attacker_name + "  (" + std::to_string(attacker_strength) + ")   vs   " +
                                     defender_name + "  (" + std::to_string(target_defence) + ")";
     draw_text_centered(g_fonts.sans, armies_line, static_cast<float>(width) * 0.5f, panel.y + 124.0f, 18.0f, kSand, 0.3f);
     const std::string defender_general = defender_army >= 0
         ? world.armies[static_cast<std::size_t>(defender_army)].general + " (Command " +
-              std::to_string(effective_command(world, world.armies[static_cast<std::size_t>(defender_army)])) + ")"
+              std::to_string(defender_show_command) + ")"
         : std::string("no commander (Command 0)");
     const std::string generals_line = "General " + army.general + " (Command " +
-                                      std::to_string(effective_command(world, army)) + ")   vs   " + defender_general;
+                                      std::to_string(attacker_show_command) + ")   vs   " + defender_general;
     draw_text_centered(g_fonts.sans, generals_line, static_cast<float>(width) * 0.5f, panel.y + 148.0f,
                        fit_text_size(g_fonts.sans, generals_line, 15.0f, panel.width - 260.0f, 0.3f, 10.0f),
                        kAmber, 0.3f);

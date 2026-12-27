@@ -224,6 +224,39 @@ std::vector<unsigned char> fog_overlay_mask(const World& world, int faction) {
     return mask;
 }
 
+std::vector<int> field_battle_group(const World& world, int primary_index, int province) {
+    std::vector<int> group;
+    if (primary_index < 0 || primary_index >= static_cast<int>(world.armies.size())) {
+        return group;
+    }
+    const Army& primary = world.armies[static_cast<std::size_t>(primary_index)];
+    if (primary.strength <= 0) {
+        return group;
+    }
+    group.push_back(primary_index);
+    for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
+        if (i == primary_index) {
+            continue;
+        }
+        const Army& other = world.armies[static_cast<std::size_t>(i)];
+        // A settlement-tile army is the settlement's defender, reserved from
+        // field battles (consistent with the AI field-target rule).
+        if (other.strength > 0 && other.faction == primary.faction && other.province == province &&
+            !(other.tile_x == settlement_tile_x(world, province) && other.tile_z == settlement_tile_z(world, province))) {
+            group.push_back(i);
+        }
+    }
+    return group;
+}
+
+int field_battle_group_strength(const World& world, int primary_index, int province) {
+    int total = 0;
+    for (int index : field_battle_group(world, primary_index, province)) {
+        total += world.armies[static_cast<std::size_t>(index)].strength;
+    }
+    return total;
+}
+
 bool province_visible_to_faction(const World& world, int faction, int province) {
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return false;
@@ -1695,6 +1728,89 @@ std::string order_army_move_to_tile(World& world, int army_index, int target_x, 
     return army.name + " marched to " + target.name + ".";
 }
 
+// Allocate a side's survivor total across its group by largest remainder,
+// reserving one survivor for the primary when the side has any survivors.
+// This preserves the old single-army minima and guarantees a winning primary
+// (or a repulsed primary defender) is never rounded out of existence.
+std::vector<int> allocate_group_survivors(const World& world, const std::vector<int>& group, int target_total,
+                                          int primary_index) {
+    std::vector<int> result(group.size(), 0);
+    if (group.empty()) {
+        return result;
+    }
+    int strength_total = 0;
+    for (int index : group) {
+        strength_total += std::max(0, world.armies[static_cast<std::size_t>(index)].strength);
+    }
+    target_total = std::clamp(target_total, 0, strength_total);
+    if (target_total <= 0) {
+        return result;
+    }
+    if (target_total >= strength_total) {
+        for (std::size_t i = 0; i < group.size(); ++i) {
+            result[i] = std::max(0, world.armies[static_cast<std::size_t>(group[i])].strength);
+        }
+        return result;
+    }
+    int primary_pos = -1;
+    for (std::size_t i = 0; i < group.size(); ++i) {
+        if (group[i] == primary_index) {
+            primary_pos = static_cast<int>(i);
+            break;
+        }
+    }
+    int remaining = target_total;
+    if (primary_pos >= 0) {
+        const int primary_strength = std::max(0, world.armies[static_cast<std::size_t>(primary_index)].strength);
+        if (primary_strength > 0) {
+            result[static_cast<std::size_t>(primary_pos)] = 1;
+            --remaining;
+        }
+    }
+    std::vector<double> fractional(group.size(), 0.0);
+    for (std::size_t i = 0; i < group.size(); ++i) {
+        const int strength = std::max(0, world.armies[static_cast<std::size_t>(group[i])].strength);
+        const int capacity = strength - result[i];
+        if (capacity <= 0 || strength_total <= 0) {
+            continue;
+        }
+        const double raw = static_cast<double>(remaining) * static_cast<double>(strength) /
+                           static_cast<double>(strength_total);
+        const int add = std::min(capacity, static_cast<int>(raw));
+        result[i] += add;
+        fractional[i] = raw - static_cast<double>(add);
+        remaining -= add;
+    }
+    while (remaining > 0) {
+        int best = -1;
+        for (std::size_t i = 0; i < group.size(); ++i) {
+            const int strength = std::max(0, world.armies[static_cast<std::size_t>(group[i])].strength);
+            if (result[i] >= strength) {
+                continue;
+            }
+            if (best < 0 || fractional[i] > fractional[static_cast<std::size_t>(best)]) {
+                best = static_cast<int>(i);
+            }
+        }
+        if (best < 0) {
+            break;
+        }
+        result[static_cast<std::size_t>(best)] += 1;
+        fractional[static_cast<std::size_t>(best)] = -1.0;
+        --remaining;
+    }
+    return result;
+}
+
+void apply_group_survivors(World& world, const std::vector<int>& group, const std::vector<int>& targets) {
+    for (std::size_t i = 0; i < group.size() && i < targets.size(); ++i) {
+        Army& army = world.armies[static_cast<std::size_t>(group[i])];
+        if (targets[i] != army.strength) {
+            settle_companies(world, army, targets[i]);
+        }
+    }
+}
+
 std::string resolve_field_battle(World& world, int attacker_index, int defender_index) {
     if (attacker_index < 0 || attacker_index >= static_cast<int>(world.armies.size()) ||
         defender_index < 0 || defender_index >= static_cast<int>(world.armies.size()) || attacker_index == defender_index) {
@@ -1706,15 +1822,31 @@ std::string resolve_field_battle(World& world, int attacker_index, int defender_
         return "There is no such battle.";
     }
     const int province_id = defender.province;
-    const int attacker_strength = attacker.strength;
-    const int defender_strength = defender.strength;
+    // v1.37: every living friendly army in the battle province supports the
+    // field battle on both sides. The two named armies are the primaries: the
+    // attacker primary moves to the defenders' tile on victory, supporting
+    // armies stay where they are; losses scale the whole side.
+    const std::vector<int> attacker_group = field_battle_group(world, attacker_index, province_id);
+    const std::vector<int> defender_group = field_battle_group(world, defender_index, province_id);
+    int attacker_strength = 0;
+    int defender_strength = 0;
+    int attacker_command = 0;
+    int defender_command = 0;
+    for (int index : attacker_group) {
+        attacker_strength += world.armies[static_cast<std::size_t>(index)].strength;
+        attacker_command = std::max(attacker_command, effective_command(world, world.armies[static_cast<std::size_t>(index)]));
+    }
+    for (int index : defender_group) {
+        defender_strength += world.armies[static_cast<std::size_t>(index)].strength;
+        defender_command = std::max(defender_command, effective_command(world, world.armies[static_cast<std::size_t>(index)]));
+    }
     const float attack_roll = action_roll(world, attacker.faction * 11 + attacker.province, attacker_strength, 0xF1E1Du);
     const float defense_roll = action_roll(world, defender.faction * 13 + defender.province, defender_strength, 0xF1E1Eu);
     const float loss_roll = action_roll(world, attacker.faction * 3 + defender.faction, defender_strength, 0xC0FFEEu);
     const float attack_value = static_cast<float>(attacker_strength) * (0.80f + 0.40f * attack_roll) *
-                               (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(world, attacker), 0, 5)));
+                               (1.0f + 0.025f * static_cast<float>(std::clamp(attacker_command, 0, 5)));
     const float defense_value = static_cast<float>(defender_strength) * (0.82f + 0.40f * defense_roll) *
-                                (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(world, defender), 0, 5)));
+                                (1.0f + 0.025f * static_cast<float>(std::clamp(defender_command, 0, 5)));
     attacker.movement = 0;
     attacker.moves_left = 0;
     attacker.siege_target = -1;
@@ -1724,8 +1856,10 @@ std::string resolve_field_battle(World& world, int attacker_index, int defender_
             std::max(1, attacker_strength - 1));
         const int old_x = defender.tile_x;
         const int old_z = defender.tile_z;
-        settle_companies(world, attacker, attacker_strength - attacker_losses);
-        settle_companies(world, defender, 0);
+        apply_group_survivors(world, defender_group, allocate_group_survivors(world, defender_group, 0, defender_index));
+        apply_group_survivors(world, attacker_group,
+                              allocate_group_survivors(world, attacker_group,
+                                                       std::max(1, attacker_strength - attacker_losses), attacker_index));
         place_army_on_tile(world, attacker, old_x, old_z);
         evaluate_result(world);
         return world.factions[static_cast<std::size_t>(attacker.faction)].name + " defeated " +
@@ -1738,8 +1872,12 @@ std::string resolve_field_battle(World& world, int attacker_index, int defender_
     const int defender_losses = std::clamp(
         static_cast<int>(std::lround(static_cast<float>(defender_strength) * (0.20f + 0.10f * loss_roll))), 0,
         std::max(0, defender_strength - 1));
-    settle_companies(world, attacker, attacker_strength - attacker_losses);
-    settle_companies(world, defender, defender_strength - defender_losses);
+    apply_group_survivors(world, attacker_group,
+                          allocate_group_survivors(world, attacker_group,
+                                                   std::max(0, attacker_strength - attacker_losses), attacker_index));
+    apply_group_survivors(world, defender_group,
+                          allocate_group_survivors(world, defender_group,
+                                                   std::max(1, defender_strength - defender_losses), defender_index));
     evaluate_result(world);
     return world.factions[static_cast<std::size_t>(attacker.faction)].name + "'s field attack on " +
            world.factions[static_cast<std::size_t>(defender.faction)].name + "'s army was repelled.";
@@ -1831,27 +1969,41 @@ std::string apply_field_battle_result(World& world, int attacker_index, int defe
     if (attacker.strength <= 0 || defender.strength <= 0 || attacker.faction == defender.faction) {
         return "There is no such battle.";
     }
-    const int initial_attackers = attacker.strength;
-    const int initial_defenders = defender.strength;
     const int province_id = defender.province;
     const int target_x = defender.tile_x;
     const int target_z = defender.tile_z;
+    const std::vector<int> attacker_group = field_battle_group(world, attacker_index, province_id);
+    const std::vector<int> defender_group = field_battle_group(world, defender_index, province_id);
+    int attacker_strength = 0;
+    int defender_strength = 0;
+    for (int index : attacker_group) {
+        attacker_strength += world.armies[static_cast<std::size_t>(index)].strength;
+    }
+    for (int index : defender_group) {
+        defender_strength += world.armies[static_cast<std::size_t>(index)].strength;
+    }
     attacker.movement = 0;
     attacker.moves_left = 0;
     attacker.siege_target = -1;
     if (attacker_won) {
-        settle_companies(world, defender, 0);
-        settle_companies(world, attacker, std::max(1, static_cast<int>(std::lround(
-            static_cast<float>(initial_attackers) * std::max(0.15f, attacker_survival)))));
+        const int attacker_target = std::max(1, static_cast<int>(std::lround(
+            static_cast<float>(attacker_strength) * std::max(0.15f, attacker_survival))));
+        apply_group_survivors(world, defender_group, allocate_group_survivors(world, defender_group, 0, defender_index));
+        apply_group_survivors(world, attacker_group,
+                              allocate_group_survivors(world, attacker_group, attacker_target, attacker_index));
         place_army_on_tile(world, attacker, target_x, target_z);
         evaluate_result(world);
         return world.factions[static_cast<std::size_t>(attacker.faction)].name + " won the field at " +
                world.provinces[static_cast<std::size_t>(province_id)].name + ".";
     }
-    settle_companies(world, defender, std::max(1, static_cast<int>(std::lround(
-        static_cast<float>(initial_defenders) * std::max(0.20f, defender_survival)))));
-    settle_companies(world, attacker, std::max(0, static_cast<int>(std::lround(
-        static_cast<float>(initial_attackers) * attacker_survival))));
+    const int attacker_target = std::max(0, static_cast<int>(std::lround(
+        static_cast<float>(attacker_strength) * attacker_survival)));
+    const int defender_target = std::max(1, static_cast<int>(std::lround(
+        static_cast<float>(defender_strength) * std::max(0.20f, defender_survival))));
+    apply_group_survivors(world, defender_group,
+                          allocate_group_survivors(world, defender_group, defender_target, defender_index));
+    apply_group_survivors(world, attacker_group,
+                          allocate_group_survivors(world, attacker_group, attacker_target, attacker_index));
     evaluate_result(world);
     return "The field attack failed at " + world.provinces[static_cast<std::size_t>(province_id)].name + ".";
 }
@@ -2467,7 +2619,7 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
             }
             const int steps = static_cast<int>(best_path.size()) - 1;
             const int defense = target_field
-                ? world.armies[static_cast<std::size_t>(target_army)].strength
+                ? field_battle_group_strength(world, target_army, target_province)
                 : defense_strength_at_tile(world, target_province, target_x, target_z);
             const bool strong_enough = target_field ? army.strength * 10 >= defense * 9
                                                      : army.strength * 10 >= defense * 7;

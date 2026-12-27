@@ -158,7 +158,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | BAT-08 | Battlefield maps tied to campaign terrain | M2/REX | planned | P2 | Current seeded rolling field |
 | BAT-09 | More engine battle archetypes, formations, abilities and special units | All | planned | P2 | v1.32.0 provides data unit types over the four existing archetypes (stats/matchups); new archetypes/mechanics, per-unit models and special abilities remain future |
 | BAT-10 | Battle AI improvements (flanking, reserves, focus fire) | All | planned | P2 | Battle test harness needed |
-| BAT-11 | Reinforcements and multi-army battles | M2 | planned | P2 | Needs army/battle setup |
+| BAT-11 | Reinforcements and multi-army battles | M2 | partial | P2 | v1.37.0: field battles and field defenses include every living friendly army in the battle province on both sides (auto-join; group strength/companies/command/morale; primary ` +N`; whole defender group destroyed on attacker victory; supports stay and keep movement/siege; AI target group strength); settlement/siege support, support choice/tactical positioning, per-army command and multi-army movement stacks remain out; no new screenshot |
 | BAT-12 | Night/weather/time-of-day and terrain effects | M2/Rome II | planned | P3 | Visual + rules |
 | BAT-13 | Battle map editor | Rome/M2 | research | P3 | Tools/asset pipeline |
 | BAT-14 | Cinematic camera, battle replays and screenshots | Rome/M2 | planned | P3 | Nice-to-have |

@@ -196,7 +196,7 @@ Save format stays **`ITALIAN_WARS_SAVE 8`**; no new fields were added for the po
 - The 1521 example adds **one** Milanese character (Francesco Sforza) and no Milanese family tree beyond him. A power whose cast has no eligible `can_command` character gets a Captain; a non-base power list must ship `characters`, because the built-in family fallback only fits the four base powers in base order.
 - Campaigns and powers remain **full-scenario data** (a campaign file carries its whole power list; no base-power inheritance), with no chooser/campaign editor and no per-campaign patch file. Additive patches can merge/append `powers` by id within 2–8, but cannot delete/reorder them; character family links remain index-sensitive.
 - The 1521 campaign is a data example, not a historical simulation: it keeps the same twelve provinces and four company types and adds the Duchy of Milan as a fifth power. The base 1508 and 1512 campaigns are unchanged.
-- **Next:** multi-army battles, and variable provinces/map geometry (the v1.36.0 explored-memory fog overlay does not change power data). See [ROADMAP.md](ROADMAP.md), [CAMPAIGNS.md](CAMPAIGNS.md), [CONTENT_MODDING.md](CONTENT_MODDING.md) and [ADDONS.md](ADDONS.md).
+- **Next:** variable provinces/map geometry (the v1.37.0 multi-army field battles and v1.36.0 explored-memory fog do not change power data). See [ROADMAP.md](ROADMAP.md), [CAMPAIGNS.md](CAMPAIGNS.md), [CONTENT_MODDING.md](CONTENT_MODDING.md) and [ADDONS.md](ADDONS.md).
 
 ## 10. Index
 

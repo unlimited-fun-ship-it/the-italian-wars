@@ -2567,6 +2567,156 @@ int main() {
         CHECK(field_world.provinces[1].owner == old_owner);
     }
 
+    // v1.37 multi-army field battles: every living friendly army in the battle
+    // province joins the primary army on both sides. The primary attacker
+    // moves onto the defenders' tile on victory; supporting armies stay put.
+    {
+        World w = make_world();
+        int france = -1;
+        int spain = -1;
+        for (int i = 0; i < static_cast<int>(w.armies.size()); ++i) {
+            if (w.armies[static_cast<std::size_t>(i)].faction == 0) france = i;
+            if (w.armies[static_cast<std::size_t>(i)].faction == 3) spain = i;
+        }
+        CHECK(france >= 0 && spain >= 0);
+        w.armies[static_cast<std::size_t>(france)].strength = 3;
+        w.armies[static_cast<std::size_t>(france)].companies = default_composition(3, w.company_defs);
+        Army support;
+        support.faction = 0;
+        support.province = 1;
+        support.name = "French Support";
+        support.strength = 2;
+        support.companies = default_composition(2, w.company_defs);
+        int support_x = 0;
+        int support_z = 0;
+        CHECK(find_free_tile_in_province(w, 1, support_x, support_z));
+        place_army_on_tile(w, support, support_x, support_z);
+        w.armies.push_back(std::move(support));
+        const int support_index = static_cast<int>(w.armies.size()) - 1;
+        CHECK(field_battle_group_strength(w, france, 1) == 5);
+        const std::vector<int> group = field_battle_group(w, france, 1);
+        CHECK(group.size() == 2);
+        int spain_x = 0;
+        int spain_z = 0;
+        CHECK(find_free_tile_in_province(w, 1, spain_x, spain_z));
+        place_army_on_tile(w, w.armies[static_cast<std::size_t>(spain)], spain_x, spain_z);
+        w.armies[static_cast<std::size_t>(spain)].strength = 14;
+        w.armies[static_cast<std::size_t>(spain)].companies = default_composition(14, w.company_defs);
+        CHECK(field_battle_group_strength(w, spain, 1) == 14);
+        const std::string field_message = resolve_field_battle(w, spain, france);
+        CHECK(field_message.find("defeated") != std::string::npos);
+        CHECK(w.armies[static_cast<std::size_t>(france)].strength == 0);
+        CHECK(w.armies[static_cast<std::size_t>(support_index)].strength == 0);
+        CHECK(w.armies[static_cast<std::size_t>(spain)].strength > 0);
+        CHECK(w.armies[static_cast<std::size_t>(spain)].province == 1);
+
+        // Attacker support: two French armies in Venice; the primary wins and
+        // moves onto Venice's tile, the supporting army stays on its own tile.
+        World attackers = make_world();
+        int venice = -1;
+        int france_primary = -1;
+        for (int i = 0; i < static_cast<int>(attackers.armies.size()); ++i) {
+            if (attackers.armies[static_cast<std::size_t>(i)].faction == 1) venice = i;
+            if (attackers.armies[static_cast<std::size_t>(i)].faction == 0) france_primary = i;
+        }
+        CHECK(venice >= 0 && france_primary >= 0);
+        attackers.armies[static_cast<std::size_t>(venice)].strength = 2;
+        attackers.armies[static_cast<std::size_t>(venice)].companies = default_composition(2, attackers.company_defs);
+        Army wing;
+        wing.faction = 0;
+        wing.province = 3;
+        wing.name = "French Wing";
+        wing.strength = 3;
+        wing.companies = default_composition(3, attackers.company_defs);
+        int wing_x = 0;
+        int wing_z = 0;
+        CHECK(find_free_tile_in_province(attackers, 3, wing_x, wing_z));
+        place_army_on_tile(attackers, wing, wing_x, wing_z);
+        attackers.armies.push_back(std::move(wing));
+        const int wing_index = static_cast<int>(attackers.armies.size()) - 1;
+        attackers.armies[static_cast<std::size_t>(france_primary)].strength = 6;
+        attackers.armies[static_cast<std::size_t>(france_primary)].companies = default_composition(6, attackers.company_defs);
+        int primary_x = 0;
+        int primary_z = 0;
+        CHECK(find_free_tile_in_province(attackers, 3, primary_x, primary_z));
+        place_army_on_tile(attackers, attackers.armies[static_cast<std::size_t>(france_primary)], primary_x, primary_z);
+        const int venice_x = attackers.armies[static_cast<std::size_t>(venice)].tile_x;
+        const int venice_z = attackers.armies[static_cast<std::size_t>(venice)].tile_z;
+        CHECK(field_battle_group_strength(attackers, france_primary, 3) == 9);
+        const std::string attack_message = resolve_field_battle(attackers, france_primary, venice);
+        CHECK(attack_message.find("defeated") != std::string::npos);
+        CHECK(attackers.armies[static_cast<std::size_t>(venice)].strength == 0);
+        CHECK(attackers.armies[static_cast<std::size_t>(france_primary)].tile_x == venice_x);
+        CHECK(attackers.armies[static_cast<std::size_t>(france_primary)].tile_z == venice_z);
+        CHECK(attackers.armies[static_cast<std::size_t>(wing_index)].strength > 0);
+        CHECK(attackers.armies[static_cast<std::size_t>(wing_index)].tile_x == wing_x);
+        CHECK(attackers.armies[static_cast<std::size_t>(wing_index)].tile_z == wing_z);
+    }
+
+    // v1.37 survivor allocation and settlement-tile reservation:
+    // - A winning primary attacker of strength 2 with 0.15 survival still keeps
+    //   one survivor and occupies the defender's tile (old minimum-1 rule).
+    // - A settlement-tile army is reserved from field support: a field battle
+    //   in the same province does not pull it in or destroy it.
+    {
+        World fought = make_world();
+        int france = -1;
+        int spain = -1;
+        for (int i = 0; i < static_cast<int>(fought.armies.size()); ++i) {
+            if (fought.armies[static_cast<std::size_t>(i)].faction == 0) france = i;
+            if (fought.armies[static_cast<std::size_t>(i)].faction == 3) spain = i;
+        }
+        CHECK(france >= 0 && spain >= 0);
+        fought.armies[static_cast<std::size_t>(france)].strength = 2;
+        fought.armies[static_cast<std::size_t>(france)].companies = default_composition(2, fought.company_defs);
+        fought.armies[static_cast<std::size_t>(spain)].strength = 1;
+        fought.armies[static_cast<std::size_t>(spain)].companies = default_composition(1, fought.company_defs);
+        int spain_x = 0;
+        int spain_z = 0;
+        CHECK(find_free_tile_in_province(fought, 1, spain_x, spain_z));
+        place_army_on_tile(fought, fought.armies[static_cast<std::size_t>(spain)], spain_x, spain_z);
+        apply_field_battle_result(fought, france, spain, true, 0.15f, 0.0f);
+        CHECK(fought.armies[static_cast<std::size_t>(france)].strength >= 1);
+        CHECK(fought.armies[static_cast<std::size_t>(france)].tile_x == spain_x);
+        CHECK(fought.armies[static_cast<std::size_t>(france)].tile_z == spain_z);
+        CHECK(fought.armies[static_cast<std::size_t>(spain)].strength == 0);
+
+        // Venetian settlement army stays out of a field battle against a
+        // second Venetian field army in the same province.
+        World reserve = make_world();
+        int venice = -1;
+        int france2 = -1;
+        for (int i = 0; i < static_cast<int>(reserve.armies.size()); ++i) {
+            if (reserve.armies[static_cast<std::size_t>(i)].faction == 1) venice = i;
+            if (reserve.armies[static_cast<std::size_t>(i)].faction == 0) france2 = i;
+        }
+        CHECK(venice >= 0 && france2 >= 0);
+        reserve.armies[static_cast<std::size_t>(venice)].strength = 3;
+        reserve.armies[static_cast<std::size_t>(venice)].companies = default_composition(3, reserve.company_defs);
+        Army field_army;
+        field_army.faction = 1;
+        field_army.province = 3;
+        field_army.name = "Venetian Field Army";
+        field_army.strength = 2;
+        field_army.companies = default_composition(2, reserve.company_defs);
+        int field_x = 0;
+        int field_z = 0;
+        CHECK(find_free_tile_in_province(reserve, 3, field_x, field_z));
+        place_army_on_tile(reserve, field_army, field_x, field_z);
+        reserve.armies.push_back(std::move(field_army));
+        const int field_index = static_cast<int>(reserve.armies.size()) - 1;
+        CHECK(field_battle_group_strength(reserve, field_index, 3) == 2);  // settlement army excluded
+        reserve.armies[static_cast<std::size_t>(france2)].strength = 7;
+        reserve.armies[static_cast<std::size_t>(france2)].companies = default_composition(7, reserve.company_defs);
+        int france_x = 0;
+        int france_z = 0;
+        CHECK(find_free_tile_in_province(reserve, 3, france_x, france_z));
+        place_army_on_tile(reserve, reserve.armies[static_cast<std::size_t>(france2)], france_x, france_z);
+        resolve_field_battle(reserve, france2, field_index);
+        CHECK(reserve.armies[static_cast<std::size_t>(field_index)].strength == 0);
+        CHECK(reserve.armies[static_cast<std::size_t>(venice)].strength == 3);
+    }
+
     // Fog of war (first slice): own provinces are fully visible; enemy land
     // and armies are hidden until a living player army is within six tiles.
     {

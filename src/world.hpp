@@ -223,6 +223,10 @@ bool province_visible_to_faction(const World& world, int faction, int province);
 // True when a living army would be shown to the faction: its own armies and
 // enemy armies standing on a tile the faction can see.
 bool army_visible_to_faction(const World& world, int faction, const Army& army);
+// v1.37 multi-army field battles: the primary army plus every other living
+// friendly army in the battle province (attacker primary may sit outside it).
+std::vector<int> field_battle_group(const World& world, int primary_index, int province);
+int field_battle_group_strength(const World& world, int primary_index, int province);
 // v1.35 fog overlay helpers (CPU-side, testable): a cheap state key that
 // changes when the faction's live vision changes, and the 160x160 land mask
 // (1 = visible land or sea, 0 = unseen land) sampled by the terrain shader.

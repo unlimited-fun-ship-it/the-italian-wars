@@ -133,7 +133,7 @@ Fog deliberately keeps strategic geography and live UI available while showing t
 - **Save/load:** save format stays v8 with the optional `explored` line. Old saves without it derive memory from the loaded world's current live vision (not a fresh start); present-but-empty, wrong-length, non-hex, extra-token and duplicate explored fields are explicit errors. Only an absent line uses old-save derivation. The full save still requires the active campaign/mod content as before.
 - **Rendering limits:** the shader only mixes terrain colour by the sampled mask value; there is no new lighting/weather/night model. The overlay requires a valid mask texture and all shader locations (`fog_active`); a failed load keeps the previous valid mask or falls back to the overlay off, and the fallback is not separately captured. Shader output is not headless-tested.
 - **No weather or night:** this slice adds no weather, day/night or seasonal lighting; the overlay is a visibility/knowledge mask only.
-- **Next:** multi-army battles, and variable provinces/map geometry. See [TILE_CAMPAIGN.md](TILE_CAMPAIGN.md), [ROADMAP.md](ROADMAP.md) and [FACTION_MAPS.md](FACTION_MAPS.md).
+- **Next:** variable provinces/map geometry (v1.37.0 adds multi-army field battles). See [TILE_CAMPAIGN.md](TILE_CAMPAIGN.md), [ROADMAP.md](ROADMAP.md) and [FACTION_MAPS.md](FACTION_MAPS.md).
 
 ## 10. Index
 
