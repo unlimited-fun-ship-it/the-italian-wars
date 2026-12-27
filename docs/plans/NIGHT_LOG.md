@@ -9,7 +9,8 @@ Running record of the 2026-12-26/27 night shift (user going to bed; work continu
 - Loader validation: exactly 12 provinces, unique ids, owner ids, income/garrison ranges, 0–159 seeds, building levels 0–3, `starting_provinces` counts and capital ownership. `iwmod validate-scenario`, `tools/scenario.schema.json` and tests updated.
 - Tests: base-equivalence (including seeds vs `kItalySeeds`), modified province name/settlement/income/garrison/starting buildings surviving save/load, invalid owner rejection; 3/3 C++ and 10/10 tool tests pass. Save v8 unchanged.
 - Manual Xvfb check: a `--scenario` with Modded France/year 1520 plus Lombardy (Modded)/Milan (Modded), base income 30, garrison 11 and starting Market 2/Walls 1/Barracks 3 shows correctly on the campaign panel (province name/settlement, income, garrison, buildings) and map label. Screenshot `docs/screenshots/province-data.png`. The panel's INCOME line still shows base income (existing UI behaviour), while the rules use base + Market.
-- Release steps: update docs/version, capture 1.13.0 title, package, audit, merge/release v1.13.0. Phase 2B (building catalogues, rosters, characters) is next; fixed 4 powers/12 provinces and map geometry remain documented limits.
+- Released **v1.13.0** (commit/8c47809): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.13.0 — source/Linux/Windows archives + SHA256SUMS; CI green on branch/main/tag; installed copy auto-updated to v1.13.0; Windows zip staged on Desktop; Discussion updated. Share audit: the same three pre-existing public upstream e-mail findings only.
+- Phase 2B (building catalogues, rosters, characters) is next; fixed 4 powers/12 provinces and map geometry remain documented limits.
 
 ## 2026-12-27 — morning: merge More works + release v1.12.0
 
