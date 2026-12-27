@@ -277,3 +277,10 @@ Third-party components (raylib, DejaVu fallback fonts, Cinzel/Cinzel Decorative/
 This is free/gratis, source-available and share-alike. It is not OSI/FSF "open source" in the strict sense, because of the non-commercial and no-price terms; the project describes itself that way honestly.
 
 Built with human direction and AI assistance (DeepSeek).
+
+## More works
+
+The title screen has a **W — more works** overlay listing the other game by this author and the full public portfolio. It is hardcoded and opens links in your browser on request:
+
+- [local-game-hub](https://github.com/unlimited-fun-ship-it/local-game-hub) — little games.
+- [All public projects](https://github.com/unlimited-fun-ship-it?tab=repositories).
