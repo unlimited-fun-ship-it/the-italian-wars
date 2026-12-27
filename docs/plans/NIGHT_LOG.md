@@ -2,6 +2,18 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — campaign packs and campaign identity (v1.31.0, branch `night/campaigns`)
+
+- Third content-moddability slice. Campaigns are discovered data files: base `assets/data/italy_1508.json`, `assets/data/campaigns/*.json`, and each mod's `data/campaigns/*.json` (sorted per dir; base then base campaigns then mod-load order; duplicate id last-wins). `discover_campaigns`; `--campaign <id>` with `--scenario` mutually exclusive, allowed with `--mod`; unknown prints ids; invalid files skipped in discovery. No index/registry file.
+- New base example `assets/data/campaigns/italy_1512.json`: id `italy_1512`, title **"The War of the League of Cambrai"**, year 1512, treasury 170, strengths France 10 / Venice 8 / Papal 7 / Spain 8; same 4 powers/12 provinces/map/characters/catalogues. (1494 was abandoned because base characters include births up to 1502; start year must be >= every birth year, now enforced.)
+- **Validation:** scenario/campaign id = 1-64 chars letters/digits/_/-/. (save/CLI token safe); title 1-80 no pipes/control; character birth_year > campaign year rejected at load (validator + test); programmatic make_world clamps future births so saves load. C++ parser/schema/validator aligned (schema title pattern not encoded; validator/parser enforce). 
+- **Branding:** start screen uses scenario.title uppercased fitted (base unchanged; 1512 "THE WAR OF THE LEAGUE OF CAMBRAI"), subtitle ITALY,<year>; window title appends " - year" only if title lacks year; other modal brand strings still hardcoded.
+- **Saves:** v8 unchanged version; every new save writes `campaign <id>` after header; load under different campaign gives explicit error; older saves without line load under active scenario best-effort (a no-line 1508 save loaded under 1512 is relabelled with current id; documented). World.campaign_id; iwmod inspect-save prints/includes campaign.
+- **CLI:** `--campaign` requires non-flag value; mod log says campaign selected by --campaign when applicable; base/--scenario/last-mod behavior unchanged without flag.
+- **Tests:** discovery 1508+1512, 1512 load/title/year, save campaign line, round-trip, mismatch under base, no-line save under base, invalid 1494/1502 campaign rejected; tools: campaign files validate, invalid campaign fields (id/title/birth year), save parser campaign; 12 tools tests now, C++ 3/3, GUI self-test. Manual 1600x900 capture of the 1512 start screen (docs/screenshots/campaign-1512.png; regenerated after version bump; title fits; no duplicate year). 
+- **Review fixes:** birth-year invariant, campaign id token/title length, window-title year dedupe, --campaign missing value/flag, mod log, inspect-save campaign, screenshot footer; discovery warnings/duplicates remain skip/last-wins documented; campaign-only mods still blocked by manifest scenario requirement. 
+- **Released v1.31.0** (tag e3a1369 after docs wording; release page/tag updated and assets re-uploaded; installed copy v1.31.0; Windows zip staged; Discussion updated; CI branch green). Next: dynamic unit/company types (N types, archetypes, N rosters), then variable powers/provinces/map. Scripting API 1.
+
 ## 2026-12-27 — data-driven building catalogue (v1.30.0, branch `night/moddable-buildings`)
 
 - Second content-moddability slice after v1.29.0, following direct-scout's audit and ecosystem-scout's design memo (staged: 4A characters, 4B buildings, 4C campaigns/powers, 4D units, 4E map, 4F overlays).
