@@ -99,7 +99,7 @@ The v1.35 overlay hides **unseen terrain colour**, **settlement models** and the
 - **No AI fogging:** the AI sees the whole map and its targeting is unchanged.
 - **No extra vision sources:** only own province land and living player armies (radius 6). No watchtowers, spies or settlement vision beyond owned provinces.
 - **Hidden towns/marker only via the settlement tile:** a town and its flag are hidden when fog is active and the settlement tile is not visible, even if another tile of the province is visible; the province can still be selected and panelled through a visible tile, but its selected ring, label and town stay hidden until the settlement tile is seen. Hidden tiles remain unclickable.
-- **Mask-load fallback:** the overlay requires a valid mask texture and the shader locations; a failed new mask load keeps the previous valid mask, and with no valid mask there is no overlay and towns stay drawn. There is no unbound-sampler path; shader output itself is not headless-tested.
+- **Mask-load fallback:** the overlay requires a valid mask texture and the shader locations; a failed new mask load keeps the previous valid mask, and with no valid mask the overlay is off and towns stay drawn. There is no unbound-sampler path; shader output itself is not headless-tested.
 - **No weather or night:** this slice adds no weather, day/night or seasonal lighting; the overlay is a visibility mask only.
 - **No saved state and no new format:** vision is live and derived; save v8 is unchanged.
 - **Next:** explored memory or multi-army battles, and variable provinces/map geometry. See [TILE_CAMPAIGN.md](TILE_CAMPAIGN.md), [ROADMAP.md](ROADMAP.md) and [FACTION_MAPS.md](FACTION_MAPS.md).
