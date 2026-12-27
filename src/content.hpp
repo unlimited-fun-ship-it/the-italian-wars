@@ -226,6 +226,18 @@ std::string resolve_asset_file(const std::string& base_root, const std::string& 
 std::string resolve_asset_file(const std::string& base_root, const std::vector<std::string>& overlay_roots,
                                const std::string& relative);
 
+// v1.31: campaign registry. The base campaign is data/italy_1508.json; further
+// campaigns are the JSON files under data/campaigns/ (base and each loaded mod
+// in load order). A later pack's file replaces an earlier campaign with the
+// same id. Discovery is sorted by filename within each directory.
+struct CampaignInfo {
+    std::string id;
+    std::string title;
+    std::string path;
+};
+std::vector<CampaignInfo> discover_campaigns(const std::string& base_data_dir,
+                                             const std::vector<std::string>& mod_dirs);
+
 // The built-in scenario is the fallback when assets/data/italy_1508.json is
 // missing or invalid. It matches the original hard-coded v1.11.0 values.
 ScenarioDef default_scenario();

@@ -3723,7 +3723,13 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, c
     const bool tall = height >= 1000;
     const float title_size = layout.compact ? 40.0f : (tall ? 72.0f : 62.0f);
     const float title_y = layout.compact ? 22.0f : (tall ? 64.0f : 42.0f);
-    draw_text_centered_shadow(g_fonts.display, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, title_y, title_size,
+    std::string campaign_title = scenario.title;
+    for (char& c : campaign_title) {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    const float fitted_title = fit_text_size(g_fonts.display, campaign_title, title_size,
+                                             static_cast<float>(width) - 80.0f, layout.compact ? 2.0f : 4.0f, 26.0f);
+    draw_text_centered_shadow(g_fonts.display, campaign_title, static_cast<float>(width) * 0.5f, title_y, fitted_title,
                               Color{238, 221, 181, 255}, layout.compact ? 2.0f : 4.0f, layout.compact ? 1.5f : 2.6f);
     const float subtitle_y = layout.compact ? 72.0f : title_y + (tall ? 98.0f : 88.0f);
     draw_text_centered(g_fonts.serif, "ITALY, " + std::to_string(scenario.year), static_cast<float>(width) * 0.5f,
@@ -3967,6 +3973,7 @@ int main(int argc, char** argv) {
     bool no_audio = false;
     bool no_update = false;
     std::string scenario_argument;
+    std::string campaign_argument;
     std::vector<std::string> mod_arguments;
     bool check_scripts = false;
     for (int i = 1; i < argc; ++i) {
@@ -3984,6 +3991,8 @@ int main(int argc, char** argv) {
             no_update = true;
         } else if (std::strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) {
             scenario_argument = argv[++i];
+        } else if (std::strcmp(argv[i], "--campaign") == 0 && i + 1 < argc) {
+            campaign_argument = argv[++i];
         } else if (std::strcmp(argv[i], "--mod") == 0 && i + 1 < argc) {
             mod_arguments.push_back(argv[++i]);
         } else if (std::strcmp(argv[i], "--check-scripts") == 0) {
@@ -3994,6 +4003,10 @@ int main(int argc, char** argv) {
     ScenarioDef scenario;
     bool scenario_preloaded = false;
     std::vector<ModManifest> active_mods;
+    if (!scenario_argument.empty() && !campaign_argument.empty()) {
+        std::fprintf(stderr, "CAMPAIGN: --campaign and --scenario cannot be used together.\n");
+        return 1;
+    }
     if (!mod_arguments.empty()) {
         if (!scenario_argument.empty()) {
             std::fprintf(stderr, "MOD: --mod and --scenario cannot be used together.\n");
@@ -4023,12 +4036,16 @@ int main(int argc, char** argv) {
             }
         }
         // Full-scenario mods: the last mod in resolved load order supplies the
-        // scenario. Dependencies load first; later asset overlays win.
-        if (!load_scenario_file(mods.back().scenario_path, scenario, error)) {
-            std::fprintf(stderr, "MOD: %s\n", error.c_str());
-            return 1;
+        // scenario. Dependencies load first; later asset overlays win. With an
+        // explicit --campaign, the campaign registry (base + active mods) is
+        // consulted instead.
+        if (campaign_argument.empty()) {
+            if (!load_scenario_file(mods.back().scenario_path, scenario, error)) {
+                std::fprintf(stderr, "MOD: %s\n", error.c_str());
+                return 1;
+            }
+            scenario_preloaded = true;
         }
-        scenario_preloaded = true;
         std::string names;
         for (const ModManifest& mod : mods) {
             if (!names.empty()) {
@@ -4075,15 +4092,41 @@ int main(int argc, char** argv) {
     }
     if (!scenario_preloaded) {
         std::string scenario_error;
-        const std::string scenario_path =
-            scenario_argument.empty() ? (g_asset_root + "/data/italy_1508.json") : scenario_argument;
-        if (!load_scenario_file(scenario_path, scenario, scenario_error)) {
-            if (!scenario_argument.empty()) {
-                TraceLog(LOG_ERROR, "SCENARIO: %s", scenario_error.c_str());
+        if (!campaign_argument.empty()) {
+            std::vector<std::string> mod_dirs;
+            for (const ModManifest& mod : active_mods) {
+                mod_dirs.push_back(mod.mod_dir);
             }
-            scenario = default_scenario();
+            const std::vector<CampaignInfo> campaigns = discover_campaigns(g_asset_root + "/data", mod_dirs);
+            std::string campaign_path;
+            for (const CampaignInfo& campaign : campaigns) {
+                if (campaign.id == campaign_argument) {
+                    campaign_path = campaign.path;
+                    break;
+                }
+            }
+            if (campaign_path.empty() || !load_scenario_file(campaign_path, scenario, scenario_error)) {
+                std::fprintf(stderr, "CAMPAIGN: unknown or invalid campaign '%s'. Available:",
+                             campaign_argument.c_str());
+                for (const CampaignInfo& campaign : campaigns) {
+                    std::fprintf(stderr, " %s", campaign.id.c_str());
+                }
+                std::fprintf(stderr, "\n");
+                return 1;
+            }
+            std::fprintf(stderr, "CAMPAIGN: %s (%s)\n", scenario.id.c_str(), campaign_path.c_str());
+        } else {
+            const std::string scenario_path =
+                scenario_argument.empty() ? (g_asset_root + "/data/italy_1508.json") : scenario_argument;
+            if (!load_scenario_file(scenario_path, scenario, scenario_error)) {
+                if (!scenario_argument.empty()) {
+                    TraceLog(LOG_ERROR, "SCENARIO: %s", scenario_error.c_str());
+                }
+                scenario = default_scenario();
+            }
         }
     }
+    SetWindowTitle((scenario.title + " - " + std::to_string(scenario.year)).c_str());
     int player_faction = initial_faction;
     const bool started_from_menu = !screenshot_mode && player_faction < 0;
     if (started_from_menu) {

@@ -389,6 +389,56 @@ std::vector<std::string> default_female_names() {
             "Costanza", "Violante", "Ginevra", "Sofonisba", "Diana", "Lavinia"};
 }
 
+std::vector<CampaignInfo> discover_campaigns(const std::string& base_data_dir,
+                                             const std::vector<std::string>& mod_dirs) {
+    namespace fs = std::filesystem;
+    std::vector<CampaignInfo> campaigns;
+    auto add_file = [&](const fs::path& file) {
+        std::error_code ec;
+        if (!fs::is_regular_file(file, ec)) {
+            return;
+        }
+        ScenarioDef scenario;
+        std::string error;
+        if (!load_scenario_file(file.string(), scenario, error)) {
+            return;  // invalid campaign files are ignored here; --campaign reports unknown ids
+        }
+        for (CampaignInfo& existing : campaigns) {
+            if (existing.id == scenario.id) {
+                existing.title = scenario.title;
+                existing.path = file.string();
+                return;
+            }
+        }
+        campaigns.push_back(CampaignInfo{scenario.id, scenario.title, file.string()});
+    };
+    auto add_directory = [&](const fs::path& directory) {
+        std::error_code ec;
+        if (!fs::is_directory(directory, ec)) {
+            return;
+        }
+        std::vector<fs::path> files;
+        for (const fs::directory_entry& entry : fs::directory_iterator(directory, ec)) {
+            if (ec) {
+                break;
+            }
+            if (entry.is_regular_file() && entry.path().extension() == ".json") {
+                files.push_back(entry.path());
+            }
+        }
+        std::sort(files.begin(), files.end());
+        for (const fs::path& file : files) {
+            add_file(file);
+        }
+    };
+    add_file(fs::path(base_data_dir) / "italy_1508.json");
+    add_directory(fs::path(base_data_dir) / "campaigns");
+    for (const std::string& mod_dir : mod_dirs) {
+        add_directory(fs::path(mod_dir) / "data" / "campaigns");
+    }
+    return campaigns;
+}
+
 std::string engine_version() {
 #ifdef ITALIAN_WARS_VERSION
     return ITALIAN_WARS_VERSION;

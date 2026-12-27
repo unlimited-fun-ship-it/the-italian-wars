@@ -43,6 +43,7 @@ army 0 9 1 1
 
     def test_save_v8_parser_round_trip(self):
         text = """ITALIAN_WARS_SAVE 8
+campaign italy_1508
 player 0
 turn 2
 season 1
@@ -56,6 +57,7 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
 """
         parsed = iwmod.parse_save_text(text)
         self.assertEqual(parsed["format_version"], 8)
+        self.assertEqual(parsed["campaign"], "italy_1508")
         army = parsed["armies"][0]
         self.assertEqual(army["companies"], [3, 2, 2, 2])
         self.assertEqual(army["general_id"], 0)
@@ -104,6 +106,12 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
     def test_example_mod_validates(self):
         report = iwmod.validate_mod(ROOT / "tools" / "iw_examples" / "sample-mod")
         self.assertTrue(report["ok"], report)
+
+    def test_campaign_files_validate(self):
+        for path in [ROOT / "assets" / "data" / "italy_1508.json",
+                     ROOT / "assets" / "data" / "campaigns" / "italy_1512.json"]:
+            report = iwmod.validate_scenario(path)
+            self.assertTrue(report["ok"], report)
 
     def test_scenario_validator(self):
         base = ROOT / "assets" / "data" / "italy_1508.json"

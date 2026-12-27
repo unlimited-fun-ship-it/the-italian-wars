@@ -115,7 +115,7 @@ def parse_save_text(text: str) -> dict:
     out = {
         "format_version": version, "player": None, "turn": None, "season": None,
         "year": None, "result": None, "reason": "", "treasuries": [],
-        "provinces": [], "armies": [], "characters": [],
+        "provinces": [], "armies": [], "characters": [], "campaign": "",
     }
     for lineno, line in enumerate(lines[1:], start=2):
         if not line.strip():
@@ -124,7 +124,9 @@ def parse_save_text(text: str) -> dict:
         key = parts[0]
         rest = parts[1] if len(parts) > 1 else ""
         try:
-            if key == "player":
+            if key == "campaign":
+                out["campaign"] = rest
+            elif key == "player":
                 out["player"] = int(rest)
             elif key == "turn":
                 out["turn"] = int(rest)

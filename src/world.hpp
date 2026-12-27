@@ -192,6 +192,7 @@ struct World {
     std::string result_reason;
 
     int player_faction = 0;
+    std::string campaign_id;  // scenario id; saved and checked on load
     int turn = 1;
     int season = 0;  // 0 Spring, 1 Summer, 2 Autumn, 3 Winter
     int year = 1508;

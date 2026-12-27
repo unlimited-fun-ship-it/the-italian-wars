@@ -614,6 +614,7 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     }
 
     world.player_faction = (player_faction >= 0 && player_faction < kFactionCount) ? player_faction : 0;
+    world.campaign_id = scenario.id;
     world.turn = 1;
     world.season = scenario.season;
     world.year = scenario.year;
@@ -2550,6 +2551,7 @@ const char* season_name(int season) {
 std::string serialize_world(const World& world) {
     std::ostringstream out;
     out << "ITALIAN_WARS_SAVE 8\n";
+    out << "campaign " << (world.campaign_id.empty() ? "italy_1508" : world.campaign_id) << "\n";
     out << "player " << world.player_faction << "\n";
     out << "turn " << world.turn << "\n";
     out << "season " << world.season << "\n";
@@ -2660,6 +2662,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
     }
 
     int player = 0;
+    std::string campaign;
     int turn = 1;
     int season = 0;
     int year = 1508;
@@ -2734,6 +2737,8 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         row >> key;
         if (key == "player") {
             row >> player;
+        } else if (key == "campaign") {
+            row >> campaign;
         } else if (key == "turn") {
             row >> turn;
         } else if (key == "season") {
@@ -2998,6 +3003,10 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
     }
 
     const ScenarioDef& active_scenario = scenario != nullptr ? *scenario : default_scenario();
+    if (!campaign.empty() && campaign != active_scenario.id) {
+        error = "Save belongs to campaign '" + campaign + "'; active campaign is '" + active_scenario.id + "'.";
+        return false;
+    }
     World world = make_world(player, active_scenario);
     for (std::size_t i = 0; i < treasuries.size(); ++i) {
         world.factions[i].treasury = std::max(0, treasuries[i]);

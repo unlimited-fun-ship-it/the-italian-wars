@@ -1,30 +1,32 @@
-# Content modding — buildings, characters, traits, ancillaries and names
+# Content modding — campaigns, buildings, characters, traits, ancillaries and names
 
-v1.30.0 is the **second content-moddability slice**: the building catalogue is now scenario data (1–32 buildings, per-building levels/costs/turns, income/defence/recruitment/fortification effects, optional extra construction slots). v1.29.0 added data-driven traits, ancillaries, automatic starting-trait rules, newborn name pools and explicit character traits/ancillaries. Adding a building or a character now needs only JSON edits and a validation run, not an engine source change.
+v1.31.0 is the **third content-moddability slice**: campaigns are data files selected with `--campaign`, and saves carry a campaign identity line. v1.30.0 added the data-driven building catalogue (1–32 buildings, per-building levels/costs/turns, income/defence/recruitment/fortification effects and optional extra construction slots), and v1.29.0 added data-driven traits, ancillaries, automatic starting-trait rules, newborn name pools and explicit character traits/ancillaries. Adding a campaign, a building or a character now needs JSON edits and a validation run, not an engine source change.
 
-This guide covers both slices. Units/company types, powers, province count, map geometry and whole campaigns remain fixed; see [What is still fixed and next](#10-what-is-still-fixed-and-next).
+This guide covers all three slices. Units/company types, the four powers, province count and map geometry remain fixed; campaigns vary start settings and content within that frame. See [What is still fixed and next](#11-what-is-still-fixed-and-next).
 
 ## Table of contents
 
-1. [What is data-driven in v1.30.0](#1-what-is-data-driven-in-v1300)
+1. [What is data-driven in v1.31.0](#1-what-is-data-driven-in-v1310)
 2. [Where content lives and how to validate it](#2-where-content-lives-and-how-to-validate-it)
 3. [Buildings](#3-buildings)
-4. [Traits and ancillaries](#4-traits-and-ancillaries)
-5. [Trait rules](#5-trait-rules)
-6. [Name pools](#6-name-pools)
-7. [Character records](#7-character-records)
-8. [Worked example: a lucky trait, a crown, a name, a character](#8-worked-example-a-lucky-trait-a-crown-a-name-a-character)
-9. [Effects, saves and unknown names](#9-effects-saves-and-unknown-names)
-10. [What is still fixed and next](#10-what-is-still-fixed-and-next)
-11. [Validator and schema reference](#11-validator-and-schema-reference)
-12. [Index](#12-index)
+4. [Campaigns](#4-campaigns)
+5. [Traits and ancillaries](#5-traits-and-ancillaries)
+6. [Trait rules](#6-trait-rules)
+7. [Name pools](#7-name-pools)
+8. [Character records](#8-character-records)
+9. [Worked example: a lucky trait, a crown, a name, a character](#9-worked-example-a-lucky-trait-a-crown-a-name-a-character)
+10. [Effects, saves and unknown names](#10-effects-saves-and-unknown-names)
+11. [What is still fixed and next](#11-what-is-still-fixed-and-next)
+12. [Validator and schema reference](#12-validator-and-schema-reference)
+13. [Index](#13-index)
 
-## 1. What is data-driven in v1.30.0
+## 1. What is data-driven in v1.31.0
 
-The scenario JSON (base `assets/data/italy_1508.json`, or a mod's `data/scenario.json`) now carries these building and character-content sections:
+Campaigns are complete scenario JSON files: the base `assets/data/italy_1508.json`, additional files under `assets/data/campaigns/` and each active mod's `data/campaigns/` (selected with `--campaign`; see [Campaigns](#4-campaigns)). Each scenario carries these scenario, building and character-content sections:
 
 | Section | What it controls |
 |---|---|
+| Campaign file identity (`id`, `title`, `year`, start settings) | A complete scenario under `assets/data/campaigns/` or a mod's `data/campaigns/`; selected by `--campaign <id>`; `id` is also the save identity. `title` is displayed uppercased/fitted; `year`, season, treasury and starting strengths drive the start. |
 | `building_types` | The building catalogue: 1–32 buildings, each with an id, name, optional reserved description, 1–20 cost/turn levels and optional closed-vocabulary effects. The first three indices map to the legacy market/walls/barracks fields and save slots; indices 3+ are extra buildings. |
 | `provinces[].buildings` | Starting levels keyed by any building id; missing = 0, validated against that building's max level. |
 | `traits` | Trait definitions: name, optional reserved description, command and morale effects. |
@@ -35,16 +37,17 @@ The scenario JSON (base `assets/data/italy_1508.json`, or a mod's `data/scenario
 
 The building engine exposes `World.building_defs`, `Province.extra_buildings`, `building_level`/`set_building_level`, `building_max_level`, `fortification_level`/`reduce_fortification`, and `building_cost`/`building_turns`. The character engine exposes `World.trait_defs`, `World.ancillary_defs`, `World.trait_rules`, `World.male_names` and `World.female_names`; `character_bonus(world, army)`, `effective_command(world, army)` and `battle_morale_bonus(world, army)` resolve character effects from definitions **by name**. Building and character effects use an engine-owned vocabulary; adding a new effect kind still needs engine work.
 
-**Not data-driven yet:** unit/company types, powers, province count, map geometry and the campaign scenario itself are still fixed. There is no locale/display-name separation (names are keys), no building prerequisites/requirements or per-building unit unlocks, no trait/ancillary acquisition during play, and no building/character description display. Family templates remain the fallback for scenarios without `characters`.
+**Not data-driven yet:** unit/company types, powers, province count and map geometry are still fixed. Campaigns are data files within that frame: no custom map, victory conditions or starting-army compositions; no in-game chooser; no campaign-only mod (a manifest still requires `data/scenario.json`). There is no locale/display-name separation (names are keys), no building prerequisites/requirements or per-building unit unlocks, no trait/ancillary acquisition during play, and no building/character description display. Family templates remain the fallback for scenarios without `characters`.
 
 ## 2. Where content lives and how to validate it
 
-The base game reads [`assets/data/italy_1508.json`](../assets/data/italy_1508.json). A mod can ship its own scenario at `data/scenario.json`; the sample mod is [`tools/iw_examples/sample-mod/data/scenario.json`](../tools/iw_examples/sample-mod/data/scenario.json). Both carry the current building and character-content sections. Run the base or a scenario directly with `--scenario <path>`; run a mod with `--mod <mod-dir>`.
+The base game reads [`assets/data/italy_1508.json`](../assets/data/italy_1508.json). Additional campaigns are `*.json` under `assets/data/campaigns/` (the example is [`assets/data/campaigns/italy_1512.json`](../assets/data/campaigns/italy_1512.json)) and under each active mod's `data/campaigns/`; run one with `--campaign <id>` or test a file directly with `--scenario <path>`. A mod can ship its own scenario at `data/scenario.json`; the sample mod is [`tools/iw_examples/sample-mod/data/scenario.json`](../tools/iw_examples/sample-mod/data/scenario.json). Run a mod with `--mod <mod-dir>`. Campaign files use the same building and character-content sections.
 
 Validate a scenario file:
 
 ```sh
 python3 tools/iwmod.py validate-scenario assets/data/italy_1508.json
+python3 tools/iwmod.py validate-scenario assets/data/campaigns/italy_1512.json
 python3 tools/iwmod.py validate-scenario tools/iw_examples/sample-mod/data/scenario.json
 ```
 
@@ -54,9 +57,9 @@ Validate a mod folder (manifest plus its scenario):
 python3 tools/iwmod.py validate-mod tools/iw_examples/sample-mod
 ```
 
-`tools/scenario.schema.json` documents the JSON shape; the validator reports field-level errors for the building/character sections and the existing fixed limits. `new-mod` copies the base scenario, so a fresh scaffold starts with valid current content. The schema and validator are the reference for every constraint below; see [Validator and schema reference](#11-validator-and-schema-reference).
+`tools/scenario.schema.json` documents the JSON shape; the validator reports field-level errors for the building/character sections and the existing fixed limits. `new-mod` copies the base scenario, so a fresh scaffold starts with valid current content. The schema and validator are the reference for every constraint below; see [Validator and schema reference](#12-validator-and-schema-reference).
 
-There is no new visual interface for editing content: edit the JSON, validate it, then run with `--scenario` or `--mod`. The v1.30.0 build overlay shows the data-driven catalogue; the new screenshot is [build-catalogue.png](screenshots/build-catalogue.png). Character-content changes in v1.29.0 added no visual capture.
+There is no new visual interface for editing content: edit the JSON, validate it, then run with `--campaign`, `--scenario` or `--mod`. The v1.31.0 start screen shows the campaign title, subtitle and starting strengths ([campaign-1512.png](screenshots/campaign-1512.png)); the v1.30.0 build overlay shows the data-driven catalogue ([build-catalogue.png](screenshots/build-catalogue.png)). Character-content changes in v1.29.0 added no visual capture.
 
 ## 3. Buildings
 
@@ -152,11 +155,42 @@ The save header remains `ITALIAN_WARS_SAVE 8`. A province line keeps its existin
 - Effects are a **closed vocabulary**: income, defence, recruitment discount, recruitment unlock and fortification. There are no prerequisites, requirements, per-building unit unlocks, unique buildings/wonders, localisation/display names, or building description display.
 - Only the base three building-card artworks exist; other buildings use the generic fallback card and the base province panel/overlay picks its labels from the catalogue.
 - Unit/company types remain four fixed types; powers remain four, provinces twelve, and map/campaign fixed. One project per province; AI picks the lowest-level affordable building. Mods are full-scenario scenarios, not additive content packs.
-- **Next:** unit/company types (dynamic types/archetypes), then campaigns/powers/map. See [ROADMAP.md](ROADMAP.md).
+- **Next:** dynamic unit/company types, then variable powers/provinces/map (campaign packs arrived in v1.31.0). See [ROADMAP.md](ROADMAP.md).
 
 Validation rejects bad building data: out-of-range or unequal `costs`/`turns`, duplicate/invalid ids (including a comma in an id; the validator now matches C++), names over 64 characters or containing pipes/control characters, unknown province building ids, over-level starting buildings, bad effect values and invalid unlock levels. The base and sample validate; the v1.30.0 headless test adds the Cathedral at starting level 1 (levels/max/income, project start/completion, save/load extra levels), adds a Keep fortification building and checks `reduce_fortification`, and adds an AI blocking-defender stall regression with a defence-only Cathedral (Walls 2, Cathedral 1; Venice 12 does not invest against France 9 on its capital). The tools test adds a valid fourth building plus unknown/over-level/duplicate errors and a comma-in-id rejection. C++ 3/3, tools 10/10, GUI self-test; manual 1600×900 checks covered build-overlay page 1 and page 2 (a page-indicator overlap was found and fixed; the current screenshot is the record). The province-panel truncation is code-checked and has no new visual capture.
 
-## 4. Traits and ancillaries
+## 4. Campaigns
+
+v1.31.0 makes **campaigns** data files. A campaign is a complete scenario JSON file with its own `id`, `title`, `year` and start settings (`season`, `starting_treasury`, each power's `starting_strength` and the rest of the existing scenario shape). The base file remains [`assets/data/italy_1508.json`](../assets/data/italy_1508.json); additional campaigns are `*.json` under [`assets/data/campaigns/`](../assets/data/campaigns/) and under each active mod's `data/campaigns/`.
+
+The registry is discovered at run time — there is **no index or registry file**. `discover_campaigns(base_data_dir, mod_dirs)` adds the base file, then base campaign files sorted by filename, then each active mod's campaign files in mod load order (sorted by filename inside each directory). **A later file with the same `id` wins.** Invalid campaign files are skipped during discovery, so validate them. Discovery is documented in full in [CAMPAIGNS.md](CAMPAIGNS.md).
+
+```json
+{
+  "schema_version": 1,
+  "id": "italy_1512",
+  "title": "The Italian Wars, 1512",
+  "year": 1512,
+  "season": 0,
+  "starting_treasury": 170
+}
+```
+
+The snippet shows only the identity/start fields; a campaign file is a **full scenario**, not a patch. The shipped [`campaigns/italy_1512.json`](../assets/data/campaigns/italy_1512.json) is the base scenario with `id`, `title`, `year`, treasury 170 and starting strengths France 10 / Venice 8 / Papal 7 / Spain 8 changed; the four powers, twelve provinces, map, characters and building/unit catalogues stay the same.
+
+**Selecting:** `--campaign <id>` looks the id up in the registry (base plus active mods). `--campaign` and `--scenario` are mutually exclusive. `--campaign` may be combined with `--mod`; mods still need their required `data/scenario.json`, so a campaign-only mod is not yet possible. Without `--campaign`, existing behaviour is unchanged (base file, last mod scenario, or `--scenario <path>`). Unknown ids print the available ids and exit. There is no in-game campaign chooser. See [CAMPAIGNS.md](CAMPAIGNS.md#3-selecting-a-campaign).
+
+**Authoring rule — start year:** set `year` at or after every character's `birth_year`. The base cast's latest birth year is 1502, so the example uses 1512; a 1494 start would put later-born characters before birth and fail the character birth-year validation when a save is loaded. Either move the year forward or adjust the cast.
+
+**Campaign identity in saves:** every new save writes `campaign <id>` after the `ITALIAN_WARS_SAVE 8` header. Loading checks it against the active scenario's id and rejects a mismatch with an explicit error; older saves without the line load under the active campaign. The format version stays **v8**; `World.campaign_id` holds the id and `iwmod inspect-save` reports the line.
+
+**UI:** the start-screen title is the campaign `title`, uppercased and fitted; the subtitle is still `ITALY, <year>`; the window title is `<scenario.title> - <year>`. The base game is unchanged (`THE ITALIAN WARS`). Other modal branding (`THE ITALIAN WARS`, `THE WORKSHOPS OF ITALY`, the family-tree title) remains fixed in this slice.
+
+![The Italian Wars, 1512 start screen: fitted title, ITALY, 1512 subtitle and starting strengths 10 / 8 / 7 / 8](screenshots/campaign-1512.png)
+
+**Limits:** powers remain four, provinces twelve, the Italy map fixed and company types four; no per-campaign victory conditions, starting-army compositions/extra armies or custom map; no in-game chooser, campaign editor or campaign-only mod; no campaign-local content overlay (full scenario only); older saves carry no campaign identity; other UI branding is fixed. **Next:** dynamic unit/company types, then variable powers/provinces/map.
+
+## 5. Traits and ancillaries
 
 Each entry in `traits` and `ancillaries` is an object with:
 
@@ -199,7 +233,7 @@ How definitions fall back and combine:
 
 The base game's starting lists still assign two traits and one ancillary per general through the built-in command rules; custom rules may assign any number, including none.
 
-## 5. Trait rules
+## 6. Trait rules
 
 `trait_rules` is an array of objects. Each rule applies to one **base Command** value 1–5:
 
@@ -238,7 +272,7 @@ Fallback rules are intentionally sharp:
 
 To suppress automatic assignment while keeping explicit lists, supply `traits`/`ancillaries` (or an empty `trait_rules` array) and set explicit `traits`/`ancillaries` on the characters you care about. To keep the old built-in behaviour, omit both definition sections and let the built-in rules apply.
 
-## 6. Name pools
+## 7. Name pools
 
 `name_pools` is an object with two required arrays:
 
@@ -253,7 +287,7 @@ Both `male` and `female` must be present, be arrays, and be **non-empty arrays o
 
 Pools affect **newborns** only: a child's given name is drawn deterministically from the appropriate pool and combined with the father's surname, with the existing unique-name handling. Existing characters, starting characters and the built-in family fallback templates are not renamed. Adding "Testo" therefore does not rename an existing Testo-less cast; it gives future sons a chance to receive that given name. An absent `name_pools` section keeps the built-in pools; it does not remove names.
 
-## 7. Character records
+## 8. Character records
 
 `characters` remains an optional array of initial character records. Each requires the existing fields: `name`, `faction`, `birth_year`, `command`, `can_command`, `female`, `father`, `mother`, `spouse` and `children`. Positions are runtime character ids; family links use those indexes. Character names are at most 96 characters and must not contain pipes or control characters (including DEL); commas are allowed. All integer fields are parsed and range-checked as 64-bit values before narrowing, so huge JSON integers are rejected rather than truncated/wrapped.
 
@@ -296,7 +330,7 @@ To let the command-4 rule fill both lists instead, omit `traits` and `ancillarie
 
 If `characters` is absent, the built-in family templates seed the campaign as before. That family-template topology is still code-side; v1.29.0 does not make it data-driven. Captains are still named **Captain** and use the rules for their Command.
 
-## 8. Worked example: a lucky trait, a crown, a name, a character
+## 9. Worked example: a lucky trait, a crown, a name, a character
 
 This example follows the same shape as the headless test (Lucky/Crown, explicit lists and the command-4 rule). It assumes a copy of the base scenario (or a mod scenario) where the base traits/ancillaries remain, and modifies the command-4 rule. The test uses a smaller custom name pool; the example below keeps the base pools and adds `Testo`.
 
@@ -345,7 +379,7 @@ This example follows the same shape as the headless test (Lucky/Crown, explicit 
    }
    ```
 
-5. **Add a character** with explicit lists (the full record from section 7), or omit `traits`/`ancillaries` to let the command-4 rule supply `Lucky` and `Crown`. To exercise the rule with the base cast, add the two keys from section 7 to `characters[0]` instead.
+5. **Add a character** with explicit lists (the full record from section 8), or omit `traits`/`ancillaries` to let the command-4 rule supply `Lucky` and `Crown`. To exercise the rule with the base cast, add the two keys from section 8 to `characters[0]` instead.
 
 6. **Validate**:
 
@@ -353,11 +387,11 @@ This example follows the same shape as the headless test (Lucky/Crown, explicit 
    python3 tools/iwmod.py validate-scenario /path/to/your/scenario.json
    ```
 
-With a base-Command-4 character carrying `Lucky` and `Crown`, the test expects effective Command **5** (base 4 + Lucky's 1 + Crown's 0, clamped 0–5) and a fought-battle morale bonus of **3** (Lucky 2 + Crown 1). With no explicit lists, the same command-4 rule produces the same `Lucky`/`Crown` lists. The test also checks that its custom male/female pools are stored in the world, and that explicit empty and one-sided lists survive save/load (an absent field in an older save is filled from the rule; a present empty field is preserved). The save format version remains **v8**; definitions, rules and pools are not saved (section 9).
+With a base-Command-4 character carrying `Lucky` and `Crown`, the test expects effective Command **5** (base 4 + Lucky's 1 + Crown's 0, clamped 0–5) and a fought-battle morale bonus of **3** (Lucky 2 + Crown 1). With no explicit lists, the same command-4 rule produces the same `Lucky`/`Crown` lists. The test also checks that its custom male/female pools are stored in the world, and that explicit empty and one-sided lists survive save/load (an absent field in an older save is filled from the rule; a present empty field is preserved). The save format version remains **v8**; definitions, rules and pools are not saved (section 10).
 
 There is no display-name/localisation layer here: "Lucky" is both the key and the shown name. Renaming a definition's `name` requires updating every rule and character reference. `description` is parsed/stored but reserved: changing it does not change any current visible presentation (no panel/roster/prompt descriptions or tooltip yet).
 
-## 9. Effects, saves and unknown names
+## 10. Effects, saves and unknown names
 
 - **Effect lookup:** `character_bonus(world, army)` sums the matching trait and ancillary definitions by name; `effective_command` is `army.command + command bonus`, clamped 0–5; `battle_morale_bonus` returns the summed morale bonus. Existing uses (province panel/pre-battle/battle top bar, fought-battle starting morale and auto-resolve command modifiers) read these values. Effects are command and morale only.
 - **Save format unchanged (v8):** saves store trait/ancillary **names** on characters/armies, not definitions or resolved bonuses, and they distinguish a present empty list from an absent one. The current v8 writer always writes both trait/ancillary fields, even when empty; the reader preserves present-empty (explicit empty) and present content, while older saves that omit a field still get the automatic rule for that category. Thus explicit empty and one-sided lists survive save/load. Load the save with the same scenario (or one that defines the same names) and the effects resolve from that scenario. A name not present in the loaded scenario adds nothing; no new error is made for it at runtime. The format version remains **v8**; definitions, rules and name pools are static scenario content and are not saved.
@@ -365,43 +399,47 @@ There is no display-name/localisation layer here: "Lucky" is both the key and th
 - **No save-version bump:** save v8 and the existing v1–v7 best-effort loading remain. A save made with the base game and loaded with a scenario that removed a trait can therefore keep a now-unknown trait name with no effect.
 - **Validation catches bad data before play:** duplicate effect names, duplicate references (in rules or character lists), out-of-range or non-64-bit-range integers, unknown rule/character references, delimiter/control characters where forbidden, over-long names and empty name pools are rejected by `iwmod validate-scenario` and the C++ parser; the schema documents the field shapes/ranges.
 
-## 10. What is still fixed and next
+## 11. What is still fixed and next
 
-v1.30.0 covers buildings and character content, not the whole game. These remain engine/fixed content or bounded parts:
+v1.31.0 covers campaigns, buildings and character content, not the whole game. These remain engine/fixed content or bounded parts:
+
+- **Campaigns:** data files under `assets/data/campaigns/` and mod `data/campaigns/` (base 1508 plus the 1512 example), selected with `--campaign`; saves carry the campaign id. The frame stays four powers, twelve provinces, the Italy map and four company types. No custom map, per-campaign victory conditions, starting-army compositions/extra armies, in-game chooser, campaign editor, campaign-only mod or campaign-local content overlay; older saves have no identity and other UI branding is fixed. See [Campaigns](#4-campaigns) and [CAMPAIGNS.md](CAMPAIGNS.md).
 
 - **Buildings:** the catalogue is data (1–32 buildings, per-building levels and the closed effect vocabulary), but the first three indices still map the legacy market/walls/barracks fields and save slots (reordering them across saves is best-effort); indices 3+ are appended to the 10th province save field. There are no prerequisites/requirements, per-building unit unlocks, unique buildings/wonders, localisation or description display; only the base three building-card artworks exist, and the AI chooses the lowest-level building. See [Buildings](#3-buildings).
 - **Units/companies:** still four fixed company types in fixed order and the fixed battle arrays/roster shape. Names, costs, shares, stats and matchups are data within them; adding a fifth type is not supported.
 - **Powers and provinces:** still four powers and twelve provinces, with fixed ids/order and map geometry. The 160×160 Italy map is fixed.
-- **Campaigns/map:** still Italy, spring 1508. There is no scenario switcher for new maps, no map data pipeline and no campaign editor.
+- **Map:** still the fixed 160×160 Italy map. Multiple campaign files can vary the start within this frame, but there is no map data pipeline, scenario switcher for new maps or campaign editor.
 - **Family templates:** still code when `characters` is absent; only an explicit `characters` array is data.
 - **Names and effects:** no locale/display-name separation; trait/ancillary effects are only command/morale; `description` is parsed/stored but reserved and not displayed (no description UI/tooltip yet); no acquisition during play; automatic rules use exact Command only; Captains stay "Captain".
 - **Loader/scripts:** the mod loader supports a scenario plus assets within these fixed limits; scripting stays at API 1 and script state is not saved.
 
-**Next:** unit/company types (dynamic types/archetypes), then campaigns/powers/map and the remaining limits. See [ROADMAP.md](ROADMAP.md) and the plan docs ([MODDING_PLAN.md](plans/MODDING_PLAN.md), [ENGINE_PLAN.md](plans/ENGINE_PLAN.md)). Validation and tests still run on the base and sample scenarios (C++ 3/3, tools 10/10, GUI self-test for this slice).
+**Next:** dynamic unit/company types, then variable powers/provinces/map and the remaining limits. See [ROADMAP.md](ROADMAP.md) and the plan docs ([MODDING_PLAN.md](plans/MODDING_PLAN.md), [ENGINE_PLAN.md](plans/ENGINE_PLAN.md)). Validation and tests run on the base, sample and campaign scenarios (C++ 3/3, tools 11/11, GUI self-test for this slice).
 
-## 11. Validator and schema reference
+## 12. Validator and schema reference
 
-- **Schema:** [`tools/scenario.schema.json`](../tools/scenario.schema.json). It documents `building_types`, `provinces[].buildings`, `traits`, `ancillaries`, `trait_rules`, `name_pools` and the optional `traits`/`ancillaries` arrays on `characters`, alongside the existing scenario fields. The schema documents field shapes/ranges; the validator and C++ parser enforce the full length/delimiter/duplicate and cross-reference rules.
-- **Validator:** [`tools/iwmod.py`](../tools/iwmod.py) `validate-scenario <path>`; `validate-mod <dir>` for a mod folder. Both report the scenario limits and the building/character-content errors. The validator checks 1–32 buildings, unique safe ids, equal-length 1–20 cost/turn arrays, effect/unlock ranges, valid province building ids and starting levels against each building's max. When `traits` or `ancillaries` is absent, it uses the built-in names for reference checks, so partial character scenarios that reference Bold/Warhorse validate; the base and sample validate.
+- **Schema:** [`tools/scenario.schema.json`](../tools/scenario.schema.json). It documents `building_types`, `provinces[].buildings`, `traits`, `ancillaries`, `trait_rules`, `name_pools` and the optional `traits`/`ancillaries` arrays on `characters`, including the campaign identity/start fields used by campaign files. The schema documents field shapes/ranges; the validator and C++ parser enforce the full length/delimiter/duplicate and cross-reference rules.
+- **Validator:** [`tools/iwmod.py`](../tools/iwmod.py) `validate-scenario <path>`; `validate-mod <dir>` for a mod folder. Both report the scenario limits and the building/character-content errors. The validator checks 1–32 buildings, unique safe ids, equal-length 1–20 cost/turn arrays, effect/unlock ranges, valid province building ids and starting levels against each building's max. When `traits` or `ancillaries` is absent, it uses the built-in names for reference checks, so partial character scenarios that reference Bold/Warhorse validate; the base, sample and both campaign files validate. Discovery (`discover_campaigns`) skips invalid campaign files; the validator reports their errors explicitly.
 - **Example mod:** [`tools/iw_examples/sample-mod`](../tools/iw_examples/sample-mod).
-- **Parser/engine:** `src/content.cpp` / `src/content.hpp` parse and validate the sections; `src/world.hpp` / `src/world.cpp` expose `World.building_defs`, `Province.extra_buildings`, `building_level`/`set_building_level`, `building_max_level`, `fortification_level`/`reduce_fortification`, plus `World.trait_defs`, `World.ancillary_defs`, `World.trait_rules`, `World.male_names`, `World.female_names`, `character_bonus`, `effective_command` and `battle_morale_bonus`.
+- **Parser/engine:** `src/content.cpp` / `src/content.hpp` parse and validate the sections and expose `CampaignInfo`/`discover_campaigns`; `World.campaign_id` carries the scenario id into saves; `src/world.hpp` / `src/world.cpp` expose `World.building_defs`, `Province.extra_buildings`, `building_level`/`set_building_level`, `building_max_level`, `fortification_level`/`reduce_fortification`, plus `World.trait_defs`, `World.ancillary_defs`, `World.trait_rules`, `World.male_names`, `World.female_names`, `character_bonus`, `effective_command` and `battle_morale_bonus`. Campaign saves add the optional `campaign <id>` line after the v8 header and reject a mismatch on load.
+- **Campaign files:** a non-empty `id` and `title`; `year` at least 1; the normal scenario validation; duplicate ids are allowed and the later registry file wins. Invalid campaign files are skipped by discovery (so use `validate-scenario`). Campaign ids are the CLI/save key; use a single stable token with no spaces.
 - **Rejected building data:** a non-array or empty/over-32 `building_types`; non-object entries; missing/empty names or names over 64 characters/with pipes or control characters; duplicate or over-64/unsafe ids; non-array or empty/over-20 `costs`/`turns`; non-integer, out-of-range or unequal-length cost/turn arrays; bad effect values, fortification outside 0/1 or unlock outside 0..max; and province `buildings` entries with unknown ids, non-integer values or levels above the building's max.
 - **Rejected character data:** non-object entries; missing/empty names; trait/ancillary names over 64 characters or containing commas/pipes/control characters; name-pool entries over 64 characters or containing pipes/control characters; character names over 96 characters or containing pipes/control characters; duplicate effect names; duplicate references within a rule or character list; non-integer, out-of-64-bit-range or out-of-range effects (`command` -10..10, `morale` -20..20); duplicate rule commands or commands outside 1–5; rule or character references to unknown names; a non-array/missing/empty `name_pools.male` or `.female`; and non-string pool entries. `description` must be a string when present but is otherwise reserved.
 - **Fallback warnings:** the validator warns when `traits`/`ancillaries` are absent (built-in effects), when `characters` is absent (built-in family templates), and when `companies` is absent (built-in companies). These are compatibility fallbacks, not errors.
 
-## 12. Index
+## 13. Index
 
 | Section | Link |
 |---|---|
-| What is data-driven in v1.30.0 | [1](#1-what-is-data-driven-in-v1300) |
+| What is data-driven in v1.31.0 | [1](#1-what-is-data-driven-in-v1310) |
 | Where content lives and how to validate it | [2](#2-where-content-lives-and-how-to-validate-it) |
 | Buildings | [3](#3-buildings) |
-| Traits and ancillaries | [4](#4-traits-and-ancillaries) |
-| Trait rules | [5](#5-trait-rules) |
-| Name pools | [6](#6-name-pools) |
-| Character records | [7](#7-character-records) |
-| Worked example | [8](#8-worked-example-a-lucky-trait-a-crown-a-name-a-character) |
-| Effects, saves and unknown names | [9](#9-effects-saves-and-unknown-names) |
-| What is still fixed and next | [10](#10-what-is-still-fixed-and-next) |
-| Validator and schema reference | [11](#11-validator-and-schema-reference) |
-| Index | [12](#12-index) |
+| Campaigns | [4](#4-campaigns) |
+| Traits and ancillaries | [5](#5-traits-and-ancillaries) |
+| Trait rules | [6](#6-trait-rules) |
+| Name pools | [7](#7-name-pools) |
+| Character records | [8](#8-character-records) |
+| Worked example | [9](#9-worked-example-a-lucky-trait-a-crown-a-name-a-character) |
+| Effects, saves and unknown names | [10](#10-effects-saves-and-unknown-names) |
+| What is still fixed and next | [11](#11-what-is-still-fixed-and-next) |
+| Validator and schema reference | [12](#12-validator-and-schema-reference) |
+| Index | [13](#13-index) |

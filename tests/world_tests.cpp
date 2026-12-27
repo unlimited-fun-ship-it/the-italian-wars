@@ -1368,6 +1368,57 @@ int main() {
         CHECK(!world.armies[0].ancillaries.empty());
         CHECK(serialize_world(loaded) == serialized);
 
+        // v1.31: campaign registry + campaign identity in saves. The base
+        // campaign stays 1508; a second data campaign starts in 1512.
+        {
+            const std::string data_dir = std::string(ITALIAN_WARS_SOURCE_DIR) + "/assets/data";
+            const std::vector<CampaignInfo> campaigns = discover_campaigns(data_dir, {});
+            bool found_1508 = false;
+            bool found_1512 = false;
+            for (const CampaignInfo& campaign : campaigns) {
+                found_1508 = found_1508 || campaign.id == "italy_1508";
+                found_1512 = found_1512 || campaign.id == "italy_1512";
+            }
+            CHECK(found_1508);
+            CHECK(found_1512);
+            ScenarioDef campaign_1512;
+            std::string campaign_error;
+            std::string campaign_path;
+            for (const CampaignInfo& campaign : campaigns) {
+                if (campaign.id == "italy_1512") {
+                    campaign_path = campaign.path;
+                }
+            }
+            CHECK(!campaign_path.empty());
+            CHECK(load_scenario_file(campaign_path, campaign_1512, campaign_error));
+            CHECK(campaign_1512.id == "italy_1512");
+            CHECK(campaign_1512.year == 1512);
+            CHECK(campaign_1512.title == "The Italian Wars, 1512");
+            World campaign_world = make_world(0, campaign_1512);
+            CHECK(campaign_world.year == 1512);
+            CHECK(campaign_world.campaign_id == "italy_1512");
+            const std::string campaign_save = serialize_world(campaign_world);
+            CHECK(campaign_save.find("campaign italy_1512\n") != std::string::npos);
+            World campaign_loaded;
+            CHECK(deserialize_world(campaign_save, campaign_loaded, campaign_error, &campaign_1512));
+            CHECK(campaign_loaded.year == 1512);
+            CHECK(campaign_loaded.campaign_id == "italy_1512");
+            ScenarioDef base_scenario = default_scenario();
+            World wrong_loaded;
+            CHECK(!deserialize_world(campaign_save, wrong_loaded, campaign_error, &base_scenario));
+            CHECK(campaign_error.find("campaign 'italy_1512'") != std::string::npos);
+            // A save without a campaign line (older format) still loads under
+            // the active scenario.
+            const std::size_t campaign_line = campaign_save.find("campaign italy_1512\n");
+            std::string legacy_text = campaign_save;
+            if (campaign_line != std::string::npos) {
+                legacy_text.erase(campaign_line, std::string("campaign italy_1512\n").size());
+            }
+            World legacy_loaded;
+            CHECK(deserialize_world(legacy_text, legacy_loaded, campaign_error, &base_scenario));
+            CHECK(legacy_loaded.campaign_id == "italy_1508");
+        }
+
         // A version-2 save (named armies, no general fields) still loads and
         // receives generals from the faction pool.
         {
