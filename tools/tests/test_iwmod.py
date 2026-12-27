@@ -225,6 +225,13 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             self.assertTrue(any("buildings.cathedral must be 0-4" in e for e in report["errors"]))
             self.assertTrue(any("buildings.no_such_building is not a building id" in e for e in report["errors"]))
             self.assertTrue(any("duplicates 'walls'" in e for e in report["errors"]))
+            comma = Path(tmp) / "bad_comma_id.json"
+            data = json.loads(base.read_text())
+            data["building_types"][0]["id"] = "foo,bar"
+            comma.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(comma)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("commas, pipes or control characters" in e for e in report["errors"]))
 
 
 if __name__ == "__main__":

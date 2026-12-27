@@ -1605,6 +1605,19 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
     if (!province.river.empty()) {
         buildings += "  |  River " + province.river + " (+1 def)";
     }
+    {
+        // The panel is 418 wide; fit a large catalogue by ellipsizing the line
+        // rather than letting it draw beyond the parchment.
+        const float max_width = ui.province_panel.width - 48.0f;
+        auto fits = [&](const std::string& value) { return measure(g_fonts.sans, value, 13.0f, 0.2f).x <= max_width; };
+        if (!fits(buildings)) {
+            std::string clipped = buildings;
+            while (clipped.size() > 4 && !fits(clipped + "...")) {
+                clipped.pop_back();
+            }
+            buildings = clipped + "...";
+        }
+    }
     draw_text(g_fonts.sans, buildings, Vector2{x, ui.province_panel.y + 225.0f},
               fit_text_size(g_fonts.sans, buildings, 13.0f, ui.province_panel.width - 48.0f, 0.2f, 10.0f),
               kSepiaDim, 0.2f);

@@ -1064,6 +1064,10 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
             error = bwhere + ": id must be at most 64 characters and free of commas, pipes or control characters";
             return false;
         }
+        if (building.name.size() > 64 || !safe_save_name(building.name, false)) {
+            error = bwhere + ": name must be at most 64 characters and free of pipes or control characters";
+            return false;
+        }
         if (!building_ids.insert(building.id).second) {
             error = bwhere + ": duplicate building id '" + building.id + "'";
             return false;
@@ -1150,8 +1154,8 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
                 return false;
             }
             building.recruitment_unlock_level = static_cast<int>(value);
-        } else if (building.recruitment_discount_per_level > 0) {
-            building.recruitment_unlock_level = 1;  // legacy v1 scenario compatibility
+        } else if (building.id == "barracks") {
+            building.recruitment_unlock_level = 1;  // legacy v1-v29 barracks semantics (any level > 0)
         }
         scenario.building_types.push_back(std::move(building));
     }

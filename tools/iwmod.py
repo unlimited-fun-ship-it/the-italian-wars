@@ -965,8 +965,8 @@ def validate_scenario(path: Path) -> dict:
         building_id = building.get("id")
         if not isinstance(building_id, str) or not building_id.strip() or len(building_id) > 64:
             errors.append(f"{where}.id must be a non-empty string of at most 64 characters")
-        elif any(ch in building_id for ch in "|\x7f") or any(ord(ch) < 32 for ch in building_id):
-            errors.append(f"{where}.id must not contain pipes or control characters")
+        elif any(ch in building_id for ch in ",|\x7f") or any(ord(ch) < 32 for ch in building_id):
+            errors.append(f"{where}.id must not contain commas, pipes or control characters")
         elif building_id in seen_buildings:
             errors.append(f"{where}.id duplicates {building_id!r}")
         else:

@@ -2383,9 +2383,19 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
                     const bool blocking_defender = defender_index >= 0 &&
                         world.armies[static_cast<std::size_t>(defender_index)].faction ==
                             world.provinces[static_cast<std::size_t>(target_province)].owner;
+                    // Only fortification defence disappears when the walls
+                    // fall; defence from non-fortification buildings remains.
+                    int removable_defence = 0;
+                    for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+                        const BuildingDef& def = world.building_defs[static_cast<std::size_t>(type)];
+                        if (def.fortification_per_level > 0) {
+                            removable_defence += building_level(world, world.provinces[static_cast<std::size_t>(target_province)], type) *
+                                                 def.defence_per_level;
+                        }
+                    }
                     const int defense_after_walls =
                         defense_strength_at_tile(world, target_province, settlement_tile_x_, settlement_tile_z_) -
-                        walls_bonus(world, world.provinces[static_cast<std::size_t>(target_province)]);
+                        removable_defence;
                     const bool can_break_after_walls =
                         !blocking_defender || defense_after_walls <= 0 ||
                         army.strength * 10 >= defense_after_walls * 7;
@@ -2465,21 +2475,21 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
                 }
                 int type = -1;
                 int best_level = 0;
+                const int treasury = world.factions[static_cast<std::size_t>(faction)].treasury;
                 for (int i = 0; i < static_cast<int>(world.building_defs.size()); ++i) {
-                    if (building_level(world, province, i) >= building_max_level(world, i)) {
+                    const int level = building_level(world, province, i);
+                    if (level >= building_max_level(world, i)) {
                         continue;
                     }
-                    const int level = building_level(world, province, i);
+                    if (treasury < building_cost(world, i, level + 1) + 40) {
+                        continue;  // try the next affordable candidate, not just the cheapest-level one
+                    }
                     if (type < 0 || level < best_level) {
                         type = i;
                         best_level = level;
                     }
                 }
                 if (type < 0) {
-                    continue;
-                }
-                const int cost = building_cost(world, type, best_level + 1);
-                if (world.factions[static_cast<std::size_t>(faction)].treasury < cost + 40) {
                     continue;
                 }
                 const std::string event = start_build(world, province_id, faction, type);
