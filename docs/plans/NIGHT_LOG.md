@@ -10,7 +10,8 @@ Running record of the 2026-12-26/27 night shift (user going to bed; work continu
 - Main: `--check-scripts` compiles and exits; `--mod` repeatable as before; `ScriptEngine` loaded before window; scenario-start after make_world/restart; turn-end after play_turn before toast. `--check-scripts` also available via `iwmod script-check --mod`.
 - Tests: 3/3 C++ (API queries/actions, missing hook no-op, sandbox `file` absent, infinite loop budget abort, compile errors? runtime), 10/10 tools, GUI self-test. Manual Xvfb sample mod: end-turn toast "Sample mod: the first full turn has ended. (+7 more)" (`docs/screenshots/script-event.png`); `script-check` works on sample and new-mod scaffold.
 - Limits: two hooks/two actions; no persistent script/event flags; no AI/diplomacy scripting; API 1 WIP; save v8 unchanged, WIP save policy.
-- Release steps: docs/version, audit, package, tag/release v1.20.0, installed update, CI, Discussion.
+- Released **v1.20.0** (commit 43568db): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.20.0 — source/Linux/Windows archives + SHA256SUMS; CI green on main and tag (plus branch); installed copy auto-updated to v1.20.0 and installed `--check-scripts --mod tools/iw_examples/sample-mod` compiled the sample script; Windows zip staged; Discussion updated. Share audit: same three pre-existing public upstream e-mail findings (Squirrel added no findings).
+- Next: more hooks, persistent script/event state (likely save format change), scriptable rules/AI/diplomacy, more API docs/tools.
 
 ## 2026-12-27 — Phase 3B load order/dependencies (v1.19.0, branch `night/phase-3b-load-order`)
 
