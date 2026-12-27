@@ -9,7 +9,8 @@ Running record of the 2026-12-26/27 night shift (user going to bed; work continu
 - Added FACTION MAP button to action stack. Fixed C/B/V-open overlays closing immediately on the opening key by ignoring the exit key on the first frame (family/build/faction map).
 - Tested: start screen 1600x900 (France, Venice selected) and 1024x640; campaign faction map via button at 1600x900; C++ 3/3, tools 10/10, GUI self-test. Screenshots docs/screenshots/faction-select.png, faction-map.png. Note: one test accidentally used real display :0 (screenshot of desktop) — reran on fresh Xvfb; no project effect.
 - Limits: Italy-only map (world locator later when playable map expands), read-only mode, goal capitals hardcoded from current victory rule; no fog/rivers/map editor. Save v8.
-- Release steps: docs/version, audit, package, tag/release v1.21.0, installed update, CI, Discussion.
+- Released **v1.21.0** (commit ee9935a): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.21.0 — source/Linux/Windows archives + SHA256SUMS; CI green on main/tag/branch; installed copy auto-updated to v1.21.0; Windows zip staged; Discussion updated. Share audit: same three pre-existing public upstream e-mail findings.
+- Next: portraits/unit/building cards, rivers, then fog of war and fixed-limit generalization; scripting stays API 1.
 
 ## 2026-12-27 — Phase 3C Squirrel scripting (v1.20.0, branch `night/phase-3c-squirrel`)
 
