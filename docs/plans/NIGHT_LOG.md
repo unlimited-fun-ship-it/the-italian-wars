@@ -2,6 +2,16 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — portraits, unit/building cards, Army Roster (v1.22.0, branch `night/feature-portraits-cards`)
+
+- User clarified "world" meant the entire playable campaign map, not Earth; asked for fewer compile/test cycles and many parallel subagents. Understood and applied: one large edit batch (portraits/cards/roster/fonts) before compiling, then targeted visual tests; teammates used for UI testing (1600 and 1024), code review, docs and art (art teammate was interrupted after no files; lead generated the art).
+- New `tools/build_cards.py` (Pillow, deterministic, original): 32 male + 24 female portraits (128x160) in `assets/ui/portraits/`; 4 unit cards + 3 building cards (160x112) in `assets/ui/cards/`; contact sheet `docs/screenshots/cards-contact-sheet.png`.
+- UI: portraits in family-tree nodes (left framed, dead dim, gold commander frame), pre-battle/siege modal (attacker/defender generals; garrison none), Army Roster general card. Portrait chosen by sex + FNV-1a(name); fallback medallion. Building cards in Workshops rows. Unit cards in battle selected-company panel and new **Army Roster** overlay (R or ARMY ROSTER button; only when selected province has a player army; traits/ancillaries, four cards, counts/men/stats, dim empty types). Presentation only; no rules/save/data-model changes; save v8.
+- Fixed from code review: battle selected card no longer overlaps text/morale bar; roster general names fit (fit-text); roster header men total = strength*10; compact family names fit; pre-battle general line fits between portraits; fallback unit-card icons dim. Added `fit_text_size`; body fonts (EB Garamond) now load at a 36px atlas with mipmaps + trilinear (small text improved, still thin at 11-14px).
+- Verified: 3/3 C++ tests, 10/10 tools, GUI self-test; visual tests 1600x900 and 1024x640 for family (all 4 powers, long names), workshops, roster (France/Spain; 90 men; four cards), pre-battle with both generals, battle selected company card; no runtime errors. Teammates: ui-tester (full pass, small-text report), compact-tester (1024 pass), code-reviewer (issues fixed), docs-writer (README/RELEASE_NOTES/ART/ROADMAP/DESIGN/AGENTS/tools README).
+- Released **v1.22.0** (commit 082a3f8): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.22.0 — source/Linux/Windows archives + SHA256SUMS; CI green on main and tag; installed copy auto-updated to v1.22.0 (56 installed portraits); Windows zip staged; Discussion updated. Share audit: same three pre-existing public upstream e-mail findings.
+- Next: rivers, fog of war, then generalizing the fixed faction/province/building/unit limits; scripting stays API 1.
+
 ## 2026-12-27 — faction maps (v1.21.0, branch `night/feature-faction-maps`)
 
 - User clarified: faction maps = start-screen locator (selected faction's starting regions, starting settlements, goal settlements; world map optional later); campaign ownership map mode; cards for existing and more building/unit types; long-term scope similar to Rome: Total War (21 factions etc.). Scripting frozen at API 1 until more game features exist.
