@@ -42,7 +42,7 @@ There is **no registry or index file**: adding a campaign means adding a JSON fi
 
 **Duplicate ids: the later file wins.** Later means: after the base file come base campaign files in filename order, then each mod's campaign files in mod load order and filename order. A later file with the same `id` replaces the earlier entry and becomes the campaign that `--campaign` loads. The base campaign itself can therefore be replaced by a later file with id `italy_1508`, though doing that is a deliberate override; use a distinct id for a separate campaign.
 
-The **id** is the stable selection and save key: **1–64 characters** of letters, digits, `_`, `-` or `.`, with no spaces or control characters. The **title** is display text, **1–80 characters**, with no pipes or control characters. The C++ parser, validator and schema enforce both rules, so the save `campaign <id>` token is always safe. The id need not match the filename; the filename only affects load order within a directory.
+The **id** is the stable selection and save key: **1–64 characters** of letters, digits, `_`, `-` or `.`, with no spaces or control characters. The **title** is display text, **1–80 characters**, with no pipes or control characters. The C++ parser and validator enforce both rules (the schema records the id pattern and title length), so the save `campaign <id>` token is always safe. The id need not match the filename; the filename only affects load order within a directory.
 
 A mod's campaigns are discovered only when that mod is active in the resolved `--mod` chain. Mods still need their required `data/scenario.json` because the manifest rule is unchanged — see [Mods and campaigns](#mods-and-campaigns).
 
@@ -156,7 +156,7 @@ Campaign files use the same validator as any scenario:
 python3 tools/iwmod.py validate-scenario assets/data/campaigns/italy_1512.json
 ```
 
-Discovery itself is lenient (invalid files are skipped). Validation is strict and is the way to catch a broken campaign before it disappears from `--campaign`. The C++ parser, validator and schema enforce the id/title limits and the birth-year rule. Campaign `.json` files under `assets/data/campaigns/` are covered by the tools test `test_campaign_files_validate` (both `italy_1508.json` and `italy_1512.json`); `test_invalid_campaign_fields` rejects a bad id, an over-long title and a future birth year.
+Discovery itself is lenient (invalid files are skipped). Validation is strict and is the way to catch a broken campaign before it disappears from `--campaign`. The C++ parser and validator enforce the id/title and birth-year rules; the schema records the id pattern and title length. Campaign `.json` files under `assets/data/campaigns/` are covered by the tools test `test_campaign_files_validate` (both `italy_1508.json` and `italy_1512.json`); `test_invalid_campaign_fields` rejects a bad id, an over-long title and a future birth year.
 
 Headless tests cover:
 
@@ -168,7 +168,7 @@ Headless tests cover:
 - A copy of the 1512 file with the year changed to 1494 is rejected at load with the "after the campaign year" error.
 - The tools campaign test validates both shipped campaign files, and `test_invalid_campaign_fields` rejects bad ids/titles/future births; `inspect-save` prints and parses the campaign line (the save summary includes it). Independently of the loader, programmatic `make_world` clamps a future birth year to the start year so a save built that way remains loadable.
 
-Verification for v1.31.0: **C++ 3/3**, **tools 12/12** (new `test_campaign_files_validate` and `test_invalid_campaign_fields`), GUI self-test; base, sample and campaign files validate. Manual 1600×900 capture of the 1512 start screen: title `THE WAR OF THE LEAGUE OF CAMBRAI`, subtitle `ITALY, 1512`, strengths 10 / 8 / 7 / 8; new screenshot [campaign-1512.png](screenshots/campaign-1512.png). No other new visual capture.
+Verification for v1.31.0: **C++ 3/3**, **tools 12/12** (new `test_campaign_files_validate` and `test_invalid_campaign_fields`), GUI self-test; base, sample and campaign files validate. Manual 1600×900 capture of the 1512 start screen: title `THE WAR OF THE LEAGUE OF CAMBRAI`, subtitle `ITALY, 1512`, strengths 10 / 8 / 7 / 8; current v1.31.0 capture [campaign-1512.png](screenshots/campaign-1512.png). No other new visual capture.
 
 ## 9. Limits and next
 
