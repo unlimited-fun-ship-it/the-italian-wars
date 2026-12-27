@@ -20,7 +20,7 @@ The Italian Wars is a small, finished Release 1. This is the informal order for 
 
 ## Engine and modding program
 
-The engine/modding program runs alongside the gameplay roadmap. Start at the [plan index](plans/README.md): [engine architecture and phases](plans/ENGINE_PLAN.md), [mod model/schema](plans/MODDING_PLAN.md), [tools plan](plans/TOOLS_PLAN.md), [feature backlog](plans/FEATURE_BACKLOG.md) and [conversion plan](plans/CONVERSION_PLAN.md). Phase 1 (scenario/power data) shipped in v1.12.0; Phase 2A (province data) shipped in v1.13.0 and Phase 2B (building catalogue) in v1.14.0; the next engineering step is rosters/characters data, then the mod loader (Phase 3). Total War/REX/Rome Remastered converters are gated by the no-reverse-engineering/no-Total-War-assets constraints; see the conversion plan and decisions D1/D2.
+The engine/modding program runs alongside the gameplay roadmap. Start at the [plan index](plans/README.md): [engine architecture and phases](plans/ENGINE_PLAN.md), [mod model/schema](plans/MODDING_PLAN.md), [tools plan](plans/TOOLS_PLAN.md), [feature backlog](plans/FEATURE_BACKLOG.md) and [conversion plan](plans/CONVERSION_PLAN.md). Phase 1 (scenario/power data) shipped in v1.12.0; Phase 2A (province data) shipped in v1.13.0, Phase 2B (building catalogue) in v1.14.0 and Phase 3A (data-only mod loader) in v1.15.0; the next engineering step is rosters/characters data, then mod overlays/load order and asset loading (Phase 3B). Total War/REX/Rome Remastered converters are gated by the no-reverse-engineering/no-Total-War-assets constraints; see the conversion plan and decisions D1/D2.
 
 ## Next feature batches
 

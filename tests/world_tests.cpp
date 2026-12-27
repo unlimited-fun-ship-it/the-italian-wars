@@ -211,6 +211,30 @@ int main() {
         CHECK(born);
     }
 
+    // Phase 3A mod loader: manifest + data/scenario.json validation, engine
+    // version range checking, and the sample mod loading the base scenario.
+    {
+        CHECK(engine_version() != "0.0.0");
+        CHECK(version_satisfies(">=1.0.0 <2.0.0", engine_version()));
+        CHECK(!version_satisfies("<1.0.0", engine_version()));
+        CHECK(version_satisfies("=1.14.0", "1.14.0"));
+        CHECK(version_satisfies(">=1.0", "1.15.0"));
+        CHECK(!version_satisfies("garbage", "1.15.0"));
+        ModManifest manifest;
+        std::string mod_error;
+        const std::string sample_mod = std::string(ITALIAN_WARS_SOURCE_DIR) + "/tools/iw_examples/sample-mod";
+        CHECK(load_mod_manifest(sample_mod, manifest, mod_error));
+        CHECK(manifest.id == "sample-mod");
+        CHECK(manifest.engine_version == ">=1.0.0 <2.0.0");
+        CHECK(manifest.scenario_path.find("data/scenario.json") != std::string::npos);
+        ScenarioDef mod_scenario;
+        CHECK(load_scenario_file(manifest.scenario_path, mod_scenario, mod_error));
+        CHECK(serialize_world(make_world(0, mod_scenario)) == serialize_world(make_world(0)));
+        ModManifest missing;
+        CHECK(!load_mod_manifest(std::string(ITALIAN_WARS_SOURCE_DIR) + "/tools/iw_examples/no-such-mod", missing, mod_error));
+        CHECK(!load_mod_manifest(std::string(ITALIAN_WARS_SOURCE_DIR) + "/tools/iw_examples", missing, mod_error));
+    }
+
     // Phase 1 scenario data: the JSON asset loads, matches the built-in
     // fallback exactly, and a modified scenario changes the campaign powers
     // without changing the rules.

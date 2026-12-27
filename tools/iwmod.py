@@ -675,8 +675,9 @@ def scaffold_mod(root: Path, slug: str, title: str, version: str | None = None) 
         "# Scripts\n\nScripting is planned; not loaded yet.\n", encoding="utf-8")
     (mod / "README.md").write_text(
         f"# {title}\n\nMod id: `{slug}`\n\nThis scaffold was created by `tools/iwmod.py new-mod`. "
-        "The engine does not load content packs yet; see docs/plans/MODDING_PLAN.md and validate with:\n\n"
-        f"    python3 tools/iwmod.py validate-mod mods/{slug}\n", encoding="utf-8")
+        "Validate it with `python3 tools/iwmod.py validate-mod mods/{slug}` and run it with "
+        "`python3 tools/iwmod.py run -- --mod mods/{slug}` (Phase 3A: the data/scenario.json content "
+        "loads; assets/scripts/dependencies are not loaded yet). See docs/plans/MODDING_PLAN.md.\n", encoding="utf-8")
     return mod
 
 
@@ -687,8 +688,9 @@ def cmd_new_mod(args) -> int:
         print(f"new-mod: {exc}")
         return 1
     print(f"Created mod scaffold: {mod}")
-    print("Note: content loading is not implemented yet (see docs/plans/MODDING_PLAN.md).")
+    print("Note: data-only mod loading is available (--mod); assets/scripts/dependencies are not loaded yet.")
     print(f"Next: python3 tools/iwmod.py validate-mod {mod.relative_to(ROOT)}")
+    print(f"      python3 tools/iwmod.py run -- --mod {mod.relative_to(ROOT)}")
     return 0
 
 
@@ -775,6 +777,8 @@ def validate_mod(manifest_path: Path, engine_version: str | None = None) -> dict
         errors.append("license must be declared")
     if manifest.get("experimental") is True:
         warnings.append("mod is marked experimental")
+    if manifest.get("dependencies"):
+        warnings.append("dependencies are not loaded by the Phase 3A engine (only a single data mod is supported)")
     data_dir = mod_dir / "data"
     if data_dir.is_dir():
         for path in sorted(data_dir.rglob("*.json")):

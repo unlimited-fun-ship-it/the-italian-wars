@@ -2,6 +2,15 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — Phase 3A data-only mod loader (v1.15.0, branch `night/phase-3a-mod-loader`)
+
+- Added `ModManifest`, `engine_version()`, `version_satisfies(range, version)` and `load_mod_manifest()` to `src/content.*`: reads `mod.json`, validates schema/required fields/id/title/version/license/engine range, rejects non-empty dependencies/load_after/load_before, requires `data/scenario.json`, records data/asset paths.
+- `src/main.cpp`: new `--mod <mod-dir>`; cannot combine with `--scenario`; loads manifest+scenario before opening the window, so invalid mods exit 1 with a `MOD:` error. Logs that assets/scripts are not loaded. All existing start-screen/campaign/save-load paths use the loaded scenario.
+- Tools: `new-mod`/README messages updated (run with `--mod`), `validate-mod` warns about unsupported dependencies, sample mod now includes `data/scenario.json`, docs/schema updated.
+- Tests: 3/3 C++ (engine version range grammar, sample mod manifest + scenario loading, missing/ nonexistent mod rejection) + 10/10 tools + GUI self-test. Manual Xvfb: `--mod /tmp/phase3-mod` loaded Mod Loader France/year 1521 (`docs/screenshots/mod-loader.png`); `--mod` with engine range `<1.0.0` exited 1 with `MOD: mod.json: engine_version ...`; no asset overlay tested because not implemented.
+- Limits: one data-only mod; no dependencies/load order/asset overlay/scripts. Save v8 unchanged. Next: rosters/characters data and Phase 3B overlays/load order/assets.
+- Release steps: docs/version, audit, package, tag/release v1.15.0, installed update, CI, Discussion.
+
 ## 2026-12-27 — Phase 2B building catalogue data (v1.14.0, branch `night/phase-2b-building-data`)
 
 - Extended `ScenarioDef` with `BuildingDef building_types[3]`: name, three-level costs/turns, `income_per_level`, `defence_per_level`, `recruitment_discount_per_level`; ids/order fixed as market, walls, barracks. Base data added to `assets/data/italy_1508.json`; `default_scenario()` matches it.

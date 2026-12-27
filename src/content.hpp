@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace italianwars {
 
@@ -74,6 +75,31 @@ struct ScenarioDef {
 constexpr int kScenarioPowerCount = 4;
 constexpr int kScenarioProvinceCount = 12;
 constexpr int kScenarioBuildingCount = 3;
+
+// Phase 3A: a data-only mod pack. A mod is a directory with mod.json and
+// data/scenario.json. The manifest's assets/scripts are accepted but not
+// loaded yet; dependencies/load-order are not supported in this slice.
+struct ModManifest {
+    int schema_version = 1;
+    std::string id;
+    std::string title;
+    std::string version;
+    std::string engine_version;
+    std::string license;
+    std::string scenario_path;
+    std::vector<std::string> data_paths;
+    std::vector<std::string> asset_paths;
+    bool experimental = false;
+};
+
+std::string engine_version();
+
+// Space-separated semver range tokens, e.g. ">=1.15.0 <2.0.0" or "=1.15.0".
+bool version_satisfies(const std::string& range, const std::string& version);
+
+// Load and validate mod.json, check the engine-version range and require
+// data/scenario.json. Does not load assets/scripts or merge dependencies.
+bool load_mod_manifest(const std::string& mod_dir, ModManifest& out, std::string& error);
 
 // The built-in scenario is the fallback when assets/data/italy_1508.json is
 // missing or invalid. It matches the original hard-coded v1.11.0 values.

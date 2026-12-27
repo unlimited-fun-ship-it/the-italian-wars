@@ -2769,6 +2769,7 @@ int main(int argc, char** argv) {
     bool no_audio = false;
     bool no_update = false;
     std::string scenario_argument;
+    std::string mod_argument;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshot_path = argv[++i];
@@ -2784,7 +2785,31 @@ int main(int argc, char** argv) {
             no_update = true;
         } else if (std::strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) {
             scenario_argument = argv[++i];
+        } else if (std::strcmp(argv[i], "--mod") == 0 && i + 1 < argc) {
+            mod_argument = argv[++i];
         }
+    }
+
+    ScenarioDef scenario;
+    bool scenario_preloaded = false;
+    if (!mod_argument.empty()) {
+        if (!scenario_argument.empty()) {
+            std::fprintf(stderr, "MOD: --mod and --scenario cannot be used together.\n");
+            return 1;
+        }
+        ModManifest manifest;
+        std::string error;
+        if (!load_mod_manifest(mod_argument, manifest, error)) {
+            std::fprintf(stderr, "MOD: %s\n", error.c_str());
+            return 1;
+        }
+        if (!load_scenario_file(manifest.scenario_path, scenario, error)) {
+            std::fprintf(stderr, "MOD: %s\n", error.c_str());
+            return 1;
+        }
+        scenario_preloaded = true;
+        std::fprintf(stderr, "MOD: loaded '%s' (%s); data/scenario.json only, assets/scripts are not loaded in this phase.\n",
+                     manifest.title.c_str(), manifest.id.c_str());
     }
 
     SetTraceLogLevel(LOG_WARNING);
@@ -2801,8 +2826,7 @@ int main(int argc, char** argv) {
     if (!screenshot_mode && !no_audio) {
         init_audio();
     }
-    ScenarioDef scenario;
-    {
+    if (!scenario_preloaded) {
         std::string scenario_error;
         const std::string scenario_path =
             scenario_argument.empty() ? (g_asset_root + "/data/italy_1508.json") : scenario_argument;

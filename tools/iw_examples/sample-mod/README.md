@@ -7,3 +7,9 @@ Validate it with:
 ```sh
 python3 tools/iwmod.py validate-mod tools/iw_examples/sample-mod
 ```
+
+Run it as a data-only mod (Phase 3A; assets/scripts are not loaded yet):
+
+```sh
+python3 tools/iwmod.py run -- --mod tools/iw_examples/sample-mod
+```

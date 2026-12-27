@@ -1,9 +1,13 @@
 #include "content.hpp"
 #include "italy_map.hpp"
 
+#include <algorithm>
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <sstream>
+#include <vector>
 
 namespace italianwars {
 namespace {
@@ -73,7 +77,162 @@ bool read_int(const nlohmann::json& object, const char* key, int& out, std::stri
     return true;
 }
 
+std::vector<int> parse_version(const std::string& text) {
+    std::vector<int> parts;
+    std::string current;
+    for (char c : text) {
+        if (c == '.') {
+            if (current.empty()) {
+                return {};
+            }
+            parts.push_back(std::atoi(current.c_str()));
+            current.clear();
+        } else if (c >= '0' && c <= '9') {
+            current.push_back(c);
+        } else {
+            return {};
+        }
+    }
+    if (current.empty()) {
+        return {};
+    }
+    parts.push_back(std::atoi(current.c_str()));
+    return parts;
+}
+
 } // namespace
+
+std::string engine_version() {
+#ifdef ITALIAN_WARS_VERSION
+    return ITALIAN_WARS_VERSION;
+#else
+    return "0.0.0";
+#endif
+}
+
+bool version_satisfies(const std::string& range, const std::string& version) {
+    const std::vector<int> current = parse_version(version);
+    if (current.empty() || range.empty()) {
+        return false;
+    }
+    std::istringstream tokens(range);
+    std::string token;
+    bool any = false;
+    while (tokens >> token) {
+        any = true;
+        std::string op = "=";
+        std::string number = token;
+        if (token.rfind(">=", 0) == 0 || token.rfind("<=", 0) == 0 || token.rfind(">", 0) == 0 ||
+            token.rfind("<", 0) == 0 || token.rfind("=", 0) == 0) {
+            const std::size_t op_length = (token[0] == '>' || token[0] == '<') && token.size() > 1 && token[1] == '=' ? 2 : 1;
+            op = token.substr(0, op_length);
+            number = token.substr(op_length);
+        }
+        const std::vector<int> target = parse_version(number);
+        if (target.empty()) {
+            return false;
+        }
+        const std::size_t width = std::max(current.size(), target.size());
+        int compare = 0;
+        for (std::size_t i = 0; i < width; ++i) {
+            const int a = i < current.size() ? current[i] : 0;
+            const int b = i < target.size() ? target[i] : 0;
+            if (a != b) {
+                compare = a < b ? -1 : 1;
+                break;
+            }
+        }
+        const bool ok = (op == ">=" && compare >= 0) || (op == "<=" && compare <= 0) || (op == ">" && compare > 0) ||
+                        (op == "<" && compare < 0) || (op == "=" && compare == 0);
+        if (!ok) {
+            return false;
+        }
+    }
+    return any;
+}
+
+bool load_mod_manifest(const std::string& mod_dir, ModManifest& out, std::string& error) {
+    error.clear();
+    namespace fs = std::filesystem;
+    const fs::path directory(mod_dir);
+    const fs::path manifest_path = directory / "mod.json";
+    std::ifstream input(manifest_path, std::ios::binary);
+    if (!input) {
+        error = "Could not open mod manifest: " + manifest_path.string();
+        return false;
+    }
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+    nlohmann::json root;
+    try {
+        root = nlohmann::json::parse(buffer.str());
+    } catch (const std::exception& exc) {
+        error = "Invalid JSON in mod.json: " + std::string(exc.what());
+        return false;
+    }
+    if (!root.is_object()) {
+        error = "mod.json must contain a JSON object.";
+        return false;
+    }
+    ModManifest manifest;
+    const std::string where = "mod.json";
+    if (!read_int(root, "schema_version", manifest.schema_version, error, where)) {
+        return false;
+    }
+    if (manifest.schema_version != 1) {
+        error = "mod.json: unsupported schema_version " + std::to_string(manifest.schema_version) + " (expected 1)";
+        return false;
+    }
+    if (!read_string(root, "id", manifest.id, error, where) || !read_string(root, "title", manifest.title, error, where) ||
+        !read_string(root, "version", manifest.version, error, where) ||
+        !read_string(root, "engine_version", manifest.engine_version, error, where) ||
+        !read_string(root, "license", manifest.license, error, where)) {
+        return false;
+    }
+    if (!version_satisfies(manifest.engine_version, engine_version())) {
+        error = "mod.json: engine_version '" + manifest.engine_version + "' does not accept this engine (" +
+                engine_version() + ")";
+        return false;
+    }
+    for (const char* key : {"dependencies", "load_after", "load_before"}) {
+        if (root.contains(key)) {
+            if (!root[key].is_array()) {
+                error = std::string("mod.json: field '") + key + "' must be an array";
+                return false;
+            }
+            if (!root[key].empty()) {
+                error = std::string("mod.json: '") + key + "' is not supported in this mod-loader phase";
+                return false;
+            }
+        }
+    }
+    for (const char* key : {"data", "assets"}) {
+        if (!root.contains(key) || !root[key].is_array()) {
+            error = std::string("mod.json: missing or non-array field '") + key + "'";
+            return false;
+        }
+        for (const nlohmann::json& entry : root[key]) {
+            if (!entry.is_string()) {
+                error = std::string("mod.json: '") + key + "' entries must be strings";
+                return false;
+            }
+            if (key == std::string("data")) {
+                manifest.data_paths.push_back(entry.get<std::string>());
+            } else {
+                manifest.asset_paths.push_back(entry.get<std::string>());
+            }
+        }
+    }
+    manifest.experimental = root.value("experimental", false);
+    const fs::path scenario_path = directory / "data" / "scenario.json";
+    if (!fs::is_regular_file(scenario_path)) {
+        error = "mod: required scenario file is missing: " + scenario_path.string();
+        return false;
+    }
+    manifest.scenario_path = scenario_path.string();
+    out = std::move(manifest);
+    return true;
+}
 
 ScenarioDef default_scenario() {
     ScenarioDef scenario;
