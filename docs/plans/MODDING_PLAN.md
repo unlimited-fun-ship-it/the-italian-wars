@@ -5,7 +5,7 @@ Status: **working plan**, night shift 2026-12-26. See [README.md](README.md) for
 ## Table of contents
 
 1. [What a mod is](#1-what-a-mod-is)
-2. [Current mod route (v1.10.0)](#2-current-mod-route-v1100)
+2. [Current mod route (v1.29.0)](#2-current-mod-route-v1290)
 3. [Target mod model](#3-target-mod-model)
 4. [Manifest schema (draft)](#4-manifest-schema-draft)
 5. [Content domains and stability](#5-content-domains-and-stability)
@@ -13,7 +13,7 @@ Status: **working plan**, night shift 2026-12-26. See [README.md](README.md) for
 7. [Runtime boundary and safety](#7-runtime-boundary-and-safety)
 8. [Assets, provenance and licences](#8-assets-provenance-and-licences)
 9. [Saves and compatibility](#9-saves-and-compatibility)
-10. [Walkthrough: a hypothetical mod](#10-walkthrough-a-hypothetical-mod)
+10. [Walkthrough: character content and the future conversion](#10-walkthrough-character-content-and-the-future-conversion)
 11. [Milestones and acceptance](#11-milestones-and-acceptance)
 12. [Index of schemas and tables](#12-index-of-schemas-and-tables)
 
@@ -25,7 +25,9 @@ Three kinds of modification, in order of support:
 2. **Total conversion** — a full game/mod built on the engine: many content domains replaced, possibly new rules. Prefer data packs; source forks are the fallback until rule hooks/scripts cover it.
 3. **Source fork** — a copy of the repository with C++ changes. Valid today; gets harder to merge as the engine changes. Tools should make forks/builds easier, not pretend they are data mods.
 
-## 2. Current mod route (v1.10.0)
+## 2. Current mod route (v1.29.0)
+
+**Character content (v1.29.0):** scenario `traits`, `ancillaries`, `trait_rules` and `name_pools` are data, and `characters` may carry explicit `traits`/`ancillaries`; effects resolve from definitions by name. The current step-by-step guide with JSON examples is [CONTENT_MODDING.md](../CONTENT_MODDING.md) (validation via `iwmod validate-scenario`/`validate-mod`, schema `tools/scenario.schema.json`). This remains a first slice: buildings (3 fixed lines/province fields/UI), unit types (4 fixed company types/battle arrays), powers (4), provinces (12), map geometry and the Italy 1508 campaign stay fixed; the family fallback templates remain code; effects are command/morale only; there is no locale layer, trait acquisition or effective-Command rule. Next: data-driven buildings, then companies/units, then campaigns/map and remaining limits.
 
 **Phase 1 (v1.12.0):** scenario metadata and the four powers' names, army names, seats, colours, capitals, starting strengths/province counts, taglines, year and starting treasury are now data in `assets/data/italy_1508.json`; run another file with `--scenario <path>`, and validate it with `iwmod validate-scenario`. **Phase 3C (v1.20.0):** Squirrel 3.2 core (MIT) event scripts: `scripts` in the manifest, `script_api` 1, `on_scenario_start`/`on_turn_end`, read queries, `send_message`/`add_treasury`, no stdlib, 200k step budget, no script state in saves yet. See [docs/SCRIPTING.md](../SCRIPTING.md).
 
@@ -35,17 +37,17 @@ Three kinds of modification, in order of support:
 
 **Phase 2D (v1.17.0):** the scenario's `companies` array controls the four fixed company types' names, labels, costs, default shares, battle stats and matchup rows; absent falls back to base. Adding a fifth company type is not supported yet.
 
-**Phase 2C (v1.16.0):** the scenario's optional `characters` array seeds initial characters (45 base records); absent uses built-in family templates. Company rosters/battle stats remain code-side.
+**Phase 2C (v1.16.0; character content v1.29.0):** the scenario's optional `characters` array seeds initial characters (45 base records); absent uses built-in family templates. v1.29.0 adds data-driven trait/ancillary definitions, exact-Command automatic rules, name pools and explicit character lists. At v1.16.0 company rosters/battle stats were still code-side (moved to data in v1.17.0).
 
 **Phase 3A (v1.15.0):** `iwmod new-mod` scaffolds `mods/<id>/mod.json` + `data/scenario.json`; `--mod <mod-dir>` loads that single data-only mod (manifest + engine range validated); `iwmod run -- --mod mods/<id>` runs it. Dependencies, load order, asset overlays and scripts are not loaded yet.
 
-**Phase 2A (v1.13.0) + 2B (v1.14.0):** the twelve provinces (id, name, settlement, owning power, income, garrison, seed, starting Market/Walls/Barracks) and the three building lines' names/costs/turns/effects are data in the same scenario file and validated by `iwmod validate-scenario`. Ownership, starting buildings and building balance can be edited in a scenario. Everything beyond that currently still requires a source fork: map geometry/adjacency, adding a fourth building line or changing max level, unit types/stats, starting characters and many UI strings are in C++/headers. That is what the rest of Phase 2-3 of the engine plan changes.
+**Phase 2A (v1.13.0) + 2B (v1.14.0):** the twelve provinces (id, name, settlement, owning power, income, garrison, seed, starting Market/Walls/Barracks) and the three building lines' names/costs/turns/effects are data in the same scenario file and validated by `iwmod validate-scenario`. Ownership, starting buildings and building balance can be edited in a scenario. At v1.13.0–v1.14.0 everything beyond that required a source fork; later slices moved companies (v1.17.0) and character content (v1.29.0; traits, ancillaries, automatic rules, name pools and explicit character lists) to data. Still source/fixed: map geometry/adjacency, adding a fourth building line or raising max level, adding a fifth company type, powers/provinces/company counts/order, campaigns and many UI strings. That is what the remaining Phase 2-3 work changes; data-driven buildings are next.
 
 **Rivers (v1.23.0):** each province record can carry an optional `river` string (at most 32 characters; absent or empty = no river). It is static scenario content and is not saved: it adds +1 defence in settlement auto-resolve and, in a fought battle, one extra defender company (10 men via `default_composition`) plus +4 starting morale (a site bonus outside the trait/ancillary clamp), and drives the `River <name> (+1 def)` panel line, the settlement `River <name>: +1 defence in auto-resolve; +1 defender company and +4 morale in battle` prompt line, the field `River <name>: +1 defender company and +4 morale in a fought battle` prompt line and the start-locator `Rivers: ...` list. The drawn river courses are fixed stylised art in `src/rivers.hpp`, not data-driven paths; the campaign faction-map `Rivers:` list also uses those fixed names. The parser and `iwmod validate-scenario` check the field's type and 32-character limit, and `tools/scenario.schema.json` documents the optional `river` property. See [RIVERS.md](../RIVERS.md).
 
 **Tile campaign (v1.24.0), field attacks/defenses (v1.25.0), tile-aware sieges (v1.26.0), AI siege use (v1.27.0) and fog of war (v1.28.0):** the campaign runs on campaign land tiles: armies have `tile_x`/`tile_z` (province derived), each army has 12 movement points per season, clicks open field battles or province attacks, AI attacks on player settlements or field armies prompt a settlement or field DEFENSE OF battle (v1.25.0), bombard/siege investment requires the army's tile to be four-neighbour adjacent to the settlement (v1.26.0), and an AI army already adjacent to a walled settlement it is not strong enough to assault invests it only when no blocking owner defender is present, or it can beat that defender once the Walls fall (v1.27.0); otherwise it stops/waits. Province records still supply the 12 provinces, owners, income, garrisons and settlement seeds; the tile grid, land/adjacency, movement budget, battle-site sampling, AI field targeting, defensive-battle flow, tile-adjacent siege/bombardment (`army_adjacent_to_settlement`, `bombard_walls`, `begin_siege`, `advance_sieges`), AI siege investment (`run_ai_turn`/`begin_siege`) and player-only fog of war (`tile_visible_to_faction`, `province_visible_to_faction`, `army_visible_to_faction`; living-army vision radius 6, own-province land always visible; no scenario fields and no saved visibility state) are engine-side C++ and are not scenario data yet. Adding or reshaping tiles/movement costs, AI heuristics or siege rules still requires a source fork. Save v8 stays and no new scenario fields are required; army lines append optional tile/movement fields and older saves load at the settlement/free tile, and a saved siege target is kept only when tile-adjacent and still enemy-owned. Scripting remains frozen at API 1. See [TILE_CAMPAIGN.md](../TILE_CAMPAIGN.md), [SIEGES.md](../SIEGES.md) and [FOG_OF_WAR.md](../FOG_OF_WAR.md).
 
-Tools available now: `tools/iwmod.py` (build/test/package/doctor/storage/save inspect, mod scaffolding), `tools/iwmod_gui.py` (Mod Studio), plus art/audio/map generators. Native mod loading of content/asset packs is **planned**, not yet implemented. A `mods/` scaffold created now is a manifest and folder layout for the upcoming loader; engine loading must not be claimed until Phase 3 lands.
+Tools available now: `tools/iwmod.py` (build/test/package/doctor/storage/save inspect, `new-mod`, `validate-mod`, `validate-scenario`, `run`), `tools/iwmod_gui.py` (Mod Studio), plus art/audio/map generators. Scenario loading (`--scenario`), mod loading (`--mod`), asset overlays, load order and Squirrel scripts are implemented within the fixed content limits; this is not a full conversion pipeline. A `mods/` scaffold is a manifest plus scenario/assets/scripts. The current character-content guide is [CONTENT_MODDING.md](../CONTENT_MODDING.md).
 
 ## 3. Target mod model
 
@@ -99,13 +101,14 @@ Validation rules: unique id; version/engine grammar; dependency cycles; no path 
 
 | Domain | Stable ID examples | Data needed | Stability promise |
 |---|---|---|---|
-| Scenario | `italy_1508` | name, year/season, map, powers, victory | Stable once Phase 1 lands |
+| Scenario | `italy_1508` | name, year/season, map, powers, victory | Powers/provinces/character content load from a scenario; the campaign itself remains fixed to Italy 1508 and its map. New campaigns/maps are future. |
 | Power | `france`, `venice`, `papal`, `spain` | name, adjective, colours, crest, capital, army names | Stable keys; display names localisable |
 | Province | `piedmont`, `lombardy`, ... | name, settlement, income, garrison, owner, seed, buildings, adjacency, river (optional name, max 32 chars) | Stable keys; map geometry separate; river is a static field (not saved; documented in the scenario schema) |
-| Building | `market`, `walls`, `barracks` | name, description, levels, costs, turns, effects | New buildings possible once effects are data-driven |
-| Unit/company | `pike`, `sword`, `crossbow`, `horse` | name, type, stats, costs, battle role, model/icon | New types subject to battle-engine support |
-| Character | `charles_damboise`, ... | name, gender, birth year, command, traits, ancillaries, family, portrait | New characters/lines once characters are data |
-| Trait/ancillary | `bold`, `cautious`, ... | name, description, command/morale effect | Effects data-driven in Phase 2/3 |
+| Building | `market`, `walls`, `barracks` | name, description, levels, costs, turns, effects | v1.29.0 still has three fixed lines (max level 3, fixed province fields/UI); names/costs/turns/effects are data. Data-driven buildings are next. |
+| Unit/company | `pike`, `sword`, `crossbow`, `horse` | name, type, stats, costs, battle role, model/icon | Four fixed company types/order and battle arrays at v1.29.0; names/costs/shares/stats/matchups are data. Additional types are future. |
+| Character | position index; name, faction, birth year, command, can-command, female, family, optional traits/ancillaries | name, gender, birth year, command, traits, ancillaries, family, portrait | v1.16.0 data (`characters`); explicit traits/ancillaries v1.29.0; family-template fallback and further character fields (e.g. portrait ids) still future. |
+| Trait/ancillary | name key (e.g. `Lucky`); base uses Bold/Cautious/Drillmaster/Sickly/Pious and Warhorse/Spyglass/Chronicler/Reliquary | name, optional description, command/morale effect | v1.29.0 data-driven definitions and exact-Command automatic rules; names are keys (no locale layer), effects command/morale only, no acquisition during play. |
+| Name pool | `name_pools.male` / `name_pools.female` | given names for newborns; surname comes from the father | v1.29.0 data; pools do not rename existing characters; family topology remains code. |
 | Event | `...` | trigger, conditions, effects, text | Later phase |
 | Localisation | keys | per-language strings | Later phase; ASCII fallback keys |
 
@@ -138,33 +141,34 @@ Proposed deterministic order:
 ## 9. Saves and compatibility
 
 - Use stable string ids in data; runtime numeric indices are an internal representation. Save conversion maps old keys.
-- Mods should carry a `save_id`/version; saves could record it in a future save header. Adding that field is a format change (bump save version).
-- Base-game saves should continue to load without mods; a save with mod-added content loaded without the mod should fail with a clear "missing content" message rather than silently corrupt.
-- Engine test suite should include a mod fixture loaded/unloaded to prove the base tests still pass.
+- Current v1.29.0: saves keep trait/ancillary **names** and character/army fields; definitions, rules and name pools are scenario data and are not stored. Effects resolve from the loaded scenario, and unknown names add nothing at runtime. Save v8 is unchanged.
+- Target (not yet implemented): mods should carry a `save_id`/version and saves should record it in a future save header; a save with mod-added content loaded without the mod should fail with a clear "missing content" message rather than silently use unknown names. Adding that metadata is a format change (bump save version).
+- Base-game saves should continue to load without mods; engine tests should include a mod fixture loaded/unloaded to prove the base tests still pass.
 
-## 10. Walkthrough: a hypothetical mod
+## 10. Walkthrough: character content and the future conversion
 
-Target after Phase 2/3 (not yet runnable today):
+Current v1.29.0 flow for character content (see [CONTENT_MODDING.md](../CONTENT_MODDING.md) for the JSON to edit):
 
-1. `python3 tools/iwmod.py new-mod \"Florence Ascendant\" --id florence-ascendant`
-2. Edit `mods/florence-ascendant/data/powers.json` to add/replace a power and `provinces.json` to add Florence as a province.
-3. `python3 tools/iwmod.py validate-mod florence-ascendant`
-4. `python3 tools/iwmod.py build --mod florence-ascendant` (loader integration comes in Phase 3)
-5. `python3 tools/iwmod.py run --mod florence-ascendant` (planned CLI flag; current game has no `--mod` yet)
-6. `python3 tools/iwmod.py inspect-save` to check the resulting save.
+1. `python3 tools/iwmod.py new-mod "Florence Ascendant" --id florence-ascendant`
+2. Edit `mods/florence-ascendant/data/scenario.json`: add a trait/ancillary, update `trait_rules`, change `name_pools` and add or edit a `characters` record. The guide's Lucky/Crown example fits this step.
+3. `python3 tools/iwmod.py validate-mod mods/florence-ascendant`
+4. `python3 tools/iwmod.py run -- --mod mods/florence-ascendant`
+5. `python3 tools/iwmod.py inspect-save` to inspect the resulting base save.
 
-The current night-shift implementation provides steps 1 and 3 for manifest/data existence and step 6 for base saves; engine loading is not wired yet and will be documented as such.
+This flow edits traits, ancillaries, automatic rules, name pools and characters only. Adding a new power or province (the older total-conversion target, e.g. Florence) is still not runnable: powers remain exactly four and provinces exactly twelve; data-driven buildings, additional unit types and campaigns/maps are future slices. The older powers/provinces walkthrough is therefore a target, not a current instruction.
+
+For validation only, `iwmod validate-scenario tools/iw_examples/sample-mod/data/scenario.json` checks the sample scenario without running a mod.
 
 ## 11. Milestones and acceptance
 
 | Milestone | Output | Acceptance |
 |---|---|---|
-| M1 manifest scaffold/validator | CLI `new-mod`, `validate-mod`; schema; sample manifest | Manifest errors are actionable; no engine change required |
-| M2 scenario/power loader | Data files + loader + tests | Base game equivalent; mod changes power name/colour/capital |
-| M3 province/building/unit content | Content tables + loaders + tests | Base tests pass; a mod adds a building or unit within engine limits |
-| M4 asset overlay | `--mod` + icon/portrait/UI/audio lookup + tests | Mod UI asset override visible; missing asset falls back |
-| M5 total-conversion seed | sample mod using many domains; guide | A new modder can follow the guide end to end |
-| M6 save/mod metadata | save version with active mod info; validation | Missing content produces a clear error; base saves still load |
+| M1 manifest scaffold/validator | CLI `new-mod`, `validate-mod`; schema; sample manifest | Manifest errors are actionable; no engine change required — **done** |
+| M2 scenario/power loader | Data files + loader + tests | Base game equivalent; mod changes power name/colour/capital — **done** (v1.12.0–v1.14.0) |
+| M3 province/building/unit content | Content tables + loaders + tests | Base tests pass; a mod adds a building or unit within engine limits — **partial:** provinces/buildings/companies/characters and character content are data within fixed counts/types; adding a building line or company type is still future (character content added v1.29.0) |
+| M4 asset overlay | `--mod` + icon/portrait/UI/audio lookup + tests | Mod UI asset override visible; missing asset falls back — **done** (assets only, no model overlay) |
+| M5 total-conversion seed | sample mod using many domains; guide | A new modder can follow the guide end to end — **partial:** guide and sample cover the current character-content slice; total conversion is future |
+| M6 save/mod metadata | save version with active mod info; validation | Missing content produces a clear error; base saves still load — **partial:** save v8 works and unknown trait names add nothing; save metadata/missing-content errors are future |
 
 ## 12. Index of schemas and tables
 

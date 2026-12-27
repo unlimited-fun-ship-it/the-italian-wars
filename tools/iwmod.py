@@ -982,11 +982,17 @@ def validate_scenario(path: Path) -> dict:
                 errors.append(f"{where}.{key} must be an integer 0-100")
     trait_names: set[str] = set()
     ancillary_names: set[str] = set()
+    builtin_traits = ["Bold", "Cautious", "Drillmaster", "Sickly", "Pious"]
+    builtin_ancillaries = ["Warhorse", "Spyglass", "Chronicler", "Reliquary"]
 
-    def validate_effects(key: str, names: set[str]) -> None:
+    def unsafe_name(value, comma: bool = False) -> bool:
+        return any(ord(ch) < 32 or ch in "|\x7f" or (comma and ch == ",") for ch in value)
+
+    def validate_effects(key: str, names: set[str], builtin: list[str]) -> None:
         entries = data.get(key)
         if entries is None:
             warnings.append(f"{key} is absent; the built-in character effects will be used")
+            names.update(builtin)
             return
         if not isinstance(entries, list):
             errors.append(f"{key} must be an array")
@@ -999,6 +1005,8 @@ def validate_scenario(path: Path) -> dict:
             name = entry.get("name")
             if not isinstance(name, str) or not name.strip() or len(name) > 64:
                 errors.append(f"{where}.name must be a non-empty string of at most 64 characters")
+            elif unsafe_name(name, True):
+                errors.append(f"{where}.name must not contain commas, pipes or control characters")
             elif name in names:
                 errors.append(f"{where}.name duplicates {name!r}")
             else:
@@ -1011,8 +1019,8 @@ def validate_scenario(path: Path) -> dict:
                     if not isinstance(value, int) or isinstance(value, bool) or not lo <= value <= hi:
                         errors.append(f"{where}.{effect_key} must be an integer {lo}-{hi}")
 
-    validate_effects("traits", trait_names)
-    validate_effects("ancillaries", ancillary_names)
+    validate_effects("traits", trait_names, builtin_traits)
+    validate_effects("ancillaries", ancillary_names, builtin_ancillaries)
     pools = data.get("name_pools")
     if pools is not None:
         if not isinstance(pools, dict):
@@ -1022,6 +1030,8 @@ def validate_scenario(path: Path) -> dict:
                 values = pools.get(key)
                 if not isinstance(values, list) or not values or not all(isinstance(v, str) and v for v in values):
                     errors.append(f"name_pools.{key} must be a non-empty array of non-empty strings")
+                elif any(len(v) > 64 or unsafe_name(v) for v in values):
+                    errors.append(f"name_pools.{key} entries must be at most 64 characters and free of pipes/control characters")
     rules = data.get("trait_rules")
     if rules is not None:
         if not isinstance(rules, list):
@@ -1047,9 +1057,14 @@ def validate_scenario(path: Path) -> dict:
                     if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
                         errors.append(f"{where}.{key} must be an array of strings")
                         continue
+                    seen_values: set[str] = set()
                     for value in values:
                         if value not in known:
                             errors.append(f"{where}.{key} references unknown name {value!r}")
+                        elif value in seen_values:
+                            errors.append(f"{where}.{key} duplicates reference {value!r}")
+                        else:
+                            seen_values.add(value)
     characters = data.get("characters")
     if characters is None:
         warnings.append("characters is absent; the built-in family templates will seed the campaign")
@@ -1063,6 +1078,8 @@ def validate_scenario(path: Path) -> dict:
                 continue
             if not isinstance(character.get("name"), str) or not character.get("name", "").strip():
                 errors.append(f"{where}.name must be a non-empty string")
+            elif len(character["name"]) > 96 or unsafe_name(character["name"]):
+                errors.append(f"{where}.name must be at most 96 characters and free of pipes/control characters")
             faction = character.get("faction")
             if not isinstance(faction, str) or faction not in seen_ids:
                 errors.append(f"{where}.faction must be a power id")
@@ -1089,9 +1106,14 @@ def validate_scenario(path: Path) -> dict:
                 if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
                     errors.append(f"{where}.{key} must be an array of strings")
                     continue
+                seen_values: set[str] = set()
                 for value in values:
                     if value not in known:
                         errors.append(f"{where}.{key} references unknown name {value!r}")
+                    elif value in seen_values:
+                        errors.append(f"{where}.{key} duplicates reference {value!r}")
+                    else:
+                        seen_values.add(value)
     companies = data.get("companies")
     if companies is None:
         warnings.append("companies is absent; the built-in base company stats will be used")
@@ -1129,7 +1151,7 @@ def validate_scenario(path: Path) -> dict:
                 errors.append(f"{where}.matchup must be an array of four numbers 0-10")
         if share_sum <= 0:
             errors.append("companies default_share values must sum to more than 0")
-    warnings.append("Phase 2D scenarios support 4 powers, 12 provinces, 3 building lines, initial characters and 4 company types; map geometry is still code.")
+    warnings.append("this scenario format supports 4 powers, 12 provinces, 3 building lines, 4 company types and data-driven traits/ancillaries/name pools/characters; map geometry, building and unit counts are still engine-side.")
     return {"ok": not errors, "errors": errors, "warnings": warnings, "path": str(path),
             "id": data.get("id"), "year": data.get("year"),
             "powers": [p.get("id") for p in powers if isinstance(p, dict)],

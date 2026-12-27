@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <nlohmann/json.hpp>
 #include <set>
 #include <sstream>
@@ -86,7 +87,24 @@ bool read_int(const nlohmann::json& object, const char* key, int& out, std::stri
         error = where + ": missing or non-integer field '" + key + "'";
         return false;
     }
-    out = object[key].get<int>();
+    const long long value = object[key].get<long long>();
+    if (value < std::numeric_limits<int>::min() || value > std::numeric_limits<int>::max()) {
+        error = where + ": integer field '" + key + "' is out of range";
+        return false;
+    }
+    out = static_cast<int>(value);
+    return true;
+}
+
+bool safe_save_name(const std::string& name, bool comma_unsafe) {
+    for (unsigned char c : name) {
+        if (c < 32 || c == '|' || c == 127) {
+            return false;
+        }
+        if (comma_unsafe && c == ',') {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -117,6 +135,10 @@ bool parse_effect_defs(const nlohmann::json& root, const char* key, std::vector<
             error = where + ": name must be at most 64 characters";
             return false;
         }
+        if (!safe_save_name(definition.name, true)) {
+            error = where + ": name must not contain commas, pipes, control characters or DEL";
+            return false;
+        }
         if (!seen.insert(definition.name).second) {
             error = where + ": duplicate " + std::string(key) + " name '" + definition.name + "'";
             return false;
@@ -135,7 +157,12 @@ bool parse_effect_defs(const nlohmann::json& root, const char* key, std::vector<
                     error = where + ": " + effect_key + " must be an integer";
                     return false;
                 }
-                *target = node[effect_key].get<int>();
+                const long long value = node[effect_key].get<long long>();
+                if (value < -1000000 || value > 1000000) {
+                    error = where + ": " + effect_key + " is out of range";
+                    return false;
+                }
+                *target = static_cast<int>(value);
             }
         }
         if (definition.command < -10 || definition.command > 10) {
@@ -171,6 +198,11 @@ bool parse_name_pools(const nlohmann::json& root, std::vector<std::string>& male
         for (const nlohmann::json& value : pools[key]) {
             if (!value.is_string() || value.get<std::string>().empty()) {
                 error = std::string("scenario: name_pools.") + key + " entries must be non-empty strings";
+                return false;
+            }
+            if (value.get<std::string>().size() > 64 || !safe_save_name(value.get<std::string>(), false)) {
+                error = std::string("scenario: name_pools.") + key +
+                        " entries must be at most 64 characters and must not contain pipes or control characters";
                 return false;
             }
             target->push_back(value.get<std::string>());
@@ -232,6 +264,7 @@ bool parse_trait_rules(const nlohmann::json& root, std::vector<TraitRule>& rules
                 error = where + ": " + key + " must be an array";
                 return false;
             }
+            std::set<std::string> seen_references;
             for (const nlohmann::json& value : node[key]) {
                 if (!value.is_string()) {
                     error = where + ": " + key + " entries must be strings";
@@ -240,6 +273,10 @@ bool parse_trait_rules(const nlohmann::json& root, std::vector<TraitRule>& rules
                 const std::string name = value.get<std::string>();
                 if (is_traits ? !known(traits, name) : !known_ancillary(ancillaries, name)) {
                     error = where + ": unknown " + std::string(key) + " name '" + name + "'";
+                    return false;
+                }
+                if (!seen_references.insert(name).second) {
+                    error = where + ": duplicate " + std::string(key) + " reference '" + name + "'";
                     return false;
                 }
                 target->push_back(name);
@@ -1100,6 +1137,10 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
                 !read_int(node, "command", character.command, error, cwhere)) {
                 return false;
             }
+            if (character.name.size() > 96 || !safe_save_name(character.name, false)) {
+                error = cwhere + ": name must be at most 96 characters and must not contain pipes or control characters";
+                return false;
+            }
             bool found_faction = false;
             for (int p = 0; p < kScenarioPowerCount; ++p) {
                 if (scenario.powers[static_cast<std::size_t>(p)].id == character.faction_id) {
@@ -1165,6 +1206,7 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
                 }
                 const bool is_traits = std::string(key) == "traits";
                 std::vector<std::string>* target = is_traits ? &character.traits : &character.ancillaries;
+                std::set<std::string> seen_references;
                 for (const nlohmann::json& value : node[key]) {
                     if (!value.is_string()) {
                         error = cwhere + ": " + key + " entries must be strings";
@@ -1183,6 +1225,10 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
                     }
                     if (!found) {
                         error = cwhere + ": unknown " + std::string(key) + " name '" + name + "'";
+                        return false;
+                    }
+                    if (!seen_references.insert(name).second) {
+                        error = cwhere + ": duplicate " + std::string(key) + " reference '" + name + "'";
                         return false;
                     }
                     target->push_back(name);

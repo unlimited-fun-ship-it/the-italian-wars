@@ -503,8 +503,9 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     World world;
     world.building_defs = scenario.building_types;
     world.company_defs = scenario.companies;
-    world.trait_defs = scenario.traits_supplied ? scenario.traits : default_trait_defs();
-    world.ancillary_defs = scenario.ancillaries_supplied ? scenario.ancillaries : default_ancillary_defs();
+    world.trait_defs = (scenario.traits_supplied || !scenario.traits.empty()) ? scenario.traits : default_trait_defs();
+    world.ancillary_defs = (scenario.ancillaries_supplied || !scenario.ancillaries.empty())
+                               ? scenario.ancillaries : default_ancillary_defs();
     world.trait_rules = scenario.trait_rules;
     world.male_names = scenario.male_names.empty() ? default_male_names() : scenario.male_names;
     world.female_names = scenario.female_names.empty() ? default_female_names() : scenario.female_names;
@@ -2565,6 +2566,8 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         std::string general;
         std::vector<std::string> traits;
         std::vector<std::string> ancillaries;
+        bool has_traits_field = false;
+        bool has_ancillaries_field = false;
         std::array<int, 4> companies = {0, 0, 0, 0};
         bool has_companies = false;
         int general_id = -1;
@@ -2593,6 +2596,8 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         std::string name;
         std::vector<std::string> traits;
         std::vector<std::string> ancillaries;
+        bool has_traits_field = false;
+        bool has_ancillaries_field = false;
         std::vector<int> children;
     };
     std::vector<CharacterSave> character_saves;
@@ -2690,8 +2695,10 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
                 }
                 return values;
             };
-            save.traits = split_list(fields[1]);
-            save.ancillaries = split_list(fields[2]);
+            save.has_traits_field = fields.size() >= 2;
+            save.has_ancillaries_field = fields.size() >= 3;
+            save.traits = fields.size() >= 2 ? split_list(fields[1]) : std::vector<std::string>{};
+            save.ancillaries = fields.size() >= 3 ? split_list(fields[2]) : std::vector<std::string>{};
             for (const std::string& value : split_list(fields[3])) {
                 try {
                     save.children.push_back(std::stoi(value));
@@ -2755,10 +2762,12 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
                         }
                         return values;
                     };
-                    if (fields.size() >= 3) {
+                    save.has_traits_field = fields.size() >= 3;
+                    save.has_ancillaries_field = fields.size() >= 4;
+                    if (save.has_traits_field) {
                         save.traits = split_list(fields[2]);
                     }
-                    if (fields.size() >= 4) {
+                    if (save.has_ancillaries_field) {
                         save.ancillaries = split_list(fields[3]);
                     }
                     if (fields.size() >= 5) {
@@ -2914,8 +2923,16 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
             character.children = save.children;
             character.traits = save.traits;
             character.ancillaries = save.ancillaries;
-            if (character.traits.empty() && character.ancillaries.empty()) {
-                assign_character_traits_to(world, character);
+            if ((!save.has_traits_field && character.traits.empty()) ||
+                (!save.has_ancillaries_field && character.ancillaries.empty())) {
+                Character automatic = character;
+                assign_character_traits_to(world, automatic);
+                if (!save.has_traits_field && character.traits.empty()) {
+                    character.traits = automatic.traits;
+                }
+                if (!save.has_ancillaries_field && character.ancillaries.empty()) {
+                    character.ancillaries = automatic.ancillaries;
+                }
             }
             world.characters.push_back(std::move(character));
         }
@@ -2990,15 +3007,32 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
                 character.can_command = true;
                 character.traits = army.traits;
                 character.ancillaries = army.ancillaries;
-                if (character.traits.empty() && character.ancillaries.empty()) {
-                    assign_character_traits_to(world, character);
+                if ((!save.has_traits_field && character.traits.empty()) ||
+                    (!save.has_ancillaries_field && character.ancillaries.empty())) {
+                    Character automatic = character;
+                    assign_character_traits_to(world, automatic);
+                    if (!save.has_traits_field && character.traits.empty()) {
+                        character.traits = automatic.traits;
+                    }
+                    if (!save.has_ancillaries_field && character.ancillaries.empty()) {
+                        character.ancillaries = automatic.ancillaries;
+                    }
                 }
                 world.characters.push_back(std::move(character));
                 army.general_id = static_cast<int>(world.characters.size()) - 1;
             }
         }
-        if (army.traits.empty() && army.ancillaries.empty()) {
-            assign_character_traits(world, army);
+        if ((!save.has_traits_field && army.traits.empty()) ||
+            (!save.has_ancillaries_field && army.ancillaries.empty())) {
+            Army automatic;
+            automatic.command = army.command;
+            assign_character_traits(world, automatic);
+            if (!save.has_traits_field && army.traits.empty()) {
+                army.traits = automatic.traits;
+            }
+            if (!save.has_ancillaries_field && army.ancillaries.empty()) {
+                army.ancillaries = automatic.ancillaries;
+            }
         }
         if (save.has_companies) {
             army.companies = save.companies;

@@ -26,7 +26,7 @@ Death, marriage and birth are automatic and deterministic; the player does not y
 
 - The initial family names and links are period-flavoured historical drama, not a complete scholarly genealogy; some relatives and ages are invented. The same is true of generated children and spouses.
 - There is no wounding, capture, ransom, loyalty, office or player-arranged marriage yet; death and succession are automatic. Characters do not have separate 3D models or portraits.
-- Traits and ancillaries are generated deterministically from Command and live on the character; the army carries a snapshot for the panel/battle code. There are no trait-gain, ageing-stat or ancillary-acquisition events yet.
+- Traits and ancillaries are assigned deterministically from the exact base Command by the scenario `trait_rules` (v1.29.0); their definitions, automatic rules and newborn name pools are data, and `characters` may carry explicit lists. The army carries a snapshot for the panel/battle code. The built-in family templates remain the fallback for old scenarios; see [CONTENT_MODDING.md](CONTENT_MODDING.md). There are no trait-gain, ageing-stat or ancillary-acquisition events yet.
 - Character records live in save **v7**; see the README for the format and compatibility.
 - The family view is read-only.
 

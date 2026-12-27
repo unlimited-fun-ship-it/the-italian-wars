@@ -184,6 +184,25 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             self.assertTrue(any("unknown name 'Missing'" in e for e in report["errors"]))
             self.assertTrue(any("name_pools.male" in e for e in report["errors"]))
             self.assertTrue(any("characters[0].traits references unknown name 'NoSuchTrait'" in e for e in report["errors"]))
+            # With the definition sections absent the C++ loader uses built-ins,
+            # so rules/characters may still reference the built-in names.
+            partial = Path(tmp) / "partial_character_content.json"
+            data = json.loads(base.read_text())
+            del data["traits"]
+            del data["ancillaries"]
+            partial.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(partial)
+            self.assertTrue(report["ok"], report)
+            # Duplicate references and save-delimiter names are rejected.
+            bad8 = Path(tmp) / "bad_character_refs.json"
+            data = json.loads(base.read_text())
+            data["characters"][0]["traits"] = ["Bold", "Bold"]
+            data["traits"].append({"name": "Bad,Name"})
+            bad8.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(bad8)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("duplicates reference 'Bold'" in e for e in report["errors"]))
+            self.assertTrue(any("must not contain commas" in e for e in report["errors"]))
 
 
 if __name__ == "__main__":

@@ -562,6 +562,31 @@ int main() {
             CHECK(auto_world.armies[0].ancillaries == std::vector<std::string>{"Crown"});
             CHECK(effective_command(auto_world, auto_world.armies[0]) == 5);
             CHECK(battle_morale_bonus(auto_world, auto_world.armies[0]) == 3);
+            // Explicit empty and one-sided lists survive save/load; only an
+            // absent list is refilled from the automatic rule.
+            trait_mod.characters[0].traits = {};
+            trait_mod.characters[0].has_traits = true;
+            trait_mod.characters[0].ancillaries = {};
+            trait_mod.characters[0].has_ancillaries = true;
+            World empty_world = make_world(0, trait_mod);
+            CHECK(empty_world.armies[0].traits.empty());
+            CHECK(empty_world.armies[0].ancillaries.empty());
+            std::string empty_save_error;
+            World empty_loaded;
+            CHECK(deserialize_world(serialize_world(empty_world), empty_loaded, empty_save_error, &trait_mod));
+            CHECK(empty_loaded.armies[0].traits.empty());
+            CHECK(empty_loaded.armies[0].ancillaries.empty());
+            trait_mod.characters[0].has_traits = true;
+            trait_mod.characters[0].traits = {};
+            trait_mod.characters[0].has_ancillaries = false;
+            trait_mod.characters[0].ancillaries = {};
+            World one_sided_world = make_world(0, trait_mod);
+            CHECK(one_sided_world.armies[0].traits.empty());
+            CHECK(one_sided_world.armies[0].ancillaries == std::vector<std::string>{"Crown"});
+            World one_sided_loaded;
+            CHECK(deserialize_world(serialize_world(one_sided_world), one_sided_loaded, empty_save_error, &trait_mod));
+            CHECK(one_sided_loaded.armies[0].traits.empty());
+            CHECK(one_sided_loaded.armies[0].ancillaries == std::vector<std::string>{"Crown"});
         }
 
         // Phase 2D: company names/costs/roster shares/battle stats/matchups.

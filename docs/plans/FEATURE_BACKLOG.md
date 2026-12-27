@@ -110,14 +110,14 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | ID | Feature | Reference inspiration | Current | Priority | Notes |
 |---|---|---|---|---|---|
 | CHR-01 | Named generals with Command 1-5 | Rome/M2, REX | done | — | v1.2.0 |
-| CHR-02 | Traits (Bold/Cautious/Drillmaster/Sickly/Pious) | Rome/M2, REX | done | — | deterministic from Command; needs data-driven/event gains |
-| CHR-03 | Ancillaries (Warhorse/Spyglass/Chronicler/Reliquary) | Rome/M2, REX | done | — | one per general; no acquisition events yet |
+| CHR-02 | Traits (Bold/Cautious/Drillmaster/Sickly/Pious) | Rome/M2, REX | done | — | v1.29.0: definitions and rules data-driven (add custom traits in JSON); still deterministic from base Command, no acquisition events |
+| CHR-03 | Ancillaries (Warhorse/Spyglass/Chronicler/Reliquary) | Rome/M2, REX | done | — | v1.29.0: definitions/rules data-driven; base gives one per general; no acquisition events yet |
 | CHR-04 | Family trees (parents/spouse/children) | Rome/M2, REX | done | — | v1.6.0; initial data dramatised |
 | CHR-05 | Aging, death, succession (adult son → next adult → Captain) | M2/REX | done | — | deterministic lifespan 62-82 |
 | CHR-06 | Marriage and births | Rome/M2, REX | done | — | automatic within court; up to 4 children/couple |
 | CHR-07 | Player-arranged marriages and heir choice | M2, REX | planned | P1 | Needs diplomacy/family UI |
 | CHR-08 | Character portraits, biographies and family tree art | M2, REX | planned | P2 | Original art + asset overlay |
-| CHR-09 | Trait/ancillary gain through events, age, actions | M2, REX | planned | P1 | Event layer; content data |
+| CHR-09 | Trait/ancillary gain through events, age, actions | M2, REX | planned | P1 | Event layer; trait/ancillary content data exists from v1.29.0, acquisition rules do not |
 | CHR-10 | Loyalty, ambition, bribery and rebellion | Rome/M2, REX | planned | P2 | Character state + AI |
 | CHR-11 | Wounds, death in battle, ransom, captivity | M2/REX | planned | P2 | Needs battle character link |
 | CHR-12 | Offices, titles, retinue and court positions | Rome/M2, REX | planned | P2 | Faction/character data |
@@ -226,14 +226,15 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 
 | ID | Feature | Reference inspiration | Current | Priority | Notes |
 |---|---|---|---|---|---|
-| MOD-01 | Data-driven scenario, powers, provinces, buildings, units, characters | REX/M2EX/M2 | planned | P0/P1 | Core engine goal; Phase 1-3 |
-| MOD-02 | Mod manifest, loader, load order, validation | M2/REX | partial | P0 | Manifest schema/validator tooling in night shift; engine loader not yet |
-| MOD-03 | Asset overlay for portraits/icons/UI/models/audio | M2/REX | planned | P1 | `--mod` lookup |
-| MOD-04 | Mod SDK/docs/sample mod/guide | REX/M2EX | planned | P1 | After loader |
-| MOD-05 | CLI + GUI mod/auto-build studio | M2TW Auto Build Tool analogue | partial | P0 | CLI+GUI in night shift; engine content editing later |
-| MOD-06 | Save inspector/validator and save editor | modder tools | partial | P0/P1 | CLI inspect-save in night shift; editor later |
+| MOD-01 | Data-driven scenario, powers, provinces, buildings, units, characters | REX/M2EX/M2 | partial | P0/P1 | v1.29.0: powers (4), provinces (12), buildings (3 fixed lines), companies (4 fixed types), characters and character content (traits/ancillaries/rules/name pools/explicit lists) are scenario data; adding buildings/unit types/powers/provinces/campaigns/maps remains Phase 2-3 |
+| MOD-02 | Mod manifest, loader, load order, validation | M2/REX | partial | P0 | Manifest schema/validator and `--mod` scenario/asset/script loading work within fixed limits; save metadata/missing-content errors, model overlays and dependency validation details remain |
+| MOD-03 | Asset overlay for portraits/icons/UI/audio | M2/REX | partial | P1 | `--mod` per-file assets/fonts/UI/audio overlay works; models are still procedural/code-side |
+| MOD-04 | Mod SDK/docs/sample mod/guide | REX/M2EX | partial | P1 | Current character-content guide [CONTENT_MODDING.md](../CONTENT_MODDING.md) + sample mod; total-conversion guide/tools future |
+| MOD-05 | CLI + GUI mod/auto-build studio | M2TW Auto Build Tool analogue | partial | P0 | `iwmod` CLI + GUI (build/test/package/validate/run/inspect-save); content editor later |
+| MOD-06 | Save inspector/validator and save editor | modder tools | partial | P0/P1 | CLI inspect-save; save editor later |
 | MOD-07 | Content editor GUI | M2/REX | planned | P2 | Power/province/building/unit/character editing |
 | MOD-08 | Asset/provenance/licence auditor | clean-room goal | partial | P1 | Share-audit process exists; tools plan adds manifest auditor |
+| MOD-09 | Character content data (traits, ancillaries, starting rules, name pools, explicit lists) | REX/M2EX | done | — | v1.29.0 first content slice; command/morale effects only, no locale or acquisition; buildings/units/campaigns next |
 | MOD-09 | Mod packer and deterministic `.iwmod` archives | modding workflow | planned | P2 | After loader |
 | MOD-10 | Import framework for open formats (JSON/CSV/glTF/PNG/OGG) | tooling | planned | P2 | Phase 7 |
 | MOD-11 | Total War/REX/Rome Remastered mod converters | user request | gated | P3 | Conflicts with no-reverse-engineering/no-Total-War-assets constraints; requires explicit decision + legal review |

@@ -61,8 +61,8 @@ Each entry in `traits` and `ancillaries` is an object with:
 
 | Field | Required | Rule |
 |---|---|---|
-| `name` | yes | Non-empty string, at most 64 characters; unique within its own list. Names are stable keys, not display strings with a locale layer. |
-| `description` | no | String; presentation text. |
+| `name` | yes | Non-empty string, at most 64 characters; unique within its own list. It must not contain commas, pipes or control characters (including DEL): commas and pipes are save delimiters. Names are stable keys, not display strings with a locale layer. |
+| `description` | no | String. Currently **parsed and stored but reserved**: it is not displayed in the province panel, Army Roster or prompts, and there is no description tooltip. Reserved for a later UI pass. |
 | `command` | no | Integer from -10 to 10; default 0. |
 | `morale` | no | Integer from -20 to 20; default 0. |
 
@@ -131,8 +131,9 @@ Fallback rules are intentionally sharp:
 - If neither `traits` nor `ancillaries` is supplied and `trait_rules` is absent, an old scenario uses the built-in definitions **and** the built-in rules.
 - If `traits` or `ancillaries` is supplied but `trait_rules` is absent, automatic assignment is **empty**. Explicit per-character traits/ancillaries still work; Captains/births get no automatic lists.
 - If `trait_rules` is supplied, it is authoritative for automatic assignment; remove or replace the entries you do not want. An empty rule list means no automatic assignment.
-- A rule may reference built-in names when the corresponding definition section is absent (for example a custom rule using built-in traits).
+- A rule may reference built-in names when the corresponding definition section is absent (for example a custom rule using built-in traits). The validator uses the built-in trait/ancillary names when that definition section is absent, so a partial scenario that omits `traits` but references Bold in rules/characters validates; the base and sample still validate.
 - Names are validated against the effective definitions: unknown rule or character names are errors, not ignored.
+- A name may appear at most once in a rule's `traits` list and once in its `ancillaries` list, and at most once in each per-character list. Duplicate references are rejected (there is no double stacking).
 
 To suppress automatic assignment while keeping explicit lists, supply `traits`/`ancillaries` (or an empty `trait_rules` array) and set explicit `traits`/`ancillaries` on the characters you care about. To keep the old built-in behaviour, omit both definition sections and let the built-in rules apply.
 
@@ -147,13 +148,13 @@ To suppress automatic assignment while keeping explicit lists, supply `traits`/`
 }
 ```
 
-Both `male` and `female` must be present, be arrays, and be **non-empty arrays of non-empty strings**. Each is a full replacement for the built-in pool (12 male and 12 female names; the base JSON carries the same values).
+Both `male` and `female` must be present, be arrays, and be **non-empty arrays of non-empty strings**. Each entry is at most 64 characters and must not contain pipes or control characters (including DEL); commas are allowed in names because they are written inside the pipe-separated character-name field. Each is a full replacement for the built-in pool (12 male and 12 female names; the base JSON carries the same values).
 
 Pools affect **newborns** only: a child's given name is drawn deterministically from the appropriate pool and combined with the father's surname, with the existing unique-name handling. Existing characters, starting characters and the built-in family fallback templates are not renamed. Adding "Testo" therefore does not rename an existing Testo-less cast; it gives future sons a chance to receive that given name. An absent `name_pools` section keeps the built-in pools; it does not remove names.
 
 ## 6. Character records
 
-`characters` remains an optional array of initial character records. Each requires the existing fields: `name`, `faction`, `birth_year`, `command`, `can_command`, `female`, `father`, `mother`, `spouse` and `children`. Positions are runtime character ids; family links use those indexes.
+`characters` remains an optional array of initial character records. Each requires the existing fields: `name`, `faction`, `birth_year`, `command`, `can_command`, `female`, `father`, `mother`, `spouse` and `children`. Positions are runtime character ids; family links use those indexes. Character names are at most 96 characters and must not contain pipes or control characters (including DEL); commas are allowed. All integer fields are parsed and range-checked as 64-bit values before narrowing, so huge JSON integers are rejected rather than truncated/wrapped.
 
 v1.29.0 adds two optional fields:
 
@@ -162,7 +163,7 @@ v1.29.0 adds two optional fields:
 | `traits` | Array of trait names from the effective `traits` definitions. |
 | `ancillaries` | Array of ancillary names from the effective `ancillaries` definitions. |
 
-An explicit list is preserved at seed, **including an empty list** (`"traits": []` means no automatic traits for that character). The two categories are independent: for example, explicit `traits` with no `ancillaries` key keeps the explicit traits and fills ancillaries from the applicable rule. With neither key, both categories come from the rules. Without an explicit list for a category, the rule for the character's base Command supplies it.
+An explicit list is preserved at seed, **including an empty list** (`"traits": []` means no automatic traits for that character). The two categories are independent: for example, explicit `traits` with no `ancillaries` key keeps the explicit traits and fills ancillaries from the applicable rule. With neither key, both categories come from the rules. Without an explicit list for a category, the rule for the character's base Command supplies it. The explicit-empty/one-sided state also survives save/load: the current v8 writer always writes both fields (possibly empty), and the reader preserves a present empty field while older saves that omit a field still get the automatic rule for it. Each list must be duplicate-free, and each name must exist in the effective definition list.
 
 A new character record (append it to `characters`, or insert it and update any family indexes that shift):
 
@@ -251,17 +252,17 @@ This example follows the same shape as the headless test (Lucky/Crown, explicit 
    python3 tools/iwmod.py validate-scenario /path/to/your/scenario.json
    ```
 
-With a base-Command-4 character carrying `Lucky` and `Crown`, the test expects effective Command **5** (base 4 + Lucky's 1 + Crown's 0, clamped 0–5) and a fought-battle morale bonus of **3** (Lucky 2 + Crown 1). With no explicit lists, the same command-4 rule produces the same `Lucky`/`Crown` lists. The test also checks that its custom male/female pools are stored in the world. These are in-memory world checks; the save format itself is unchanged (section 8).
+With a base-Command-4 character carrying `Lucky` and `Crown`, the test expects effective Command **5** (base 4 + Lucky's 1 + Crown's 0, clamped 0–5) and a fought-battle morale bonus of **3** (Lucky 2 + Crown 1). With no explicit lists, the same command-4 rule produces the same `Lucky`/`Crown` lists. The test also checks that its custom male/female pools are stored in the world, and that explicit empty and one-sided lists survive save/load (an absent field in an older save is filled from the rule; a present empty field is preserved). The save format version remains **v8**; definitions, rules and pools are not saved (section 8).
 
-There is no display-name/localisation layer here: "Lucky" is both the key and the shown name. Renaming a definition's `name` requires updating every rule and character reference; changing only `description` changes presentation text.
+There is no display-name/localisation layer here: "Lucky" is both the key and the shown name. Renaming a definition's `name` requires updating every rule and character reference. `description` is parsed/stored but reserved: changing it does not change any current visible presentation (no panel/roster/prompt descriptions or tooltip yet).
 
 ## 8. Effects, saves and unknown names
 
 - **Effect lookup:** `character_bonus(world, army)` sums the matching trait and ancillary definitions by name; `effective_command` is `army.command + command bonus`, clamped 0–5; `battle_morale_bonus` returns the summed morale bonus. Existing uses (province panel/pre-battle/battle top bar, fought-battle starting morale and auto-resolve command modifiers) read these values. Effects are command and morale only.
-- **Save format unchanged:** still `ITALIAN_WARS_SAVE 8`. Saves store trait/ancillary **names** on characters/armies, not definitions or resolved bonuses. Load the save with the same scenario (or one that defines the same names) and the effects resolve from that scenario. A name not present in the loaded scenario adds nothing; no new error is made for it at runtime, and the names themselves round-trip in the save.
+- **Save format unchanged (v8):** saves store trait/ancillary **names** on characters/armies, not definitions or resolved bonuses, and they distinguish a present empty list from an absent one. The current v8 writer always writes both trait/ancillary fields, even when empty; the reader preserves present-empty (explicit empty) and present content, while older saves that omit a field still get the automatic rule for that category. Thus explicit empty and one-sided lists survive save/load. Load the save with the same scenario (or one that defines the same names) and the effects resolve from that scenario. A name not present in the loaded scenario adds nothing; no new error is made for it at runtime. The format version remains **v8**; definitions, rules and name pools are static scenario content and are not saved.
 - **No new dynamic state:** definitions, rules and name pools are static scenario content, not saved. There is no trait acquisition, trait experience, cooldown or event state in this slice.
 - **No save-version bump:** save v8 and the existing v1–v7 best-effort loading remain. A save made with the base game and loaded with a scenario that removed a trait can therefore keep a now-unknown trait name with no effect.
-- **Validation catches bad data before play:** duplicate effect names, out-of-range command/morale values, unknown rule/character references and empty name pools are rejected by `iwmod validate-scenario`; the schema documents the same ranges.
+- **Validation catches bad data before play:** duplicate effect names, duplicate references (in rules or character lists), out-of-range or non-64-bit-range integers, unknown rule/character references, delimiter/control characters where forbidden, over-long names and empty name pools are rejected by `iwmod validate-scenario` and the C++ parser; the schema documents the field shapes/ranges.
 
 ## 9. What is still fixed and next
 
@@ -272,18 +273,18 @@ v1.29.0 deliberately does **not** make the whole game content-driven. These rema
 - **Powers and provinces:** still four powers and twelve provinces, with fixed ids/order and map geometry. The 160×160 Italy map is fixed.
 - **Campaigns/map:** still Italy, spring 1508. There is no scenario switcher for new maps, no map data pipeline and no campaign editor.
 - **Family templates:** still code when `characters` is absent; only an explicit `characters` array is data.
-- **Names and effects:** no locale/display-name separation; trait/ancillary effects are only command/morale; no acquisition during play; automatic rules use exact Command only; Captains stay "Captain".
+- **Names and effects:** no locale/display-name separation; trait/ancillary effects are only command/morale; `description` is parsed/stored but reserved and not displayed (no description UI/tooltip yet); no acquisition during play; automatic rules use exact Command only; Captains stay "Captain".
 - **Loader/scripts:** the mod loader supports a scenario plus assets within these fixed limits; scripting stays at API 1 and script state is not saved.
 
 **Next:** data-driven buildings, then companies/units, then campaigns/map and the remaining limits. See [ROADMAP.md](ROADMAP.md) and the plan docs ([MODDING_PLAN.md](plans/MODDING_PLAN.md), [ENGINE_PLAN.md](plans/ENGINE_PLAN.md)). Validation and tests still run on the base and sample scenarios (C++ 3/3, tools 10/10, GUI self-test for this slice).
 
 ## 10. Validator and schema reference
 
-- **Schema:** [`tools/scenario.schema.json`](../tools/scenario.schema.json). It documents `traits`, `ancillaries`, `trait_rules`, `name_pools` and the optional `traits`/`ancillaries` arrays on `characters`, alongside the existing fixed-scenario fields.
-- **Validator:** [`tools/iwmod.py`](../tools/iwmod.py) `validate-scenario <path>`; `validate-mod <dir>` for a mod folder. Both report the fixed scenario limits and the character-content errors.
+- **Schema:** [`tools/scenario.schema.json`](../tools/scenario.schema.json). It documents `traits`, `ancillaries`, `trait_rules`, `name_pools` and the optional `traits`/`ancillaries` arrays on `characters`, alongside the existing fixed-scenario fields. The schema documents field shapes/ranges; the validator and C++ parser enforce the full length/delimiter/duplicate rules.
+- **Validator:** [`tools/iwmod.py`](../tools/iwmod.py) `validate-scenario <path>`; `validate-mod <dir>` for a mod folder. Both report the fixed scenario limits and the character-content errors. When `traits` or `ancillaries` is absent, the validator uses the built-in names for reference checks, so partial scenarios that reference Bold/Warhorse validate; the base and sample validate.
 - **Example mod:** [`tools/iw_examples/sample-mod`](../tools/iw_examples/sample-mod).
 - **Parser/engine:** `src/content.cpp` / `src/content.hpp` parse and validate the sections; `src/world.hpp` / `src/world.cpp` expose `World.trait_defs`, `World.ancillary_defs`, `World.trait_rules`, `World.male_names`, `World.female_names`, `character_bonus`, `effective_command` and `battle_morale_bonus`.
-- **Rejected data:** non-object entries; missing/empty/long names; duplicate effect names; non-integer or out-of-range effects (`command` -10..10, `morale` -20..20); duplicate rule commands or commands outside 1–5; rule or character references to unknown names; a non-array/missing/empty `name_pools.male` or `.female`; and non-string pool entries.
+- **Rejected data:** non-object entries; missing/empty names; trait/ancillary names over 64 characters or containing commas/pipes/control characters; name-pool entries over 64 characters or containing pipes/control characters; character names over 96 characters or containing pipes/control characters; duplicate effect names; duplicate references within a rule or character list; non-integer, out-of-64-bit-range or out-of-range effects (`command` -10..10, `morale` -20..20); duplicate rule commands or commands outside 1–5; rule or character references to unknown names; a non-array/missing/empty `name_pools.male` or `.female`; and non-string pool entries. `description` must be a string when present but is otherwise reserved.
 - **Fallback warnings:** the validator warns when `traits`/`ancillaries` are absent (built-in effects), when `characters` is absent (built-in family templates), and when `companies` is absent (built-in companies). These are compatibility fallbacks, not errors.
 
 ## 11. Index

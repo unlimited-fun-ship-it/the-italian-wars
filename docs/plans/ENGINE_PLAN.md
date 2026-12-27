@@ -5,7 +5,7 @@ Status: **working plan**, night shift 2026-12-26. See [README.md](README.md) for
 ## Table of contents
 
 1. [Purpose and quality bars](#1-purpose-and-quality-bars)
-2. [Current state (v1.10.0)](#2-current-state-v1100)
+2. [Current state (v1.29.0)](#2-current-state-v1290)
 3. [Target architecture](#3-target-architecture)
 4. [The data-driven migration](#4-the-data-driven-migration)
 5. [Mod runtime and SDK](#5-mod-runtime-and-sdk)
@@ -32,22 +32,22 @@ The Italian Wars already is a complete small 3D historical grand-strategy game. 
 | Performance and size | A full campaign remains small, fast and buildable on modest hardware | Build/test timings; asset budgets |
 | Docs and examples | A new modder can go from zero to a built mod with one guide | Quick-start tested from a clean checkout |
 
-## 2. Current state (v1.10.0)
+## 2. Current state (v1.29.0)
 
 | Area | Where | State |
 |---|---|---|
 | Simulation core | `src/world.*`, `src/battle.*`, `src/family.*`, `src/updater.*` | Headless, deterministic, tested; no raylib dependency |
 | Client | `src/main.cpp`, `src/audio.*` (and generated assets) | raylib 5.5 window, 3D campaign and battle, start/campaign/battle/family/build/siege dialogs |
-| Campaign content | Hard-coded tables in `src/world.cpp` / `src/italy_map.hpp` | 12 provinces, 4 powers, fixed starting characters/rosters/buildings |
-| Battle content | Hard-coded 4 unit types and fixed stats in `src/battle.cpp` | 4 companies per side, pikes/swords/crossbows/cavalry |
-| Characters | `World.characters` (permanent records), `src/family.*` seed table | Aging, death, succession, marriage, births, live family tree; starting cast and relatives in source |
-| Save | `ITALIAN_WARS_SAVE 8` | v1→v8 migration in code; text format; tests cover conversions |
+| Campaign content | Scenario data (`assets/data/italy_1508.json`, `--scenario`/`--mod`) plus fixed map/count code | Powers (4), provinces (12), buildings (3 fixed lines), companies (4 fixed types), characters (45 base records) and character content (traits, ancillaries, rules, name pools, explicit lists) are data within fixed limits; map geometry, counts/order and the Italy 1508 campaign are fixed |
+| Battle content | `src/battle.*` + scenario `companies` | Four fixed company types/order and fixed arrays; names, costs, shares, stats and matchups are data |
+| Characters | `World.characters` (permanent records), scenario `characters`, `src/family.*` fallback | Cast and character content data (v1.16.0/v1.29.0); aging, death, succession, marriage, births, live family tree; family-template fallback and family topology remain code |
+| Save | `ITALIAN_WARS_SAVE 8` | v1→v8 migration in code; text format; traits are saved by name, definitions resolve from the loaded scenario; tests cover conversions |
 | UI theme | `assets/ui`, `assets/fonts` (original + OFL/public-domain) | Art/font loader; assets from repository folder |
 | Build | CMake ≥3.20, raylib 5.5 FetchContent, MinGW cross-build, GitHub Actions | Linux + Windows cross CI |
-| Tools | `tools/build_art.py`, `build_audio.py`, `build_italy_map.py`, `build_windows.sh`, `install_linux_desktop.sh` | Art/audio/map generation and packaging; no mod/edit workflow yet |
-| Tests | `tests/world_tests.cpp`, `battle_tests.cpp`, `updater_tests.cpp` | 3/3 green; all campaign/battle/updater rules covered headlessly |
+| Tools | `tools/build_art.py`, `build_audio.py`, `build_italy_map.py`, `build_windows.sh`, `install_linux_desktop.sh`; `tools/iwmod.py`/`iwmod_gui.py` | Art/audio/map generation, packaging, mod scaffolding/validation and the game CLI/GUI; character-content modding documented in `docs/CONTENT_MODDING.md` |
+| Tests | `tests/world_tests.cpp`, `battle_tests.cpp`, `updater_tests.cpp`, `tools/tests/test_iwmod.py` | 3/3 C++ green, 10/10 tool tests, GUI self-test; campaign/battle/updater and character-content rules covered headlessly |
 
-The raw content tables, the 4-type battle arrays and the asset loading paths are the main blockers to a real mod pipeline.
+The remaining blockers to a real conversion pipeline are the fixed content counts and battle arrays, the fixed map/campaign, the built-in family-template fallback and the absence of a content/asset pipeline and localization. The v1.29.0 slice covers traits, ancillaries, automatic rules, name pools and explicit character lists; the current guide is [CONTENT_MODDING.md](../CONTENT_MODDING.md).
 
 ## 3. Target architecture
 
@@ -91,12 +91,13 @@ Proposed content domains, in dependency order:
 
 | Order | Domain | Examples of fields | Notes |
 |---|---|---|---|
-| 1 | Scenario / campaign metadata | id, name, start year/season, map id, player powers, victory conditions | Base game's scenario = Italy 1508; mods can add 1494, 1521, etc. |
-| 2 | Powers | id, name, adjective, colours, crest, capital province, starting treasury, army names, character pool | Names/colours currently hard-coded |
-| 3 | Provinces / map | id, name, settlement, owner, income, garrison, terrain/seed, adjacency, capital, buildings, starting units | Map data partly generated; province tables hard-coded |
-| 4 | Buildings | id, name, description, max level, cost/turns per level, effects (income, defence, recruitment, etc.) | Current 3 lines (Market/Walls/Barracks) become records |
-| 5 | Units / companies | id, name, category, men per point, stats, cost, battle behaviour, model/icon assets | Battle code currently has 4 fixed types and shares |
-| 6 | Characters | id, name, gender, age/birth year, command, traits, ancillaries, family links, portrait, biography | Current seed table in `family.*`; live records in World |
+| 1 | Scenario / campaign metadata | id, name, start year/season, map id, player powers, victory conditions | Player-facing scenario data (title/year/treasury/powers/provinces) loads; the campaign itself is still fixed to Italy 1508. Adding 1494/1521 campaigns and new maps is future. |
+| 2 | Powers | id, name, adjective, colours, crest, capital province, starting treasury, army names, character pool | v1.29.0: data within exactly four powers/fixed ids; names/colours not hard-coded now. |
+| 3 | Provinces / map | id, name, settlement, owner, income, garrison, terrain/seed, adjacency, capital, buildings, starting units | v1.29.0: data within exactly twelve provinces; map geometry/adjacency fixed. |
+| 4 | Buildings | id, name, description, max level, cost/turns per level, effects (income, defence, recruitment, etc.) | v1.29.0: three fixed lines (Market/Walls/Barracks), max level 3; names/costs/turns/effects are data. Adding lines/levels is next. |
+| 5 | Units / companies | id, name, category, men per point, stats, cost, battle behaviour, model/icon assets | v1.29.0: four fixed types/order and fixed battle arrays; names/costs/shares/stats/matchups are data. Adding a type is future. |
+| 6 | Characters | id, name, gender, age/birth year, command, traits, ancillaries, family links, portrait, biography | v1.29.0: `characters` data (45 base records) plus trait/ancillary definitions, automatic rules, name pools and explicit lists; family-template fallback remains code. |
+| 6a | Character content | trait/ancillary definitions, starting rules, name pools, explicit lists | v1.29.0 data slice; command/morale effects only; no locale layer or acquisition during play. |
 | 7 | Diplomacy / relations | initial relations, casus belli, alliance/truce rules, AI weights | New feature; schema drafted in MODDING_PLAN |
 | 8 | Events / scripts | triggers, conditions, effects, text, choices | Needed for scenarios and narrative content |
 | 9 | Localisation | key → translated text; culture/region names | Keep text out of code and data records |
@@ -104,6 +105,7 @@ Proposed content domains, in dependency order:
 
 Migration rules:
 
+- **Current boundary (v1.29.0):** powers, provinces, buildings, companies, characters and character content (traits, ancillaries, rules, name pools, explicit lists) are data within fixed limits; map geometry, fixed counts/order, the Italy 1508 campaign, fixed building lines/levels and company type arrays remain code-side. The current guide is [CONTENT_MODDING.md](../CONTENT_MODDING.md); data-driven buildings are next, then companies/units, then campaigns/map and remaining limits.
 - Keep the current C++ structs as the runtime shape. The loader converts stable content IDs into those structs; rules continue to work on structs.
 - Every migration step must preserve the base game's current behaviour; compare deterministic hashes/tests or run the headless regressions.
 - Unknown fields should be a validation error in strict mode and a warning/diagnostic in tolerant mode.
@@ -124,16 +126,16 @@ See [MODDING_PLAN.md](MODDING_PLAN.md). The essential API split:
 | Phase | Name | Deliverables | Acceptance gate |
 |---|---|---|---|
 | 0 | Plans and tools | Plan docs; `iwmod` CLI; Mod Studio GUI; save inspector; storage/doctor; CI tools tests; night log | Tools run; plan docs have TOC/index; tests pass; no game behaviour regression |
-| 1 | Scenario and powers data — **scenario/powers slice shipped v1.12.0**; province data remains in Phase 2 | JSON loader for scenario metadata and powers; `assets/data/italy_1508.json`; `--scenario`; start-screen/campaign wiring; validation; tools validator | **Done for scenario/powers:** base-equivalence tests; a scenario can rename/re-colour a power, rename its army, change year/treasury/starting strength, and save/load with the scenario. Still exactly 4 powers; traits/characters remain code-side. |
-| 2 | Province, building, roster, character data — **provinces v1.13.0, buildings v1.14.0, characters v1.16.0 and companies v1.17.0 shipped** | Provinces, buildings, starting rosters, characters move to data; base content in data files | **Provinces done, buildings done for the fixed three lines, characters done (optional 45-record cast), companies done for the fixed four types** (names/costs/shares/stats/matchups). Still fixed 4 powers/12 provinces/3 building lines/4 company types and fixed map geometry. |
+| 1 | Scenario and powers data — **scenario/powers slice shipped v1.12.0**; province data remains in Phase 2 | JSON loader for scenario metadata and powers; `assets/data/italy_1508.json`; `--scenario`; start-screen/campaign wiring; validation; tools validator | **Done for scenario/powers:** base-equivalence tests; a scenario can rename/re-colour a power, rename its army, change year/treasury/starting strength, and save/load with the scenario. Still exactly 4 powers; at v1.12.0 traits/characters were still code-side (characters v1.16.0, rosters/stats v1.17.0, character content v1.29.0). |
+| 2 | Province, building, roster, character data — **provinces v1.13.0, buildings v1.14.0, characters v1.16.0 and companies v1.17.0 shipped** | Provinces, buildings, starting rosters, characters move to data; base content in data files | **Provinces done, buildings done for the fixed three lines, characters done (optional 45-record cast), companies done for the fixed four types** (names/costs/shares/stats/matchups); v1.29.0 adds data-driven trait/ancillary definitions, automatic rules, name pools and explicit character lists. Still fixed 4 powers/12 provinces/3 building lines/4 company types and fixed map geometry; buildings/units/campaigns beyond those limits are next. |
 | 3 | Mod manifest, loader and scripting — **single mod v1.15.0, asset overlay v1.18.0, load order v1.19.0, Squirrel API 1 v1.20.0**; more hooks/script state/save metadata remain | `mods/` overlay, manifest schema, load order, validation, `--mod`/mods list, logs, embedded Squirrel | **Phase 3A+3B+3C:** repeatable `--mod`; dependency/order resolution; last-loaded scenario; layered assets; embedded Squirrel 3.2 with `on_scenario_start`/`on_turn_end`, read queries, two safe actions, step budget, no stdlib. Still to do: more hooks, persistent script/event state, save metadata. |
-| 4 | Mod SDK and examples | Documented schema, sample "stretch" scenario, examples; maybe a small scripting/event layer | A new modder follows the guide to add a building/unit/character and run a test scenario |
+| 4 | Mod SDK and examples | Documented schema, sample "stretch" scenario, examples; maybe a small scripting/event layer | A new modder follows the current [CONTENT_MODDING.md](../CONTENT_MODDING.md) guide to add a trait/ancillary, name and character and validate; adding a building/unit waits for the next data slices |
 | 5 | Content/asset pipeline | Pack/validate/build tools, manifest/licence checks, asset overlays, font/portrait/model/audio conventions | GUI/CLI can pack a mod and run it; assets validated; provenance report works |
 | 6 | Feature depth | Backlog features: diplomacy, agents, fleet/naval, more battle depth, events/objectives, richer AI, deeper family/loyalty | Feature tests and performance budgets; game remains readable |
 | 7 | Third-party formats | Import framework for open formats (JSON/CSV/glTF/PNG/OGG); documentation | Import round-trip tests; no proprietary format work |
 | 8 | Legacy conversion gate | Total War/REX/Rome Remastered converters only if D1 is explicitly changed | Explicit user decision, legal review and clean-room plan; not started before that |
 
-Phases can overlap (e.g. feature depth while tools mature), but the dependency order above is intentional. Phase 0 is the current night shift; Phase 1 is the next engine-side step.
+Phases can overlap (e.g. feature depth while tools mature), but the dependency order above is intentional. The current engine-side step is content moddability: data-driven buildings next, then companies/units, then campaigns/map and the remaining limits; the current character-content guide is [CONTENT_MODDING.md](../CONTENT_MODDING.md).
 
 ## 7. Engineering practices
 
@@ -170,7 +172,7 @@ Phases can overlap (e.g. feature depth while tools mature), but the dependency o
 | Index | Section |
 |---|---|
 | Quality bars | [1](#1-purpose-and-quality-bars) |
-| Current-state matrix | [2](#2-current-state-v1100) |
+| Current-state matrix | [2](#2-current-state-v1290) |
 | Data domains and migration order | [4](#4-the-data-driven-migration) |
 | Phase plan and gates | [6](#6-phase-plan-and-acceptance-gates) |
 | Risks and mitigations | [8](#8-risks-and-mitigations) |
