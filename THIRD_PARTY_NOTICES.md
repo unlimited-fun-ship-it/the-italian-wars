@@ -30,6 +30,14 @@ The Italian Wars' own code, writing, models, textures, UI and audio are licensed
 - License: MIT. Full text: [third_party/nlohmann/LICENSE.MIT](third_party/nlohmann/LICENSE.MIT).
 - Used for: parsing Phase 1 scenario/powers data (`src/content.cpp`). The header is vendored so the headless core and source builds do not require an extra network fetch; it is not fetched by CMake.
 
+## Squirrel 3.2
+
+- Files: `third_party/squirrel/` — core language sources (`squirrel/*.cpp`, `squirrel/*.h`), `include/squirrel.h`, `include/sqconfig.h`, `COPYRIGHT` and `README.italian-wars.md`.
+- Source: https://github.com/albertodemichelis/squirrel (3.2 stable, downloaded 2026-12-27).
+- License: MIT. Full text: [third_party/squirrel/COPYRIGHT](third_party/squirrel/COPYRIGHT).
+- Used for: mod event scripting (API 1) in `src/scripting.*`. Only the language core is built; the `sqstdlib` file/IO/system/time libraries are not compiled or registered.
+- Local modifications (see `README.italian-wars.md`): an abort flag/API and a per-instruction execution budget (`sq_abortvm`, `sq_setexecutionbudget`) so the engine can stop a runaway script. No upstream code was removed; no REX or Total War code is used.
+
 ## Natural Earth map data
 
 - Dataset: Natural Earth 1:50m Admin 0 – Countries (`ne_50m_admin_0_countries`), https://www.naturalearthdata.com/ — public domain.

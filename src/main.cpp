@@ -2,6 +2,7 @@
 #include "battle.hpp"
 #include "updater.hpp"
 #include "family.hpp"
+#include "scripting.hpp"
 
 #include "raylib.h"
 #include "raymath.h"
@@ -2776,6 +2777,7 @@ int main(int argc, char** argv) {
     bool no_update = false;
     std::string scenario_argument;
     std::vector<std::string> mod_arguments;
+    bool check_scripts = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshot_path = argv[++i];
@@ -2793,22 +2795,25 @@ int main(int argc, char** argv) {
             scenario_argument = argv[++i];
         } else if (std::strcmp(argv[i], "--mod") == 0 && i + 1 < argc) {
             mod_arguments.push_back(argv[++i]);
+        } else if (std::strcmp(argv[i], "--check-scripts") == 0) {
+            check_scripts = true;
         }
     }
 
     ScenarioDef scenario;
     bool scenario_preloaded = false;
+    std::vector<ModManifest> active_mods;
     if (!mod_arguments.empty()) {
         if (!scenario_argument.empty()) {
             std::fprintf(stderr, "MOD: --mod and --scenario cannot be used together.\n");
             return 1;
         }
-        std::vector<ModManifest> mods;
         std::string error;
-        if (!resolve_mod_chain(mod_arguments, mods, error)) {
+        if (!resolve_mod_chain(mod_arguments, active_mods, error)) {
             std::fprintf(stderr, "MOD: %s\n", error.c_str());
             return 1;
         }
+        std::vector<ModManifest>& mods = active_mods;
         for (const ModManifest& mod : mods) {
             bool found_assets = false;
             for (const std::string& relative : mod.asset_paths) {
@@ -2842,6 +2847,25 @@ int main(int argc, char** argv) {
         }
         std::fprintf(stderr, "MOD: loaded %zu mod(s) [%s]; scenario from '%s'; asset overlays: %zu\n", mods.size(),
                      names.c_str(), mods.back().id.c_str(), g_mod_asset_roots.size());
+    }
+
+    ScriptEngine script_engine;
+    std::string script_error;
+    if (!script_engine.initialize(script_error)) {
+        std::fprintf(stderr, "SCRIPT: %s\n", script_error.c_str());
+        return 1;
+    }
+    if (!script_engine.load_mod_scripts(active_mods, script_error)) {
+        std::fprintf(stderr, "SCRIPT: %s\n", script_error.c_str());
+        return 1;
+    }
+    if (check_scripts) {
+        for (const std::string& file : script_engine.loaded_files()) {
+            std::fprintf(stderr, "SCRIPT: compiled %s\n", file.c_str());
+        }
+        std::fprintf(stderr, "SCRIPT: API %d; %zu script file(s) compiled\n", ScriptEngine::kApiVersion,
+                     script_engine.loaded_files().size());
+        return 0;
     }
 
     SetTraceLogLevel(LOG_WARNING);
@@ -2891,6 +2915,9 @@ int main(int argc, char** argv) {
     setup_shaders();
 
     World world = make_world(player_faction, scenario);
+    if (!script_engine.run_scenario_start(world, script_error)) {
+        std::fprintf(stderr, "SCRIPT: %s\n", script_error.c_str());
+    }
     play_music(MusicTrack::Campaign);
     const CameraRig initial_camera;
     CameraRig rig = initial_camera;
@@ -3133,6 +3160,9 @@ int main(int argc, char** argv) {
                     if (point_in(ui.restart_button, mouse)) {
                         const int faction = world.player_faction;
                         world = make_world(faction, scenario);
+                        if (!script_engine.run_scenario_start(world, script_error)) {
+                            std::fprintf(stderr, "SCRIPT: %s\n", script_error.c_str());
+                        }
                         selected = world.factions[static_cast<std::size_t>(world.player_faction)].capital_province;
                         selected_army = -1;
                         pending.active = false;
@@ -3155,6 +3185,9 @@ int main(int argc, char** argv) {
                     play_click();
                     const int income = world.factions[static_cast<std::size_t>(world.player_faction)].income;
                     play_turn(world);
+                    if (!script_engine.run_turn_end(world, script_error)) {
+                        std::fprintf(stderr, "SCRIPT: %s\n", script_error.c_str());
+                    }
                     selected_army = -1;
                     if (world.result == GameResult::Ongoing) {
                         if (!world.last_events.empty()) {

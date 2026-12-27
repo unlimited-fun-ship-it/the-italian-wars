@@ -62,7 +62,7 @@ The game follows the real period at the level usual for historical war games, no
 
 If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## Current state (v1.19.0 — Release 1)
+## Current state (v1.20.0 — Release 1)
 
 Implemented:
 
@@ -85,6 +85,7 @@ Implemented:
 - **Pre-battle choice:** clicking an adjacent enemy province opens a panel with FIGHT BATTLE, AUTO-RESOLVE and CANCEL (keys F, A, Esc). Auto-Resolve uses `order_army_move`; Fight Battle launches the 3D battle. The army stays selected on cancel.
 - **Save/load:** versioned text save `ITALIAN_WARS_SAVE 8` (`serialize_world`/`deserialize_world`, file helpers; v7, v6, v5, v4, v3, v2 and v1 accepted). F5 saves and F9 loads; the default file is `~/.local/share/italian-wars/campaign.save`. It stores player faction, calendar, result/reason, treasuries, province owners/garrisons/buildings/active projects, every Character record and every army's faction/strength/province/moves/base command/name/general/traits/ancillaries/company roster/general id; static map, names, colours and base incomes are rebuilt.
 - **Recruitment and unit rosters (v1.5.0):** every army carries Pikes/Swords/Crossbows/Cavalry companies (one company = ten men; sum = strength, cap 14). Recruit individual companies at the capital (8/9/9/12 gold); Muster reinforces with four balanced companies or raises a four-company army. Battles deploy the actual rosters plus the garrison's companies; fought/auto-resolved losses scale rosters proportionally. Save v5 stores the roster; v1-v4 still load. See README for costs and limits.
+- **Engine Phase 3C — Squirrel mod scripting (v1.20.0):** embedded Squirrel 3.2 core (MIT) via `ScriptEngine`; `on_scenario_start`/`on_turn_end` hooks; read queries and `send_message`/`add_treasury`; no sqstdlib; 200k VM step budget; script state not saved; `script_api` 1; `--check-scripts`/`iwmod script-check`; docs/SCRIPTING.md. Limits: two hooks, no persistent script state/AI/diplomacy scripting yet; native plugins out of scope.
 - **Engine Phase 3B — mod load order/dependencies (v1.19.0):** repeatable `--mod`; every mod has a full scenario; dependencies auto-discovered/ordered, `load_after`/`load_before`, last-loaded scenario wins, assets layer in load order; cycles/missing deps fail clearly. Limits: scripts and save metadata still future.
 - **Engine Phase 3B — mod asset overlay (v1.18.0):** `--mod` overlays the mod's `assets/` files (fonts/UI/audio) per file over base assets, falling back per missing file; no copying. Limits: one mod; dependencies/load order/scripts and model overlays not yet.
 - **Engine Phase 2D — company/roster data (v1.17.0):** scenario `companies` gives names, short labels, battlefield names, recruit costs, default shares, battle stats and per-attacker matchup rows for the fixed four company types; recruitment/rosters/battles/UI use the data. Limits: fixed four company types; save v8 unchanged.
@@ -230,7 +231,7 @@ A small, complete game rather than a demo:
 3. **Presentation:** original low-poly 3D campaign and battle art, original 2D crest/icon art, original UI, original sound/music; readable at 1600 x 900 and usable at 1024 x 640 (start and campaign checked).
 4. **Packaging:** public source under CC BY-NC-SA 4.0 + source-availability; build instructions; tests; Linux and Windows x86_64 builds; credits, art, audio and data-source pages; no Total War assets or reverse engineering.
 
-Release 1 status: **complete** (v1.19.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
+Release 1 status: **complete** (v1.20.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
 
 ### Status board
 

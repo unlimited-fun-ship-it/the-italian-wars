@@ -1,6 +1,7 @@
 #include "world.hpp"
 #include "battle.hpp"
 #include "content.hpp"
+#include "scripting.hpp"
 #include "family.hpp"
 
 #include <algorithm>
@@ -636,6 +637,64 @@ int main() {
         ScenarioDef missing;
         CHECK(!load_scenario_file((std::filesystem::temp_directory_path() / "no-such-scenario.json").string(),
                                   missing, error));
+    }
+
+    // Phase 3C scripting: embedded Squirrel, sandbox base library only, the
+    // small read/action API and event hooks. Script state is not saved.
+    {
+        const std::filesystem::path temp = std::filesystem::temp_directory_path() / "italian_wars_script_test.nut";
+        {
+            std::ofstream script(temp);
+            script << "function on_scenario_start() {\n"
+                   << "  send_message(\"start \" + get_turn() + \" \" + get_faction_name(0) + \" api \" + get_api_version());\n"
+                   << "  send_message(\"season \" + get_season_name() + \" year \" + get_year());\n"
+                   << "  if (\"file\" in getroottable()) send_message(\"UNSAFE_FILE\");\n"
+                   << "  add_treasury(0, 7);\n"
+                   << "}\n"
+                   << "function on_turn_end() { send_message(\"turn \" + get_turn() + \" owner \" + get_province_owner(0)); }\n";
+        }
+        ScriptEngine engine;
+        std::string script_error;
+        CHECK(engine.initialize(script_error));
+        CHECK(script_error.empty());
+        CHECK(engine.load_script_file(temp.string(), script_error));
+        CHECK(script_error.empty());
+        World script_world = make_world(0);
+        const int treasury_before = script_world.factions[0].treasury;
+        CHECK(engine.run_scenario_start(script_world, script_error));
+        CHECK(script_error.empty());
+        CHECK(script_world.factions[0].treasury == treasury_before + 7);
+        CHECK(script_world.last_events.size() >= 2);
+        CHECK(script_world.last_events[script_world.last_events.size() - 2] ==
+              "start 1 France api " + std::to_string(ScriptEngine::kApiVersion));
+        CHECK(script_world.last_events.back() == "season Spring year 1508");
+        for (const std::string& event : script_world.last_events) {
+            CHECK(event != "UNSAFE_FILE");
+        }
+        CHECK(engine.run_turn_end(script_world, script_error));
+        CHECK(script_error.empty());
+        CHECK(script_world.last_events.back() == "turn 1 owner 0");
+        CHECK(engine.run_hook("on_missing_hook", script_world, script_error));
+        CHECK(script_error.find("not a function") == std::string::npos);  // missing hooks are a no-op
+        std::error_code ec;
+        std::filesystem::remove(temp, ec);
+    }
+    // Runtime errors and the step budget must not hang the game.
+    {
+        const std::filesystem::path loop_path = std::filesystem::temp_directory_path() / "italian_wars_script_loop.nut";
+        {
+            std::ofstream script(loop_path);
+            script << "function on_scenario_start() { while (true) {} }\n";
+        }
+        ScriptEngine loop_engine;
+        std::string loop_error;
+        CHECK(loop_engine.initialize(loop_error));
+        CHECK(loop_engine.load_script_file(loop_path.string(), loop_error));
+        World loop_world = make_world(0);
+        CHECK(!loop_engine.run_scenario_start(loop_world, loop_error));
+        CHECK(loop_error.find("budget") != std::string::npos);
+        std::error_code ec;
+        std::filesystem::remove(loop_path, ec);
     }
 
     const World first = make_world();

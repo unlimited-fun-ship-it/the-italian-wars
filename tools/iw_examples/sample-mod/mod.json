@@ -4,13 +4,24 @@
   "title": "Sample Content Pack",
   "version": "0.1.0",
   "engine_version": ">=1.0.0 <2.0.0",
-  "description": "A validation example for the planned content-pack loader. It contains no game data yet.",
-  "authors": ["The Italian Wars contributors"],
+  "description": "A validation and scripting example for the mod loader. It ships the base scenario plus a tiny Squirrel event script.",
+  "authors": [
+    "The Italian Wars contributors"
+  ],
   "license": "CC BY-NC-SA 4.0",
   "dependencies": [],
-  "data": ["data"],
-  "assets": ["assets"],
-  "scripts": ["scripts"],
-  "provenance": {"assets": "No third-party assets; this is a manifest example."},
-  "experimental": true
+  "data": [
+    "data"
+  ],
+  "assets": [
+    "assets"
+  ],
+  "scripts": [
+    "scripts"
+  ],
+  "provenance": {
+    "assets": "No third-party assets; this is a manifest example."
+  },
+  "experimental": true,
+  "script_api": 1
 }

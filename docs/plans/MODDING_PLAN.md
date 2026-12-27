@@ -27,7 +27,9 @@ Three kinds of modification, in order of support:
 
 ## 2. Current mod route (v1.10.0)
 
-**Phase 1 (v1.12.0):** scenario metadata and the four powers' names, army names, seats, colours, capitals, starting strengths/province counts, taglines, year and starting treasury are now data in `assets/data/italy_1508.json`; run another file with `--scenario <path>`, and validate it with `iwmod validate-scenario`. **Phase 3B (v1.19.0):** multiple mods: every mod ships a complete scenario; dependencies/load_after/load_before determine order; the last-loaded scenario wins; asset overlays layer in order. Dependencies auto-load from sibling folders or `mods/<id>`. Scripts/save metadata remain future work.
+**Phase 1 (v1.12.0):** scenario metadata and the four powers' names, army names, seats, colours, capitals, starting strengths/province counts, taglines, year and starting treasury are now data in `assets/data/italy_1508.json`; run another file with `--scenario <path>`, and validate it with `iwmod validate-scenario`. **Phase 3C (v1.20.0):** Squirrel 3.2 core (MIT) event scripts: `scripts` in the manifest, `script_api` 1, `on_scenario_start`/`on_turn_end`, read queries, `send_message`/`add_treasury`, no stdlib, 200k step budget, no script state in saves yet. See [docs/SCRIPTING.md](../SCRIPTING.md).
+
+**Phase 3B (v1.19.0):** multiple mods: every mod ships a complete scenario; dependencies/load_after/load_before determine order; the last-loaded scenario wins; asset overlays layer in order. Dependencies auto-load from sibling folders or `mods/<id>`. Scripts/save metadata remain future work.
 
 **Phase 3B (v1.18.0):** a mod's `assets/` files overlay base fonts/UI/audio per file (mod first, base fallback); `--mod` log reports overlay active. Dependencies/load order/scripts/save metadata remain future work.
 

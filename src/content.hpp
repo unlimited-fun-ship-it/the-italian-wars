@@ -135,9 +135,11 @@ struct ModManifest {
     std::string scenario_path;
     std::vector<std::string> data_paths;
     std::vector<std::string> asset_paths;
+    std::vector<std::string> script_paths;
     std::vector<std::string> dependencies;
     std::vector<std::string> load_after;
     std::vector<std::string> load_before;
+    int script_api = 1;
     bool experimental = false;
 };
 

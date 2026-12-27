@@ -8,8 +8,16 @@ Validate it with:
 python3 tools/iwmod.py validate-mod tools/iw_examples/sample-mod
 ```
 
-Run it as a data-only mod (Phase 3A; assets/scripts are not loaded yet):
+Run it as a mod (data, per-file assets and Squirrel API 1 scripts):
 
 ```sh
 python3 tools/iwmod.py run -- --mod tools/iw_examples/sample-mod
 ```
+
+Scripts are in `scripts/events.nut`; check them with:
+
+```sh
+python3 tools/iwmod.py script-check --mod tools/iw_examples/sample-mod
+```
+
+See [docs/SCRIPTING.md](../../../docs/SCRIPTING.md).

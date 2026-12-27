@@ -2,6 +2,16 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — Phase 3C Squirrel scripting (v1.20.0, branch `night/phase-3c-squirrel`)
+
+- User decided on Squirrel (like REX) instead of declarative-only/Lua; no C ABI/DLL injection. Vendored Squirrel 3.2 core (MIT) under `third_party/squirrel` (core only; no sqstdlib). Local documented patch adds `_abortrequested`, `sq_abortvm`, `_steps_remaining`, `sq_setexecutionbudget`; Execute loop enforces instruction budget; line debug hook also abortable.
+- Added `ScriptEngine` (`src/scripting.*`): initialize VM + register API; load `.nut` scripts from mod `scripts` paths; compile from memory; hooks; step budget (200k) per load/hook; catches compile/runtime errors. API 1: hooks `on_scenario_start`/`on_turn_end`; queries get_api_version/get_turn/get_year/get_season/get_season_name/get_player_faction/get_result/get_faction_count/get_province_count/get_faction_name/get_faction_treasury/get_faction_income/get_faction_province_count/get_faction_army_count/get_province_name/get_province_settlement/get_province_owner/get_province_garrison; actions send_message/add_treasury. No file/IO/system/network/clock; no RNG. Script state not saved; hooks not run on load.
+- Manifest: `script_paths`, optional `script_api` (must be 1); sample/new-mod include script_api and sample events.nut; tools validate/warn.
+- Main: `--check-scripts` compiles and exits; `--mod` repeatable as before; `ScriptEngine` loaded before window; scenario-start after make_world/restart; turn-end after play_turn before toast. `--check-scripts` also available via `iwmod script-check --mod`.
+- Tests: 3/3 C++ (API queries/actions, missing hook no-op, sandbox `file` absent, infinite loop budget abort, compile errors? runtime), 10/10 tools, GUI self-test. Manual Xvfb sample mod: end-turn toast "Sample mod: the first full turn has ended. (+7 more)" (`docs/screenshots/script-event.png`); `script-check` works on sample and new-mod scaffold.
+- Limits: two hooks/two actions; no persistent script/event flags; no AI/diplomacy scripting; API 1 WIP; save v8 unchanged, WIP save policy.
+- Release steps: docs/version, audit, package, tag/release v1.20.0, installed update, CI, Discussion.
+
 ## 2026-12-27 — Phase 3B load order/dependencies (v1.19.0, branch `night/phase-3b-load-order`)
 
 - User chose option 1: full-scenario mods, **last loaded scenario wins**; dependencies/load order for assets and scenario precedence.

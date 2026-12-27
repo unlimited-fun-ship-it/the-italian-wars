@@ -573,6 +573,17 @@ def cmd_package(args) -> int:
     return 0
 
 
+def cmd_script_check(args) -> int:
+    exe = ROOT / "build-release" / "italian-wars"
+    if not exe.exists():
+        print("Linux game not built; run: iwmod.py build --target linux")
+        return 1
+    cmd = [str(exe), "--check-scripts"]
+    for mod in args.mods:
+        cmd += ["--mod", mod]
+    return subprocess.call(cmd, cwd=str(ROOT))
+
+
 def cmd_run(args) -> int:
     exe = ROOT / "build-release" / "italian-wars"
     if not exe.exists():
@@ -637,13 +648,14 @@ def _mod_manifest(slug: str, title: str, version: str) -> dict:
         "title": title,
         "version": "0.1.0",
         "engine_version": f">={version} <2.0.0",
-        "description": "A new The Italian Wars mod. Engine content loading is planned; see docs/plans/MODDING_PLAN.md.",
+        "description": "A new The Italian Wars mod. Edit data/scenario.json, assets/ and scripts/ (Squirrel API 1).",
         "authors": [],
         "license": "CC BY-NC-SA 4.0",
         "dependencies": [],
         "data": ["data"],
         "assets": ["assets"],
         "scripts": ["scripts"],
+        "script_api": 1,
         "provenance": {"assets": "Describe the source/licence of each asset here."},
         "experimental": True,
     }
@@ -672,13 +684,17 @@ def scaffold_mod(root: Path, slug: str, title: str, version: str | None = None) 
         "# Assets\n\nOnly original, open-licence or otherwise legally usable assets. Files here overlay the base "
         "fonts/UI/audio per file (assets/fonts, assets/ui, assets/audio). Record provenance in mod.json. "
         "No Total War/REX/M2EX assets.\n", encoding="utf-8")
+    sample_events = ROOT / "tools" / "iw_examples" / "sample-mod" / "scripts" / "events.nut"
+    if sample_events.is_file():
+        shutil.copy2(sample_events, mod / "scripts" / "events.nut")
     (mod / "scripts" / "README.md").write_text(
-        "# Scripts\n\nScripting is planned; not loaded yet.\n", encoding="utf-8")
+        "# Scripts\n\nSquirrel event scripts (.nut) live here. API 1 hooks: on_scenario_start(), on_turn_end(). "
+        "See docs/SCRIPTING.md. Script state is not saved; derive behavior from game state.\n", encoding="utf-8")
     (mod / "README.md").write_text(
         f"# {title}\n\nMod id: `{slug}`\n\nThis scaffold was created by `tools/iwmod.py new-mod`. "
         "Validate it with `python3 tools/iwmod.py validate-mod mods/{slug}` and run it with "
         "`python3 tools/iwmod.py run -- --mod mods/{slug}` (Phase 3A/3B: data/scenario.json, the assets/ "
-        "overlay and dependency load order are supported; scripts are not loaded yet). See docs/plans/MODDING_PLAN.md.\n", encoding="utf-8")
+        "overlay, dependency load order and Squirrel scripts (API 1) are supported). See docs/plans/MODDING_PLAN.md and docs/SCRIPTING.md.\n", encoding="utf-8")
     return mod
 
 
@@ -689,7 +705,7 @@ def cmd_new_mod(args) -> int:
         print(f"new-mod: {exc}")
         return 1
     print(f"Created mod scaffold: {mod}")
-    print("Note: mod data, asset overlay and dependency load order are available (--mod); scripts are not loaded yet.")
+    print("Note: mod data, asset overlay, dependency load order and Squirrel scripts (API 1) are available (--mod).")
     print(f"Next: python3 tools/iwmod.py validate-mod {mod.relative_to(ROOT)}")
     print(f"      python3 tools/iwmod.py run -- --mod {mod.relative_to(ROOT)}")
     return 0
@@ -757,6 +773,9 @@ def validate_mod(manifest_path: Path, engine_version: str | None = None) -> dict
         ok, message = engine_version_ok(manifest["engine_version"], engine_version)
         if not ok:
             errors.append("engine_version: " + message)
+    script_api = manifest.get("script_api", 1)
+    if not isinstance(script_api, int) or isinstance(script_api, bool) or script_api != 1:
+        errors.append("script_api must be 1 (the current Squirrel API)")
     for field in ("data", "assets", "scripts"):
         values = manifest.get(field, [])
         if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
@@ -778,6 +797,8 @@ def validate_mod(manifest_path: Path, engine_version: str | None = None) -> dict
         errors.append("license must be declared")
     if manifest.get("experimental") is True:
         warnings.append("mod is marked experimental")
+    if manifest.get("scripts") and manifest.get("script_api", 1) == 1:
+        warnings.append("scripts are loaded with Squirrel API 1 (on_scenario_start/on_turn_end); script state is not saved")
     if manifest.get("dependencies"):
         warnings.append("dependencies are ordered by the engine; pass them with --mod or place them in sibling folders (or mods/<id>) so they can be found")
     data_dir = mod_dir / "data"
@@ -1050,9 +1071,10 @@ def cmd_validate_scenario(args) -> int:
 def cmd_capabilities(args) -> int:
     info = {
         "tool": "iwmod", "version": version_from_cmake(), "repo": str(ROOT),
-        "commands": ["doctor", "status", "configure", "build", "test", "package", "run",
+        "commands": ["doctor", "status", "configure", "build", "test", "package", "run", "script-check",
                      "inspect-save", "storage", "new-mod", "validate-mod", "validate-scenario", "gui", "capabilities"],
         "save_versions": list(SAVE_VERSIONS),
+        "script_api": 1,
         "exit_codes": {"0": "success", "1": "failure / invalid input", "2": "usage error"},
         "json_commands": ["doctor", "status", "storage", "inspect-save", "validate-mod", "validate-scenario", "capabilities"],
         "tools": {"cli": str(TOOLS / "iwmod.py"), "gui": str(TOOLS / "iwmod_gui.py"),
@@ -1103,6 +1125,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--skip-tests", action="store_true")
     p.add_argument("--jobs", type=int, default=0)
     p.set_defaults(func=cmd_package)
+    p = sub.add_parser("script-check", help="compile/validate Squirrel scripts for the given mods (no window)")
+    p.add_argument("--mod", dest="mods", action="append", default=[], help="mod folder (repeatable, in load order)")
+    p.set_defaults(func=cmd_script_check)
     p = sub.add_parser("run", help="run the built Linux game")
     p.add_argument("extra", nargs=argparse.REMAINDER)
     p.set_defaults(func=cmd_run)

@@ -279,8 +279,15 @@ bool load_mod_manifest(const std::string& mod_dir, ModManifest& out, std::string
             target.push_back(entry.get<std::string>());
         }
     }
-    for (const char* key : {"data", "assets"}) {
-        if (!root.contains(key) || !root[key].is_array()) {
+    for (const char* key : {"data", "assets", "scripts"}) {
+        if (!root.contains(key)) {
+            if (key == std::string("scripts")) {
+                continue;  // scripts are optional
+            }
+            error = std::string("mod.json: missing or non-array field '") + key + "'";
+            return false;
+        }
+        if (!root[key].is_array()) {
             error = std::string("mod.json: missing or non-array field '") + key + "'";
             return false;
         }
@@ -291,9 +298,22 @@ bool load_mod_manifest(const std::string& mod_dir, ModManifest& out, std::string
             }
             if (key == std::string("data")) {
                 manifest.data_paths.push_back(entry.get<std::string>());
-            } else {
+            } else if (key == std::string("assets")) {
                 manifest.asset_paths.push_back(entry.get<std::string>());
+            } else {
+                manifest.script_paths.push_back(entry.get<std::string>());
             }
+        }
+    }
+    if (root.contains("script_api")) {
+        if (!root["script_api"].is_number_integer()) {
+            error = "mod.json: script_api must be an integer";
+            return false;
+        }
+        manifest.script_api = root["script_api"].get<int>();
+        if (manifest.script_api != 1) {
+            error = "mod.json: script_api " + std::to_string(manifest.script_api) + " is not supported (engine script API is 1)";
+            return false;
         }
     }
     manifest.experimental = root.value("experimental", false);

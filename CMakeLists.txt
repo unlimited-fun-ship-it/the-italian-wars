@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(italian-wars VERSION 1.19.0 LANGUAGES CXX)
+project(italian-wars VERSION 1.20.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,7 +16,33 @@ else()
     set(ITALIAN_WARS_VERSION_STRING "${PROJECT_VERSION}")
 endif()
 
-add_library(italian_wars_core STATIC src/world.cpp src/battle.cpp src/updater.cpp src/family.cpp src/content.cpp)
+set(ITALIAN_WARS_SQUIRREL_SOURCES
+    third_party/squirrel/squirrel/sqapi.cpp
+    third_party/squirrel/squirrel/sqbaselib.cpp
+    third_party/squirrel/squirrel/sqclass.cpp
+    third_party/squirrel/squirrel/sqcompiler.cpp
+    third_party/squirrel/squirrel/sqdebug.cpp
+    third_party/squirrel/squirrel/sqfuncstate.cpp
+    third_party/squirrel/squirrel/sqlexer.cpp
+    third_party/squirrel/squirrel/sqmem.cpp
+    third_party/squirrel/squirrel/sqobject.cpp
+    third_party/squirrel/squirrel/sqstate.cpp
+    third_party/squirrel/squirrel/sqtable.cpp
+    third_party/squirrel/squirrel/sqvm.cpp
+)
+add_library(italian_wars_squirrel STATIC ${ITALIAN_WARS_SQUIRREL_SOURCES})
+target_include_directories(italian_wars_squirrel PUBLIC "${CMAKE_SOURCE_DIR}/third_party/squirrel/include")
+target_include_directories(italian_wars_squirrel PRIVATE "${CMAKE_SOURCE_DIR}/third_party/squirrel/squirrel")
+set_target_properties(italian_wars_squirrel PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+    target_compile_definitions(italian_wars_squirrel PUBLIC _SQ64)
+endif()
+if(NOT MSVC)
+    target_compile_options(italian_wars_squirrel PRIVATE -w)
+endif()
+
+add_library(italian_wars_core STATIC src/world.cpp src/battle.cpp src/updater.cpp src/family.cpp src/content.cpp src/scripting.cpp)
+target_link_libraries(italian_wars_core PUBLIC italian_wars_squirrel)
 target_include_directories(italian_wars_core PUBLIC "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/third_party")
 target_compile_options(italian_wars_core PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(italian_wars_core PUBLIC ITALIAN_WARS_VERSION="${ITALIAN_WARS_VERSION_STRING}")
