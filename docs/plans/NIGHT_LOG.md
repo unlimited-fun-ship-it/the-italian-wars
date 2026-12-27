@@ -9,7 +9,8 @@ Running record of the 2026-12-26/27 night shift (user going to bed; work continu
 - `resolve_asset_file(base, overlay_roots, relative)` layers overlays in reverse load order (later wins, base fallback); main `g_mod_asset_roots` vector. `--mod` is repeatable; main resolves chain, builds asset roots, loads the last mod's scenario, logs `loaded N mod(s) [a -> b]; scenario from 'b'; asset overlays: M`.
 - Tests: C++ dependency auto-discovery, selected order, topological reorder, load_before, missing dependency, cycle; layered asset precedence/fallback. 3/3 C++ + 10/10 tools + GUI self-test. Manual Xvfb with `/tmp/mods/lib` + `/tmp/mods/total` (only `total` passed; lib auto-discovered): `[lib -> total]`, year 1530/Total France scenario from total, horse crest from lib asset and wood background from total asset (`docs/screenshots/mod-load-order.png`).
 - Limits: scripts/save metadata still future; each mod needs a complete scenario; missing load_after/load_before hints are ignored. Save v8 unchanged; WIP save policy.
-- Release steps: docs/version, audit, package, tag/release v1.19.0, installed update, CI, Discussion.
+- Released **v1.19.0** (commit 0019212): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.19.0 — source/Linux/Windows archives + SHA256SUMS; CI green on branch/main/tag; installed copy auto-updated and verified `/tmp/mods/total` loads `[lib -> total]` with 2 asset overlays; Windows zip staged; Discussion updated. Share audit: same three pre-existing public upstream e-mail findings.
+- Next: scripting and save metadata. Scripting scope/language/sandbox needs a user decision before implementation; save metadata can be done without it.
 
 ## 2026-12-27 — Phase 3B mod asset overlay (v1.18.0, branch `night/phase-3b-asset-overlay`)
 
