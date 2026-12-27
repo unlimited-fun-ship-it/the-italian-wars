@@ -1,6 +1,6 @@
 # Sieges
 
-The Italian Wars has a two-slice siege system: **bombardment** (a one-season action) and **persistent siege investment** (a standing army that presses the province each season until it surrenders or is relieved). **v1.26.0 makes siege and bombardment tile-aware:** an army can bombard or invest only from a tile **four-neighbour adjacent** to the target province's settlement tile (`army_adjacent_to_settlement`). The old province-adjacency rule is gone. Walls, starvation, surrender, the `Siege: <province>` panel line and the save field remain. **v1.27.0 adds AI siege use:** an AI army adjacent to a walled enemy settlement it is not strong enough to assault invests it; the AI still never bombards.
+The Italian Wars has a two-slice siege system: **bombardment** (a one-season action) and **persistent siege investment** (a standing army that presses the province each season until it surrenders or is relieved). **v1.26.0 makes siege and bombardment tile-aware:** an army can bombard or invest only from a tile **four-neighbour adjacent** to the target province's settlement tile (`army_adjacent_to_settlement`). The old province-adjacency rule is gone. Walls, starvation, surrender, the `Siege: <province>` panel line and the save field remain. **v1.27.0 adds AI siege use:** an AI army adjacent to a walled enemy settlement it is not strong enough to assault invests it only when it can finish a blocking owner defender after the Walls fall; otherwise it stops/waits. The AI still never bombards.
 
 ## Tile adjacency and modal
 
