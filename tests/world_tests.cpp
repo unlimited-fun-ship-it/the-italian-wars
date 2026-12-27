@@ -1951,6 +1951,75 @@ int main() {
         CHECK(loaded.armies[0].province == save_world.armies[0].province);
     }
 
+    // AI field attack: an AI army next to a player army in the field queues a
+    // field defense (not a settlement defense); auto-resolving it is a field
+    // battle and never changes province ownership.
+    {
+        World field_world = make_world();
+        int venice_army = -1;
+        for (int i = 0; i < static_cast<int>(field_world.armies.size()); ++i) {
+            if (field_world.armies[static_cast<std::size_t>(i)].faction == 1) {
+                venice_army = i;
+                break;
+            }
+        }
+        CHECK(venice_army >= 0);
+        const Army& venice_army_ref = field_world.armies[static_cast<std::size_t>(venice_army)];
+        int field_x = -1;
+        int field_z = -1;
+        for (int radius = 1; radius <= 3 && field_x < 0; ++radius) {
+            for (int dx = -radius; dx <= radius && field_x < 0; ++dx) {
+                for (int dz = -radius; dz <= radius && field_x < 0; ++dz) {
+                    const int nx = venice_army_ref.tile_x + dx;
+                    const int nz = venice_army_ref.tile_z + dz;
+                    const int np = province_at_tile(field_world, nx, nz);
+                    if (np < 0 || tile_occupied(field_world, nx, nz) || nx == settlement_tile_x(field_world, np) ||
+                        nz == settlement_tile_z(field_world, np)) {
+                        continue;
+                    }
+                    // Must be reachable by the AI in one season (and pathable).
+                    if (tile_path(field_world, venice_army_ref.tile_x, venice_army_ref.tile_z, nx, nz, 12,
+                                  venice_army).empty()) {
+                        continue;
+                    }
+                    field_x = nx;
+                    field_z = nz;
+                }
+            }
+        }
+        CHECK(field_x >= 0 && field_z >= 0);
+        Army& player_field = field_world.armies[0];
+        player_field.strength = 2;
+        player_field.companies = default_composition(2, field_world.company_defs);
+        place_army_on_tile(field_world, player_field, field_x, field_z);
+        field_world.armies[static_cast<std::size_t>(venice_army)].strength = 12;
+        field_world.armies[static_cast<std::size_t>(venice_army)].companies =
+            default_composition(12, field_world.company_defs);
+        field_world.armies[static_cast<std::size_t>(venice_army)].movement = 12;
+        run_ai_turn(field_world, true);
+        bool queued_field_defense = false;
+        PendingDefense defense;
+        for (const PendingDefense& candidate : field_world.pending_defenses) {
+            if (candidate.field && candidate.defender_army == 0) {
+                queued_field_defense = true;
+                defense = candidate;
+                break;
+            }
+        }
+        CHECK(queued_field_defense);
+        if (queued_field_defense) {
+            const int old_owner = field_world.provinces[static_cast<std::size_t>(player_field.province)].owner;
+            const int player_province = player_field.province;
+            const std::string message =
+                resolve_field_battle(field_world, defense.attacker, defense.defender_army);
+            CHECK(!message.empty());
+            CHECK(field_world.provinces[static_cast<std::size_t>(player_province)].owner == old_owner);
+            CHECK(field_world.armies[0].strength == 0);
+            CHECK(field_world.armies[static_cast<std::size_t>(defense.attacker)].tile_x == field_x);
+            CHECK(field_world.armies[static_cast<std::size_t>(defense.attacker)].tile_z == field_z);
+        }
+    }
+
     // Malformed saves are rejected rather than partially applied.
     // Malformed saves are rejected rather than partially applied.
     {

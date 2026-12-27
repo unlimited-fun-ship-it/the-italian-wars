@@ -2129,8 +2129,15 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
             if (army.strength <= 0 || army.movement <= 0) {
                 continue;
             }
-            // Tile AI: find the nearest enemy settlement reachable by land.
+            // Tile AI: choose the nearest reachable enemy settlement or enemy
+            // field army. Field armies standing on a settlement tile are
+            // handled by the settlement target (moving there is a province
+            // attack, not a field battle).
             int target_province = -1;
+            int target_army = -1;
+            int target_x = -1;
+            int target_z = -1;
+            bool target_field = false;
             std::vector<std::pair<int, int>> best_path;
             for (const Province& province : world.provinces) {
                 if (province.owner == faction) {
@@ -2145,22 +2152,58 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
                 }
                 if (target_province < 0 || path.size() < best_path.size()) {
                     target_province = province.id;
+                    target_army = -1;
+                    target_x = sx;
+                    target_z = sz;
+                    target_field = false;
+                    best_path = path;
+                }
+            }
+            for (int other_index = 0; other_index < static_cast<int>(world.armies.size()); ++other_index) {
+                if (other_index == army_index) {
+                    continue;
+                }
+                const Army& other = world.armies[static_cast<std::size_t>(other_index)];
+                if (other.strength <= 0 || other.faction == army.faction) {
+                    continue;
+                }
+                const int other_province = province_at_tile(world, other.tile_x, other.tile_z);
+                if (other_province < 0 || other.tile_x == settlement_tile_x(world, other_province) ||
+                    other.tile_z == settlement_tile_z(world, other_province)) {
+                    continue;
+                }
+                const std::vector<std::pair<int, int>> path =
+                    tile_path(world, army.tile_x, army.tile_z, other.tile_x, other.tile_z, 100000, army_index);
+                if (path.empty()) {
+                    continue;
+                }
+                if (target_province < 0 || path.size() < best_path.size()) {
+                    target_province = other_province;
+                    target_army = other_index;
+                    target_x = other.tile_x;
+                    target_z = other.tile_z;
+                    target_field = true;
                     best_path = path;
                 }
             }
             if (target_province < 0 || best_path.size() < 2) {
                 continue;
             }
-            const int target_x = settlement_tile_x(world, target_province);
-            const int target_z = settlement_tile_z(world, target_province);
             const int steps = static_cast<int>(best_path.size()) - 1;
-            const int defense = defense_strength_at_tile(world, target_province, target_x, target_z);
-            const bool strong_enough = army.strength * 10 >= defense * 7;
+            const int defense = target_field
+                ? world.armies[static_cast<std::size_t>(target_army)].strength
+                : defense_strength_at_tile(world, target_province, target_x, target_z);
+            const bool strong_enough = target_field ? army.strength * 10 >= defense * 9
+                                                     : army.strength * 10 >= defense * 7;
             if (steps <= army.movement && strong_enough) {
-                if (world.provinces[static_cast<std::size_t>(target_province)].owner == world.player_faction &&
-                    defer_player_attacks) {
+                const bool player_target = target_field
+                    ? world.armies[static_cast<std::size_t>(target_army)].faction == world.player_faction
+                    : world.provinces[static_cast<std::size_t>(target_province)].owner == world.player_faction;
+                if (player_target && defer_player_attacks) {
                     PendingDefense pending;
+                    pending.field = target_field;
                     pending.attacker = army_index;
+                    pending.defender_army = target_field ? target_army : -1;
                     pending.province = target_province;
                     pending.tile_x = target_x;
                     pending.tile_z = target_z;
@@ -2178,7 +2221,7 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
                 int advance = std::min(army.movement, steps);
                 if (advance >= steps) {
                     // Not strong enough to attack: stop on the approach, never
-                    // step onto the settlement tile and trigger an unintended
+                    // step onto the target tile and trigger an unintended
                     // attack.
                     advance = std::max(0, steps - 1);
                 }

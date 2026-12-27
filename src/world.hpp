@@ -142,7 +142,9 @@ constexpr int kMaxArmyStrength = 14;
 constexpr int kMaxArmies = 4;  // living field armies per faction
 
 struct PendingDefense {
+    bool field = false;          // true = field defense; false = settlement defense
     int attacker = -1;
+    int defender_army = -1;      // field defense: the player army attacked
     int province = -1;
     int tile_x = -1;
     int tile_z = -1;
