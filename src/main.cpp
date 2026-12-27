@@ -3078,9 +3078,10 @@ bool run_defense_prompt(const World& world, const PendingDefense& pending, bool&
                                     Fade(to_color(world.factions[static_cast<std::size_t>(enemy.faction)].color), 0.85f));
         }
         if (defender_character != nullptr) {
+            const int portrait_faction = defender != nullptr ? defender->faction : target.owner;
             draw_character_portrait(*defender_character,
                                     Rectangle{panel.x + panel.width - 108.0f, panel.y + 108.0f, 66.0f, 84.0f},
-                                    Fade(to_color(world.factions[static_cast<std::size_t>(target.owner)].color), 0.85f));
+                                    Fade(to_color(world.factions[static_cast<std::size_t>(portrait_faction)].color), 0.85f));
         }
         draw_text_centered(g_fonts.sans,
                            pending.field ? "The enemy army is attacking your army in the field. Fight it or let the captains settle it."
@@ -3119,8 +3120,18 @@ std::string run_defense_phase(World& world) {
         }
         if (defense.field) {
             if (defense.defender_army < 0 || defense.defender_army >= static_cast<int>(world.armies.size()) ||
+                defense.defender_army == defense.attacker ||
                 world.armies[static_cast<std::size_t>(defense.defender_army)].strength <= 0 ||
-                world.armies[static_cast<std::size_t>(defense.defender_army)].faction != world.player_faction) {
+                world.armies[static_cast<std::size_t>(defense.defender_army)].faction != world.player_faction ||
+                world.armies[static_cast<std::size_t>(defense.attacker)].faction == world.player_faction) {
+                continue;
+            }
+            const Army& defender = world.armies[static_cast<std::size_t>(defense.defender_army)];
+            const int defender_province = province_at_tile(world, defense.tile_x, defense.tile_z);
+            if (defender_province < 0 || defender.tile_x != defense.tile_x || defender.tile_z != defense.tile_z ||
+                defender_province != defense.province ||
+                (defense.tile_x == settlement_tile_x(world, defender_province) &&
+                 defense.tile_z == settlement_tile_z(world, defender_province))) {
                 continue;
             }
         } else if (world.provinces[static_cast<std::size_t>(defense.province)].owner != world.player_faction) {

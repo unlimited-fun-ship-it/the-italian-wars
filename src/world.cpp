@@ -2168,8 +2168,8 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
                     continue;
                 }
                 const int other_province = province_at_tile(world, other.tile_x, other.tile_z);
-                if (other_province < 0 || other.tile_x == settlement_tile_x(world, other_province) ||
-                    other.tile_z == settlement_tile_z(world, other_province)) {
+                if (other_province < 0 || (other.tile_x == settlement_tile_x(world, other_province) &&
+                                           other.tile_z == settlement_tile_z(world, other_province))) {
                     continue;
                 }
                 const std::vector<std::pair<int, int>> path =

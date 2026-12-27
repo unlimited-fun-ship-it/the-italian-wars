@@ -1951,6 +1951,57 @@ int main() {
         CHECK(loaded.armies[0].province == save_world.armies[0].province);
     }
 
+    // Regression: a field army on a non-settlement tile that shares only its
+    // x or only its z coordinate with the settlement tile is still a field
+    // target (the settlement-tile exclusion must require both coordinates).
+    {
+        World w = make_world();
+        const int venice_army = army_at(w, w.factions[1].capital_province, 1);
+        CHECK(venice_army >= 0);
+        const int vp = w.factions[1].capital_province;
+        const int sx = settlement_tile_x(w, vp);
+        const int sz = settlement_tile_z(w, vp);
+        const Army& va = w.armies[static_cast<std::size_t>(venice_army)];
+        int fx = -1;
+        int fz = -1;
+        for (int radius = 1; radius <= 8 && fx < 0; ++radius) {
+            for (int dx = -radius; dx <= radius && fx < 0; ++dx) {
+                for (int dz = -radius; dz <= radius && fx < 0; ++dz) {
+                    const int nx = sx + dx;
+                    const int nz = sz + dz;
+                    if (!(nx == sx || nz == sz) || (nx == sx && nz == sz)) {
+                        continue;
+                    }
+                    const int np = province_at_tile(w, nx, nz);
+                    if (np != vp || tile_occupied(w, nx, nz) ||
+                        (nx == settlement_tile_x(w, np) && nz == settlement_tile_z(w, np))) {
+                        continue;
+                    }
+                    if (tile_path(w, va.tile_x, va.tile_z, nx, nz, 12, venice_army).empty()) {
+                        continue;
+                    }
+                    fx = nx;
+                    fz = nz;
+                }
+            }
+        }
+        CHECK(fx >= 0 && fz >= 0);
+        w.armies[0].strength = 2;
+        w.armies[0].companies = default_composition(2, w.company_defs);
+        place_army_on_tile(w, w.armies[0], fx, fz);
+        w.armies[static_cast<std::size_t>(venice_army)].strength = 12;
+        w.armies[static_cast<std::size_t>(venice_army)].companies = default_composition(12, w.company_defs);
+        w.armies[static_cast<std::size_t>(venice_army)].movement = 12;
+        run_ai_turn(w, true);
+        bool queued = false;
+        for (const PendingDefense& p : w.pending_defenses) {
+            if (p.field && p.defender_army == 0) {
+                queued = true;
+            }
+        }
+        CHECK(queued);
+    }
+
     // AI field attack: an AI army next to a player army in the field queues a
     // field defense (not a settlement defense); auto-resolving it is a field
     // battle and never changes province ownership.
@@ -1973,8 +2024,8 @@ int main() {
                     const int nx = venice_army_ref.tile_x + dx;
                     const int nz = venice_army_ref.tile_z + dz;
                     const int np = province_at_tile(field_world, nx, nz);
-                    if (np < 0 || tile_occupied(field_world, nx, nz) || nx == settlement_tile_x(field_world, np) ||
-                        nz == settlement_tile_z(field_world, np)) {
+                    if (np < 0 || tile_occupied(field_world, nx, nz) ||
+                        (nx == settlement_tile_x(field_world, np) && nz == settlement_tile_z(field_world, np))) {
                         continue;
                     }
                     // Must be reachable by the AI in one season (and pathable).
@@ -1988,10 +2039,10 @@ int main() {
             }
         }
         CHECK(field_x >= 0 && field_z >= 0);
-        Army& player_field = field_world.armies[0];
-        player_field.strength = 2;
-        player_field.companies = default_composition(2, field_world.company_defs);
-        place_army_on_tile(field_world, player_field, field_x, field_z);
+        field_world.armies[0].strength = 2;
+        field_world.armies[0].companies = default_composition(2, field_world.company_defs);
+        place_army_on_tile(field_world, field_world.armies[0], field_x, field_z);
+        const int player_field_province = field_world.armies[0].province;
         field_world.armies[static_cast<std::size_t>(venice_army)].strength = 12;
         field_world.armies[static_cast<std::size_t>(venice_army)].companies =
             default_composition(12, field_world.company_defs);
@@ -2008,12 +2059,11 @@ int main() {
         }
         CHECK(queued_field_defense);
         if (queued_field_defense) {
-            const int old_owner = field_world.provinces[static_cast<std::size_t>(player_field.province)].owner;
-            const int player_province = player_field.province;
+            const int old_owner = field_world.provinces[static_cast<std::size_t>(player_field_province)].owner;
             const std::string message =
                 resolve_field_battle(field_world, defense.attacker, defense.defender_army);
             CHECK(!message.empty());
-            CHECK(field_world.provinces[static_cast<std::size_t>(player_province)].owner == old_owner);
+            CHECK(field_world.provinces[static_cast<std::size_t>(player_field_province)].owner == old_owner);
             CHECK(field_world.armies[0].strength == 0);
             CHECK(field_world.armies[static_cast<std::size_t>(defense.attacker)].tile_x == field_x);
             CHECK(field_world.armies[static_cast<std::size_t>(defense.attacker)].tile_z == field_z);
