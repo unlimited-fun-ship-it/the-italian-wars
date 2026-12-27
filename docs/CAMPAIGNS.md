@@ -44,7 +44,7 @@ There is **no registry or index file**: adding a campaign means adding a JSON fi
 
 The **id** is the stable selection and save key: **1–64 characters** of letters, digits, `_`, `-` or `.`, with no spaces or control characters. The **title** is display text, **1–80 characters**, with no pipes or control characters. The C++ parser and validator enforce both rules (the schema records the id pattern and title length), so the save `campaign <id>` token is always safe. The id need not match the filename; the filename only affects load order within a directory.
 
-A mod's campaigns are discovered only when that mod is active in the resolved `--mod` chain. Mods still need their required `data/scenario.json` because the manifest rule is unchanged — see [Mods and campaigns](#mods-and-campaigns).
+A mod's campaigns are discovered only when that mod is active in the resolved `--mod` chain. From v1.33.0 a mod no longer needs a `data/scenario.json`: campaign-only mods (campaigns only), patch-only mods and mixed mods are valid — see [Mods and campaigns](#mods-and-campaigns).
 
 ## 3. Selecting a campaign
 
@@ -58,13 +58,13 @@ Use **`--campaign <id>`** at start-up:
 
 - The id is looked up in the registry from section 2 (base plus active mods). `--campaign` requires a following non-flag value; a missing or flag-like value (for example `--campaign --mod x`) exits with `CAMPAIGN: --campaign requires a campaign id.` Because of that rule, an id intended for `--campaign` should not begin with `-`, even though `-` is allowed inside an id.
 - `--campaign` and **`--scenario`** are mutually exclusive; using both exits with a `CAMPAIGN:` error.
-- `--campaign` may be combined with `--mod`: the mods' `data/campaigns/` files are discovered, and their assets/scripts remain active. Mods still need their required `data/scenario.json`; the selected campaign file, not the last mod scenario, supplies the world under `--campaign`. The mod log says `campaign selected by --campaign` instead of naming a mod scenario source in this case.
+- `--campaign` may be combined with `--mod`: the mods' `data/campaigns/` files are discovered, their assets/scripts remain active, and their `data/patches/*.json` are applied on top of the selected campaign. From v1.33.0 a mod does not need `data/scenario.json`; campaign-only and patch-only mods work here. The selected campaign file, not the last mod scenario, supplies the world under `--campaign`. The mod log says `campaign selected by --campaign` and the additive patch count instead of naming a mod scenario source.
 - An **unknown or invalid** id prints `CAMPAIGN: unknown or invalid campaign '<id>'. Available: ...` and exits without opening the window. The list is the discovered ids in registry order (base first).
-- Without `--campaign`, behaviour is unchanged: the base `italy_1508.json` is used, or the last-loaded mod's `data/scenario.json` under `--mod`, or the direct `--scenario <path>` file.
+- Without `--campaign`: the base `italy_1508.json` is used (plus active mods' patches), or the last-loaded full-scenario mod's `data/scenario.json` (plus all patches), or the direct `--scenario <path>` file (no mods/patches). Patch-only and campaign-only mods leave the base as the scenario.
 - `--scenario <path>` remains the direct-file escape hatch. It loads that file without discovery; its `id` must still satisfy the same 1–64 token rule and becomes the campaign identity used by a save made from it. `--scenario` cannot be combined with `--mod` or `--campaign`.
 - Victory, defeat and the rest of the campaign rules are unchanged by the selector.
 
-There is **no in-game campaign chooser**. The registry is used only for `--campaign` and its validation message; the start screen still lets you choose one of the four powers inside the already-selected campaign.
+There is **no in-game campaign chooser**. The registry is used only for `--campaign` and its validation message; the start screen still lets you choose one of the four powers inside the already-selected campaign. Active mods' additive patches apply after the campaign is selected; see [ADDONS.md](ADDONS.md).
 
 ## 4. The two shipped campaigns
 
@@ -99,7 +99,7 @@ It keeps the same four powers, twelve provinces, map, characters, building catal
 ## 5. Authoring a campaign
 
 1. Start from a complete existing scenario (for example the base file or `italy_1512`) and copy it.
-2. Put it in `assets/data/campaigns/<name>.json`, or in `data/campaigns/<name>.json` inside a mod that has its own required `data/scenario.json`.
+2. Put it in `assets/data/campaigns/<name>.json`, or in `data/campaigns/<name>.json` inside a mod. From v1.33.0 the mod may be campaign-only (no `data/scenario.json`); it still needs the required manifest `data` and `assets` arrays.
 3. Set a unique, stable **`id`** (1–64 letters/digits/`_`/`-`/`.`; no spaces/control), a display **`title`** (1–80 chars, no pipes/control), and the desired **`year`**, **`season`**, **`starting_treasury`**, starting strengths and content.
 4. Follow the **birth-year rule:** `year` must be at least every character's `birth_year`. With the base cast, that means 1502 or later; the example uses 1512. If you use a custom cast, either move the year forward or adjust the characters. Scenario load rejects a future birth with `character '<name>' was born in <year>, after the campaign year <year>`; the validator also reports it. Programmatic `make_world` clamps a future birth to the start year to keep generated saves loadable.
 5. Validate the file with the normal scenario validator, then run it with `--campaign` (or test the exact file with `--scenario` first):
@@ -109,7 +109,9 @@ python3 tools/iwmod.py validate-scenario assets/data/campaigns/italy_1512.json
 ./build/italian-wars --campaign italy_1512
 ```
 
-6. Keep the fixed frame: four powers, twelve provinces and the Italy map. The company catalogue is also part of the full scenario (1–16 types over four engine battle archetypes from v1.32.0; no per-campaign starting-company rosters beyond `default_share` and starting strength). A campaign file is a **full scenario**, not an additive patch; it does not inherit content from the base file. To vary content, include the full `building_types`, `characters`, `companies`, `traits`, `ancillaries`, `trait_rules` and `name_pools` sections you want.
+For a campaign inside a campaign-only mod (no standalone `data/scenario.json`), use `--check-scenario --mod <dir> --campaign <id>` as the merged check; `validate-scenario` remains for one complete file.
+
+6. Keep the fixed frame: four powers, twelve provinces and the Italy map. The company catalogue is also part of the full scenario (1–16 types over four engine battle archetypes from v1.32.0; no per-campaign starting-company rosters beyond `default_share` and starting strength). A campaign file is a **full scenario**, not an additive patch; it does not inherit content from the base file. To vary content, include the full `building_types`, `characters`, `companies`, `traits`, `ancillaries`, `trait_rules` and `name_pools` sections you want. From v1.33.0, active mods' `data/patches/*.json` can layer content on top of the selected campaign (there is no per-campaign patch file and no campaign-local inheritance beyond patches; see [ADDONS.md](ADDONS.md)).
 
 Useful rules: `id` and `title` must be non-empty strings; `year` is at least 1; `season` is 0–3. Character names, trait names and other fields keep all the v1.29/v1.30 rules and limits. The schema is [`tools/scenario.schema.json`](../tools/scenario.schema.json); the full content rules are in [CONTENT_MODDING.md](CONTENT_MODDING.md).
 
@@ -117,7 +119,9 @@ The campaign files are static data (not saved) and are included with the assets 
 
 ### Mods and campaigns
 
-A mod may add `data/campaigns/*.json`. Because a mod still needs `data/scenario.json` and a valid manifest, a **campaign-only mod is not yet possible**: the mod must remain a full scenario mod even if its intended entry point is one of its campaign files. Under `--campaign`, the chosen campaign supplies the scenario while the active mods still contribute campaign files, assets and scripts. Without `--campaign`, the old rule is unchanged: the last mod's `data/scenario.json` wins.
+A mod may add `data/campaigns/*.json`. From v1.33.0 a **campaign-only mod is possible**: the manifest needs at least one of `data/scenario.json`, `data/patches/*.json` or `data/campaigns/*.json` (the `data` and `assets` arrays are still required; `scripts` is optional), so a mod that only provides a campaign file is valid and its campaign appears in the `--campaign` registry when the mod is active.
+
+Under `--campaign`, the chosen campaign supplies the scenario, while active mods still contribute campaign files, patches, assets and scripts. A campaign-only mod selected with `--mod` alone does not auto-select its campaign: the base scenario loads (plus any patches), and the campaign is merely registered. Without `--campaign`, the scenario is the last-loaded full-scenario mod's `data/scenario.json` if any, otherwise the base file; all active patches apply in load order. A patch-only mod has no scenario and leaves the base (or campaign) selected. See [ADDONS.md](ADDONS.md) for the mod-type, patch-merge and `--check-scenario` details.
 
 ## 6. Campaign identity in saves
 
@@ -156,7 +160,7 @@ Campaign files use the same validator as any scenario:
 python3 tools/iwmod.py validate-scenario assets/data/campaigns/italy_1512.json
 ```
 
-Discovery itself is lenient (invalid files are skipped). Validation is strict and is the way to catch a broken campaign before it disappears from `--campaign`. The C++ parser and validator enforce the id/title and birth-year rules; the schema records the id pattern and title length. Campaign `.json` files under `assets/data/campaigns/` are covered by the tools test `test_campaign_files_validate` (both `italy_1508.json` and `italy_1512.json`); `test_invalid_campaign_fields` rejects a bad id, an over-long title and a future birth year.
+Discovery itself is lenient (invalid files are skipped). Validation is strict and is the way to catch a broken campaign before it disappears from `--campaign`. For a campaign in a campaign-only mod or with patches, use `./build/italian-wars --check-scenario --campaign <id> --mod <dir>`; `validate-scenario` still expects one complete campaign file and does not merge patches. Invalid patch/scenario loads print `SCENARIO: <error>` and exit 1 (no fallback) when patches are present, `--scenario` is explicit or `--check-scenario` is set; see [ADDONS.md](ADDONS.md). The C++ parser and validator enforce the id/title and birth-year rules; the schema records the id pattern and title length. Campaign `.json` files under `assets/data/campaigns/` are covered by the tools test `test_campaign_files_validate` (both `italy_1508.json` and `italy_1512.json`); `test_invalid_campaign_fields` rejects a bad id, an over-long title and a future birth year.
 
 Headless tests cover:
 
@@ -168,17 +172,17 @@ Headless tests cover:
 - A copy of the 1512 file with the year changed to 1494 is rejected at load with the "after the campaign year" error.
 - The tools campaign test validates both shipped campaign files, and `test_invalid_campaign_fields` rejects bad ids/titles/future births; `inspect-save` prints and parses the campaign line (the save summary includes it). Independently of the loader, programmatic `make_world` clamps a future birth year to the start year so a save built that way remains loadable.
 
-Verification for v1.31.0: **C++ 3/3**, **tools 12/12** (new `test_campaign_files_validate` and `test_invalid_campaign_fields`), GUI self-test; base, sample and campaign files validate. Manual 1600×900 capture of the 1512 start screen: title `THE WAR OF THE LEAGUE OF CAMBRAI`, subtitle `ITALY, 1512`, strengths 10 / 8 / 7 / 8; current v1.31.0 capture [campaign-1512.png](screenshots/campaign-1512.png). No other new visual capture. At v1.32.0 the campaign frame gains the variable company catalogue (same four engine archetypes; base/1512/sample still four); current totals are **C++ 3/3, tools 13/13**, with the unit tests in [UNITS.md](UNITS.md#10-validation-tests-and-verification).
+Verification for v1.31.0: **C++ 3/3**, **tools 12/12** (new `test_campaign_files_validate` and `test_invalid_campaign_fields`), GUI self-test; base, sample and campaign files validate. Manual 1600×900 capture of the 1512 start screen: title `THE WAR OF THE LEAGUE OF CAMBRAI`, subtitle `ITALY, 1512`, strengths 10 / 8 / 7 / 8; current v1.31.0 capture [campaign-1512.png](screenshots/campaign-1512.png). No other new visual capture. At v1.32.0 the campaign frame gains the variable company catalogue (same four engine archetypes; base/1512/sample still four). At v1.33.0 campaign-only and patch-only mods are possible and additive patches apply to the selected campaign; current totals are **C++ 3/3, tools 13/13**, with unit tests in [UNITS.md](UNITS.md#10-validation-tests-and-verification) and patch tests in [ADDONS.md](ADDONS.md#10-worked-example-a-patch-only-add-on).
 
 ## 9. Limits and next
 
 - Powers remain exactly four (fixed ids/order), provinces exactly twelve, the map is still the fixed Italy 160×160 grid. The company catalogue is data from v1.32.0: **1–16 types over the four engine battle archetypes**, so a campaign may vary its units; the shipped campaigns use four. Campaigns vary start year/season, starting treasury, starting strengths, title and content **within those fixed limits**.
 - No per-campaign victory conditions, explicit starting-company rosters, extra starting armies or custom map. Starting army names/strengths still come from the existing scenario power fields; starting companies follow the catalogue `default_share` and starting strength. Unit limits (four engine archetypes/models/cards, 16-type cap, 14-strength cap, no per-unit art) are in [UNITS.md](UNITS.md).
 - No in-game campaign chooser; selection is the `--campaign` command-line flag. No campaign editor.
-- Campaign-only mods are not yet possible: a mod still needs `data/scenario.json` and a manifest. No campaign-local vs global content overlay; every campaign is a full scenario.
+- Campaign-only mods are now possible (v1.33.0): a mod may ship only `data/campaigns/*.json`; patch-only mods are also possible. There is no per-campaign patch file or patch target selection, and campaign files themselves remain full scenarios; active mods' patches apply to whichever scenario/campaign is selected. No campaign-local vs global content overlay beyond patches.
 - Older saves have no campaign identity and load under the active campaign (best-effort). Mismatched newer saves are rejected explicitly.
 - Other modal/interface branding remains fixed/Italy-branded; only the start-screen title/subtitle and window title are campaign-driven.
-- Full-scenario mods only; no additive content packs.
+- Additive content patches are supported (v1.33.0; content sections only, no deletion/reorder, character family links index-sensitive; see [ADDONS.md](ADDONS.md)). Full-scenario mods remain supported and still use last-scenario-wins.
 - **Next:** variable powers/provinces/map, then deeper fog of war and multi-army battles. See [ROADMAP.md](ROADMAP.md).
 
 ## 10. Index

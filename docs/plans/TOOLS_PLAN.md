@@ -53,9 +53,9 @@ The CLI is standard-library Python and has no build step; it wraps CMake, ctest,
 | `run -- <args>` | Runs the built Linux game with optional args (e.g. `--faction 0 --select 1 --army`) | Manual playtest |
 | `inspect-save [path]` | Parses and summarises a campaign save (v1-v8) | Debugging, mod/save compatibility, QA |
 | `storage [--json]` | Reports disk, `/tmp` total/top items, repo build/dist sizes, known generated temp | Keep the environment healthy |
-| `new-mod NAME --id slug` | Scaffolds `mods/<slug>/` with manifest, README, data/assets folders | Start a mod (loader integration is Phase 3) |
-| `validate-mod path` | Validates manifest schema, files, path safety and engine-version grammar | Catch mistakes before loading |
-| `validate-scenario path` | Validates a Phase 1 scenario/powers JSON file (4 powers, ranges, ids, colours, taglines) | Catch bad scenario data before `--scenario` |
+| `new-mod NAME --id slug` | Scaffolds `mods/<slug>/` with manifest, README, data/assets folders and a base-scenario copy (a scenario is no longer required from v1.33.0) | Start a full-scenario mod; patch-only/campaign-only mods remove/add files as needed |
+| `validate-mod path` | Validates manifest schema, files, path safety and engine-version grammar; checks JSON syntax under `data/`. It does not merge patches or run the full scenario parser. | Catch manifest/JSON mistakes before loading; use the engine's `--check-scenario` for patch-only/campaign-only or patched content |
+| `validate-scenario path` | Validates one complete scenario JSON file (powers, ranges, ids, companies/buildings/characters/campaign fields). It does **not** read or apply `data/patches/*.json`, and a patch-only/campaign-only mod may have no complete file to pass. | Catch bad standalone scenario/campaign files; for merged mod content use the engine's `--check-scenario` |
 | `gui` | Launches IW Mod Studio | Non-terminal workflow |
 | `capabilities --json` | Machine-readable command list, exit codes, tool paths/version | Agents and automation |
 | `fork PATH` (planned) | Creates an engine source fork/worktree with a clear branch name | Total-conversion-style work today |
@@ -91,7 +91,7 @@ The M2TW Auto Build Tool (community utility) automates the repetitive mod build/
 
 - **`iwmod.py`** for scripting and agents (the stable interface).
 - **IW Mod Studio** for people who prefer buttons and a log pane.
-- **`tools/mod.schema.json` + `validate-mod`** so content is checked before the slow compile/test loop.
+- **`tools/mod.schema.json` + `validate-mod`** for manifest/JSON checks, and the engine's **`--check-scenario`** for merged content, so content is checked before the slow compile/test loop. From v1.33.0 patch-only and campaign-only mods are validated with `--check-scenario --mod <dir>` (optionally `--campaign <id>`); `validate-mod` remains manifest/JSON syntax and `validate-scenario` remains one complete file. A `SCENARIO: <error>` load failure under patches, explicit `--scenario` or `--check-scenario` exits 1 with no fallback (base-only no-patch fallback retained).
 - **Packaging** (source/Linux/Windows archives, including `tools/` and `docs/`, plus SHA256SUMS) and eventually mod pack/validate/run commands.
 
 Differentiators: deterministic headless tests, save inspection, cross-build support, provenance checks, and agent-readable JSON. It will not be a copy of M2TW Auto Build Tool; same problem, original design.

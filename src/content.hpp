@@ -182,8 +182,8 @@ std::vector<std::string> default_male_names();
 std::vector<std::string> default_female_names();
 
 // Phase 3A: a data-only mod pack. A mod is a directory with mod.json and
-// data/scenario.json. The manifest's assets/scripts are accepted but not
-// loaded yet; dependencies/load-order are not supported in this slice.
+// data/scenario.json, or additive data/patches/*.json / data/campaigns/*.json.
+// Dependencies/load order are supported by resolve_mod_chain below.
 struct ModManifest {
     int schema_version = 1;
     std::string id;
@@ -192,7 +192,8 @@ struct ModManifest {
     std::string engine_version;
     std::string license;
     std::string mod_dir;
-    std::string scenario_path;
+    std::string scenario_path;  // may be empty for patch-only / campaign-only mods
+    std::vector<std::string> patch_paths;  // v1.33: data/patches/*.json, sorted
     std::vector<std::string> data_paths;
     std::vector<std::string> asset_paths;
     std::vector<std::string> script_paths;
@@ -247,5 +248,10 @@ ScenarioDef default_scenario();
 
 // Load a scenario JSON file. Validation is strict: errors name the field.
 bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& error);
+// v1.33: load a scenario and apply additive content patches (data/patches/*.json
+// on mods) in order. Patch arrays of entries merge by id/name/command; new
+// entries append; other values replace. Character entries merge by name.
+bool load_scenario_with_patches(const std::string& path, const std::vector<std::string>& patch_paths,
+                                ScenarioDef& out, std::string& error);
 
 } // namespace italianwars

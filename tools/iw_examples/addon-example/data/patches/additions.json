@@ -1,0 +1,71 @@
+{
+  "companies": [
+    {
+      "id": "arquebusiers",
+      "name": "Arquebusiers",
+      "short_name": "ARQUEBUS",
+      "unit_name": "Arquebusier Company",
+      "battle_type": "crossbows",
+      "recruit_cost": 10,
+      "default_share": 0.15,
+      "speed": 2.4,
+      "melee_dps": 0.6,
+      "ranged_dps": 2.4,
+      "range": 19.0,
+      "reload": 3.0,
+      "morale": 72.0,
+      "charge": 0.9,
+      "matchup": {
+        "pikes": 0.5,
+        "swords": 0.5,
+        "crossbows": 1.0,
+        "cavalry": 0.5
+      }
+    }
+  ],
+  "traits": [
+    {
+      "name": "Firebrand",
+      "description": "A patch-added trait.",
+      "command": 1,
+      "morale": 2
+    }
+  ],
+  "building_types": [
+    {
+      "id": "cathedral",
+      "name": "Cathedral",
+      "description": "Patch-added.",
+      "costs": [
+        60,
+        120,
+        160,
+        200
+      ],
+      "turns": [
+        2,
+        2,
+        3,
+        3
+      ],
+      "income_per_level": 2,
+      "defence_per_level": 1,
+      "recruitment_discount_per_level": 0,
+      "fortification_per_level": 0,
+      "recruitment_unlock_level": 0
+    }
+  ],
+  "name_pools": {
+    "male": [
+      "Ascanio"
+    ]
+  },
+  "provinces": [
+    {
+      "id": "lombardy",
+      "buildings": {
+        "cathedral": 1
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/unlimited-fun-ship-it/the-italian-wars/tools/mod.schema.json",
   "title": "The Italian Wars mod manifest (draft 1)",
-  "description": "Draft manifest for content packs. Phase 3A/3B/3C engine loader accepts one or more mods: mod.json + data/scenario.json per mod, per-file assets/ overlay (fonts/UI/audio), scripts/ Squirrel event scripts (API 1), dependencies and load_after/load_before ordering; the last mod's scenario wins. Validated by tools/iwmod.py validate-mod.",
+  "description": "Draft manifest for content packs. Engine loader accepts one or more mods: data/scenario.json, data/patches/*.json and/or data/campaigns/*.json; per-file assets/ overlay (fonts/UI/audio), scripts/ Squirrel event scripts (API 1), dependencies and load_after/load_before ordering. Patches apply in mod load order to the active scenario/campaign. Validated by tools/iwmod.py validate-mod.",
   "type": "object",
   "required": [
     "schema_version",
@@ -10,7 +10,9 @@
     "title",
     "version",
     "engine_version",
-    "license"
+    "license",
+    "data",
+    "assets"
   ],
   "additionalProperties": false,
   "properties": {

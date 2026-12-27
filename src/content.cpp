@@ -625,12 +625,48 @@ bool load_mod_manifest(const std::string& mod_dir, ModManifest& out, std::string
         }
     }
     manifest.experimental = root.value("experimental", false);
-    const fs::path scenario_path = directory / "data" / "scenario.json";
-    if (!fs::is_regular_file(scenario_path)) {
-        error = "mod: required scenario file is missing: " + scenario_path.string();
+    const fs::path data_dir = directory / "data";
+    const fs::path scenario_path = data_dir / "scenario.json";
+    if (fs::is_regular_file(scenario_path)) {
+        manifest.scenario_path = scenario_path.string();
+    }
+    // v1.33: additive patch files, sorted by filename. A mod needs at least one
+    // of: data/scenario.json, data/patches/*.json, data/campaigns/*.json.
+    std::error_code scan_error;
+    const fs::path patches_dir = data_dir / "patches";
+    if (fs::is_directory(patches_dir, scan_error)) {
+        std::vector<fs::path> files;
+        for (const fs::directory_entry& entry : fs::directory_iterator(patches_dir, scan_error)) {
+            if (scan_error) {
+                break;
+            }
+            if (entry.is_regular_file() && entry.path().extension() == ".json") {
+                files.push_back(entry.path());
+            }
+        }
+        std::sort(files.begin(), files.end());
+        for (const fs::path& file : files) {
+            manifest.patch_paths.push_back(file.string());
+        }
+    }
+    bool has_campaigns = false;
+    const fs::path campaigns_dir = data_dir / "campaigns";
+    if (fs::is_directory(campaigns_dir, scan_error)) {
+        for (const fs::directory_entry& entry : fs::directory_iterator(campaigns_dir, scan_error)) {
+            if (scan_error) {
+                break;
+            }
+            if (entry.is_regular_file() && entry.path().extension() == ".json") {
+                has_campaigns = true;
+                break;
+            }
+        }
+    }
+    if (manifest.scenario_path.empty() && manifest.patch_paths.empty() && !has_campaigns) {
+        error = "mod: needs data/scenario.json, data/patches/*.json or data/campaigns/*.json (none found in " +
+                data_dir.string() + ")";
         return false;
     }
-    manifest.scenario_path = scenario_path.string();
     manifest.mod_dir = directory.string();
     out = std::move(manifest);
     return true;
@@ -854,8 +890,9 @@ ScenarioDef default_scenario() {
     return scenario;
 }
 
-bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& error) {
-    error.clear();
+namespace {
+
+bool read_scenario_json(const std::string& path, nlohmann::json& root, std::string& error) {
     std::ifstream input(path, std::ios::binary);
     if (!input) {
         error = "Could not open scenario file: " + path;
@@ -863,7 +900,6 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
     }
     std::ostringstream buffer;
     buffer << input.rdbuf();
-    nlohmann::json root;
     try {
         root = nlohmann::json::parse(buffer.str());
     } catch (const std::exception& exc) {
@@ -874,6 +910,200 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
         error = "Scenario file must contain a JSON object.";
         return false;
     }
+    return true;
+}
+
+// Recursive patch merge: objects merge by key; arrays and scalars replace.
+void merge_patch_value(nlohmann::json& base, const nlohmann::json& patch) {
+    if (base.is_object() && patch.is_object()) {
+        for (const auto& entry : patch.items()) {
+            if (base.contains(entry.key())) {
+                merge_patch_value(base[entry.key()], entry.value());
+            } else {
+                base[entry.key()] = entry.value();
+            }
+        }
+    } else {
+        base = patch;
+    }
+}
+
+bool patch_key_of(const nlohmann::json& entry, const std::string& key_field, nlohmann::json& key, std::string& error) {
+    if (!entry.is_object() || !entry.contains(key_field)) {
+        error = "patch entries must be objects with a '" + key_field + "' field";
+        return false;
+    }
+    key = entry[key_field];
+    if (!key.is_string() && !key.is_number_integer()) {
+        error = "patch entry '" + key_field + "' must be a string or integer";
+        return false;
+    }
+    return true;
+}
+
+// Merge an array of entries keyed by id/name/command; new entries append,
+// existing entries deep-merge field by field.
+bool merge_keyed_patch(nlohmann::json& base, const nlohmann::json& patch, const std::string& key_field,
+                       const std::string& where, std::string& error) {
+    if (!patch.is_array()) {
+        error = "patch: '" + where + "' must be an array";
+        return false;
+    }
+    if (!base.is_array()) {
+        base = nlohmann::json::array();
+    }
+    for (const nlohmann::json& entry : patch) {
+        nlohmann::json key;
+        if (!patch_key_of(entry, key_field, key, error)) {
+            error = "patch: '" + where + "': " + error;
+            return false;
+        }
+        bool merged = false;
+        for (nlohmann::json& existing : base) {
+            if (existing.is_object() && existing.contains(key_field) && existing[key_field] == key) {
+                merge_patch_value(existing, entry);
+                merged = true;
+                break;
+            }
+        }
+        if (!merged) {
+            base.push_back(entry);
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::string& error);
+
+bool load_scenario_with_patches(const std::string& path, const std::vector<std::string>& patch_paths,
+                                ScenarioDef& out, std::string& error) {
+    error.clear();
+    nlohmann::json root;
+    if (!read_scenario_json(path, root, error)) {
+        return false;
+    }
+    static const char* keyed_sections[] = {"powers", "provinces", "building_types", "companies", "characters",
+                                            "traits", "ancillaries"};
+    static const char* allowed_keys[] = {"id", "title", "year", "season", "starting_treasury", "powers", "provinces",
+                                          "building_types", "companies", "characters", "traits", "ancillaries",
+                                          "trait_rules", "name_pools"};
+    for (const std::string& patch_path : patch_paths) {
+        nlohmann::json patch;
+        if (!read_scenario_json(patch_path, patch, error)) {
+            error = "Patch " + patch_path + ": " + error;
+            return false;
+        }
+        for (const auto& entry : patch.items()) {
+            bool allowed = false;
+            for (const char* key : allowed_keys) {
+                if (entry.key() == key) {
+                    allowed = true;
+                    break;
+                }
+            }
+            if (!allowed) {
+                error = "Patch " + patch_path + ": unknown top-level key '" + entry.key() + "'";
+                return false;
+            }
+        }
+        for (const auto& entry : patch.items()) {
+            const std::string& key = entry.key();
+            bool keyed = false;
+            for (const char* section : keyed_sections) {
+                if (key == section) {
+                    keyed = true;
+                    break;
+                }
+            }
+            if (keyed) {
+                // A sparse object matchup on an existing company merges target
+                // by target. Convert the base positional row to a target-keyed
+                // object first so unspecified base values are preserved.
+                if (key == "companies" && entry.value().is_array() && root.contains("companies") &&
+                    root["companies"].is_array()) {
+                    for (const nlohmann::json& company_patch : entry.value()) {
+                        if (!company_patch.is_object() || !company_patch.contains("id") ||
+                            !company_patch["id"].is_string() || !company_patch.contains("matchup") ||
+                            !company_patch["matchup"].is_object()) {
+                            continue;
+                        }
+                        for (nlohmann::json& base_company : root["companies"]) {
+                            if (!base_company.is_object() || !base_company.contains("id") ||
+                                base_company["id"] != company_patch["id"] || !base_company.contains("matchup") ||
+                                !base_company["matchup"].is_array()) {
+                                continue;
+                            }
+                            nlohmann::json keyed_row = nlohmann::json::object();
+                            std::size_t position = 0;
+                            for (const nlohmann::json& target : root["companies"]) {
+                                if (!target.is_object() || !target.contains("id") || !target["id"].is_string()) {
+                                    continue;
+                                }
+                                keyed_row[target["id"].get<std::string>()] =
+                                    position < base_company["matchup"].size()
+                                        ? base_company["matchup"][position] : nlohmann::json(1.0f);
+                                ++position;
+                            }
+                            base_company["matchup"] = std::move(keyed_row);
+                            break;
+                        }
+                    }
+                }
+                const std::string key_field = (key == "traits" || key == "ancillaries" || key == "characters") ? "name" : "id";
+                if (!merge_keyed_patch(root[key], entry.value(), key_field, key, error)) {
+                    error = "Patch " + patch_path + ": " + error;
+                    return false;
+                }
+            } else if (key == "trait_rules") {
+                if (!merge_keyed_patch(root[key], entry.value(), "command", key, error)) {
+                    error = "Patch " + patch_path + ": " + error;
+                    return false;
+                }
+            } else if (key == "name_pools") {
+                if (!entry.value().is_object()) {
+                    error = "Patch " + patch_path + ": name_pools must be an object";
+                    return false;
+                }
+                if (!root.contains("name_pools") || !root["name_pools"].is_object()) {
+                    root["name_pools"] = nlohmann::json::object();
+                }
+                for (const auto& pool : entry.value().items()) {
+                    if ((pool.key() == "male" || pool.key() == "female") && pool.value().is_array()) {
+                        if (!root["name_pools"].contains(pool.key()) || !root["name_pools"][pool.key()].is_array()) {
+                            root["name_pools"][pool.key()] = nlohmann::json::array();
+                        }
+                        for (const nlohmann::json& name : pool.value()) {
+                            bool exists = false;
+                            for (const nlohmann::json& current : root["name_pools"][pool.key()]) {
+                                if (current == name) {
+                                    exists = true;
+                                    break;
+                                }
+                            }
+                            if (!exists) {
+                                root["name_pools"][pool.key()].push_back(name);
+                            }
+                        }
+                    } else {
+                        merge_patch_value(root["name_pools"][pool.key()], pool.value());
+                    }
+                }
+            } else {
+                merge_patch_value(root[key], entry.value());
+            }
+        }
+    }
+    return parse_scenario_json(root, out, error);
+}
+
+bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& error) {
+    return load_scenario_with_patches(path, {}, out, error);
+}
+
+bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::string& error) {
+    error.clear();
     ScenarioDef scenario;
     const std::string where = "scenario";
     if (!read_int(root, "schema_version", scenario.schema_version, error, where)) {
@@ -1521,8 +1751,16 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
             }
             if (node["matchup"].is_array()) {
                 entry.matchup_is_array = true;
-                if (static_cast<int>(node["matchup"].size()) != company_count) {
-                    error = cwhere + ": matchup array must have one entry per company (" + std::to_string(company_count) + ")";
+                // A shorter positional row is allowed (useful when a patch adds
+                // a company without rewriting every base row); missing targets
+                // default to 1.0. A longer or empty row is always an error.
+                if (node["matchup"].empty()) {
+                    error = cwhere + ": matchup array must contain at least one entry";
+                    return false;
+                }
+                if (static_cast<int>(node["matchup"].size()) > company_count) {
+                    error = cwhere + ": matchup array must not have more entries than companies (" +
+                            std::to_string(company_count) + ")";
                     return false;
                 }
                 for (const nlohmann::json& value : node["matchup"]) {
@@ -1537,6 +1775,7 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
                     }
                     entry.matchup_array.push_back(factor);
                 }
+                entry.matchup_array.resize(static_cast<std::size_t>(company_count), 1.0f);
             } else if (node["matchup"].is_object()) {
                 for (const auto& target : node["matchup"].items()) {
                     if (!target.value().is_number()) {

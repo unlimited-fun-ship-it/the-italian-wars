@@ -790,6 +790,8 @@ def validate_mod(manifest_path: Path, engine_version: str | None = None) -> dict
     if not isinstance(script_api, int) or isinstance(script_api, bool) or script_api != 1:
         errors.append("script_api must be 1 (the current Squirrel API)")
     for field in ("data", "assets", "scripts"):
+        if field in ("data", "assets") and field not in manifest:
+            errors.append(f"missing required field: {field}")
         values = manifest.get(field, [])
         if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
             errors.append(f"{field} must be a list of relative path strings")
@@ -815,6 +817,11 @@ def validate_mod(manifest_path: Path, engine_version: str | None = None) -> dict
     if manifest.get("dependencies"):
         warnings.append("dependencies are ordered by the engine; pass them with --mod or place them in sibling folders (or mods/<id>) so they can be found")
     data_dir = mod_dir / "data"
+    has_scenario = (data_dir / "scenario.json").is_file()
+    has_patches = (data_dir / "patches").is_dir() and any((data_dir / "patches").glob("*.json"))
+    has_campaigns = (data_dir / "campaigns").is_dir() and any((data_dir / "campaigns").glob("*.json"))
+    if not (has_scenario or has_patches or has_campaigns):
+        errors.append("mod needs data/scenario.json, data/patches/*.json or data/campaigns/*.json")
     if data_dir.is_dir():
         for path in sorted(data_dir.rglob("*.json")):
             try:
@@ -1224,8 +1231,10 @@ def validate_scenario(path: Path) -> dict:
                     errors.append(f"{where}.{key} must be a number {lo}-{hi}")
             matchup = company.get("matchup")
             if isinstance(matchup, list):
-                if len(matchup) != company_count:
-                    errors.append(f"{where}.matchup must have one entry per company ({company_count})")
+                if len(matchup) == 0:
+                    errors.append(f"{where}.matchup array must contain at least one entry")
+                elif len(matchup) > company_count:
+                    errors.append(f"{where}.matchup must not have more entries than companies ({company_count})")
                 elif not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 10 for v in matchup):
                     errors.append(f"{where}.matchup entries must be numbers 0-10")
             elif isinstance(matchup, dict):

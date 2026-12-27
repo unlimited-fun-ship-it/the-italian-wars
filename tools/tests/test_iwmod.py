@@ -75,6 +75,7 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
     def test_mod_scaffold_and_validate(self):
         with tempfile.TemporaryDirectory() as tmp:
             mod = iwmod.scaffold_mod(Path(tmp), "test-mod", "Test Mod")
+            (mod / "data" / "scenario.json").write_text("{}", encoding="utf-8")
             report = iwmod.validate_mod(mod)
             self.assertTrue(report["ok"], report)
             # A manifest file path validates the same mod.
@@ -85,6 +86,43 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             report = iwmod.validate_mod(mod)
             self.assertFalse(report["ok"])
             self.assertTrue(any("engine_version" in e for e in report["errors"]))
+
+    def test_partial_mod_manifest_minimums(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base_manifest = {
+                "schema_version": 1, "id": "partial", "title": "Partial", "version": "0.1.0",
+                "engine_version": ">=1.33.0 <2.0.0", "license": "MIT",
+                "data": ["data"], "assets": [], "scripts": [],
+            }
+            # Patch-only and campaign-only mods pass; no content at all fails.
+            patch_mod = Path(tmp) / "patchonly"
+            (patch_mod / "data" / "patches").mkdir(parents=True)
+            (patch_mod / "data" / "patches" / "add.json").write_text("{}", encoding="utf-8")
+            (patch_mod / "mod.json").write_text(json.dumps(base_manifest), encoding="utf-8")
+            report = iwmod.validate_mod(patch_mod)
+            self.assertTrue(report["ok"], report)
+            campaign_mod = Path(tmp) / "campaignonly"
+            (campaign_mod / "data" / "campaigns").mkdir(parents=True)
+            (campaign_mod / "data" / "campaigns" / "c.json").write_text("{}", encoding="utf-8")
+            manifest = dict(base_manifest, id="campaignonly")
+            (campaign_mod / "mod.json").write_text(json.dumps(manifest), encoding="utf-8")
+            report = iwmod.validate_mod(campaign_mod)
+            self.assertTrue(report["ok"], report)
+            empty_mod = Path(tmp) / "empty"
+            (empty_mod / "data").mkdir(parents=True)
+            manifest = dict(base_manifest, id="empty")
+            (empty_mod / "mod.json").write_text(json.dumps(manifest), encoding="utf-8")
+            report = iwmod.validate_mod(empty_mod)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("needs data/scenario.json" in e for e in report["errors"]))
+            missing = dict(base_manifest, id="missing")
+            missing.pop("data"); missing.pop("assets")
+            (empty_mod / "data" / "scenario.json").write_text("{}", encoding="utf-8")
+            (empty_mod / "mod.json").write_text(json.dumps(missing), encoding="utf-8")
+            report = iwmod.validate_mod(empty_mod)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("missing required field: data" in e for e in report["errors"]))
+            self.assertTrue(any("missing required field: assets" in e for e in report["errors"]))
 
     def test_manifest_path_safety(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -106,6 +144,8 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
     def test_example_mod_validates(self):
         report = iwmod.validate_mod(ROOT / "tools" / "iw_examples" / "sample-mod")
         self.assertTrue(report["ok"], report)
+        addon = iwmod.validate_mod(ROOT / "tools" / "iw_examples" / "addon-example")
+        self.assertTrue(addon["ok"], addon)
 
     def test_campaign_files_validate(self):
         for path in [ROOT / "assets" / "data" / "italy_1508.json",
@@ -117,8 +157,8 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
         with tempfile.TemporaryDirectory() as tmp:
             base = ROOT / "assets" / "data" / "italy_1508.json"
             data = json.loads(base.read_text())
-            for company in data["companies"]:
-                company["matchup"].append(1.0)
+            # Base positional rows stay at four entries; the fifth company's
+            # object row and the shorter arrays are accepted (missing = 1.0).
             data["companies"].append({
                 "id": "arquebusiers", "name": "Arquebusiers", "short_name": "ARQUEBUS",
                 "unit_name": "Arquebusier Company", "battle_type": "crossbows",
@@ -220,7 +260,7 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             self.assertTrue(any("father" in e for e in report["errors"]))
             bad5 = Path(tmp) / "bad_company.json"
             data = json.loads(base.read_text())
-            data["companies"][0]["matchup"] = [1, 2, 3]
+            data["companies"][0]["matchup"] = [1, 2, 3, 4, 5]
             data["companies"][1]["default_share"] = 2
             bad5.write_text(json.dumps(data), encoding="utf-8")
             report = iwmod.validate_scenario(bad5)

@@ -949,6 +949,59 @@ int main() {
             std::error_code remove_error;
             std::filesystem::remove(temp, remove_error);
         }
+        // v1.33: additive content patch on the base scenario. A patch-only mod
+        // needs no full scenario copy; arrays merge by id/name/command, base
+        // positional matchup rows may stay shorter than the new company count.
+        {
+            const std::filesystem::path patch_path =
+                std::filesystem::temp_directory_path() / "italian_wars_addon_patch.json";
+            {
+                std::ofstream output(patch_path);
+                output << R"JSON({
+  "companies": [{"id":"pikes","matchup":{"cavalry":2.0}}, {"id":"arquebusiers","name":"Arquebusiers","short_name":"ARQUEBUS","unit_name":"Arquebusier Company","battle_type":"crossbows","recruit_cost":10,"default_share":0.15,"speed":2.4,"melee_dps":0.6,"ranged_dps":2.4,"range":19.0,"reload":3.0,"morale":72.0,"charge":0.9,"matchup":{"pikes":0.5,"swords":0.5,"crossbows":1.0,"cavalry":0.5}}],
+  "traits": [{"name":"Firebrand","description":"A patch-added trait.","command":1,"morale":2}],
+  "building_types": [{"id":"cathedral","name":"Cathedral","description":"Patch-added.","costs":[60,120,160,200],"turns":[2,2,3,3],"income_per_level":2,"defence_per_level":1,"recruitment_discount_per_level":0,"fortification_per_level":0,"recruitment_unlock_level":0}],
+  "name_pools": {"male":["Ascanio"]},
+  "provinces": [{"id":"lombardy","buildings":{"cathedral":1}}]
+})JSON";
+            }
+            ScenarioDef patched;
+            CHECK(load_scenario_with_patches(scenario_path, {patch_path.string()}, patched, error));
+            CHECK(patched.companies.size() == 5);
+            CHECK(patched.companies[4].id == "arquebusiers");
+            CHECK(patched.companies[0].matchup.size() == 5);
+            CHECK(patched.companies[0].matchup[4] == 1.0f);
+            CHECK(patched.companies[4].matchup[0] == 0.5f);
+            // A sparse object matchup patch on an existing company merges with
+            // the base positional row instead of replacing it.
+            CHECK(patched.companies[0].matchup[1] == 0.92f);
+            CHECK(patched.companies[0].matchup[3] == 2.0f);
+            CHECK(patched.companies[0].matchup[4] == 1.0f);
+            bool found_firebrand = false;
+            for (const TraitDef& trait : patched.traits) {
+                found_firebrand = found_firebrand || trait.name == "Firebrand";
+            }
+            CHECK(found_firebrand);
+            CHECK(patched.male_names.size() == 13);
+            CHECK(patched.male_names.back() == "Ascanio");
+            CHECK(patched.building_types.size() == 4);
+            CHECK(patched.building_types[3].id == "cathedral");
+            CHECK(patched.provinces[1].buildings.size() == 4);
+            CHECK(patched.provinces[1].buildings[3] == 1);
+            World patched_world = make_world(0, patched);
+            CHECK(patched_world.company_defs.size() == 5);
+            CHECK(building_level(patched_world, patched_world.provinces[1], 3) == 1);
+            // Unknown patch keys are rejected instead of silently ignored.
+            {
+                std::ofstream output(patch_path);
+                output << R"JSON({"bogus": 1})JSON";
+            }
+            ScenarioDef bad_patch;
+            CHECK(!load_scenario_with_patches(scenario_path, {patch_path.string()}, bad_patch, error));
+            CHECK(error.find("unknown top-level key 'bogus'") != std::string::npos);
+            std::error_code remove_error;
+            std::filesystem::remove(patch_path, remove_error);
+        }
         ScenarioDef missing;
         CHECK(!load_scenario_file((std::filesystem::temp_directory_path() / "no-such-scenario.json").string(),
                                   missing, error));

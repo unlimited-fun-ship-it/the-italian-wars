@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "addon-example",
+  "title": "Add-on Example",
+  "version": "0.1.0",
+  "engine_version": ">=1.33.0 <2.0.0",
+  "description": "A patch-only example: no full scenario copy. Adds Arquebusiers, a Cathedral, the Firebrand trait, one name and a starting Cathedral in Lombardy.",
+  "authors": ["The Italian Wars contributors"],
+  "license": "CC BY-NC-SA 4.0",
+  "dependencies": [],
+  "data": ["data"],
+  "assets": [],
+  "scripts": []
+}
