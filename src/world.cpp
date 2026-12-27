@@ -20,7 +20,6 @@ namespace {
 constexpr float kHalfW = kMapW * 0.5f;
 constexpr float kHalfH = kMapH * 0.5f;
 constexpr int kProvinceCount = kScenarioProvinceCount;
-constexpr int kFactionCount = 4;
 
 const char* kSeasonNames[4] = {"Spring", "Summer", "Autumn", "Winter"};
 
@@ -324,7 +323,7 @@ void assign_character_to_army(Army& army, const Character& character) {
 // Give an army the next available adult character from its faction, or create
 // a Captain with Command 2 if the family has no one left.
 void assign_general(World& world, Army& army) {
-    if (army.faction < 0 || army.faction >= kFactionCount) {
+    if (army.faction < 0 || army.faction >= static_cast<int>(world.factions.size())) {
         army.general = "Captain";
         army.general_id = -1;
         army.command = 2;
@@ -513,6 +512,10 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     world.male_names = scenario.male_names.empty() ? default_male_names() : scenario.male_names;
     world.female_names = scenario.female_names.empty() ? default_female_names() : scenario.female_names;
 
+    // The campaign calendar must be set before characters and generals are
+    // seeded: ages (and therefore command eligibility) depend on the year.
+    world.year = scenario.year;
+    world.season = scenario.season;
     world.elevation.resize(static_cast<std::size_t>((kMapW + 1) * (kMapH + 1)));
     for (int i = 0; i < static_cast<int>(world.elevation.size()); ++i) {
         world.elevation[static_cast<std::size_t>(i)] = static_cast<float>(kItalyElevation[i]) / 255.0f;
@@ -547,11 +550,11 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     for (Province& province : world.provinces) {
         province.seed = find_settlement_spot(world, province.id, province.seed);
     }
-    for (int i = 0; i < kFactionCount; ++i) {
+    for (int i = 0; i < static_cast<int>(scenario.powers.size()); ++i) {
         world.provinces[static_cast<std::size_t>(scenario.powers[static_cast<std::size_t>(i)].capital_province)].capital = true;
     }
 
-    for (int i = 0; i < kFactionCount; ++i) {
+    for (int i = 0; i < static_cast<int>(scenario.powers.size()); ++i) {
         const PowerDef& power = scenario.powers[static_cast<std::size_t>(i)];
         Faction faction;
         faction.name = power.name;
@@ -595,7 +598,7 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     refresh_faction_totals(world);
 
     seed_characters(world, scenario);
-    for (int i = 0; i < kFactionCount; ++i) {
+    for (int i = 0; i < static_cast<int>(scenario.powers.size()); ++i) {
         const PowerDef& power = scenario.powers[static_cast<std::size_t>(i)];
         const int capital_id = power.capital_province;
         Province& capital = world.provinces[static_cast<std::size_t>(capital_id)];
@@ -615,7 +618,8 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
         world.armies.push_back(std::move(army));
     }
 
-    world.player_faction = (player_faction >= 0 && player_faction < kFactionCount) ? player_faction : 0;
+    world.player_faction = (player_faction >= 0 && player_faction < static_cast<int>(world.factions.size()))
+                               ? player_faction : 0;
     world.campaign_id = scenario.id;
     world.turn = 1;
     world.season = scenario.season;
@@ -3071,7 +3075,13 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         }
     }
 
-    if (player < 0 || player >= kFactionCount) {
+    const ScenarioDef& active_scenario = scenario != nullptr ? *scenario : default_scenario();
+    if (!campaign.empty() && campaign != active_scenario.id) {
+        error = "Save belongs to campaign '" + campaign + "'; active campaign is '" + active_scenario.id + "'.";
+        return false;
+    }
+    const std::size_t power_count = active_scenario.powers.size();
+    if (player < 0 || player >= static_cast<int>(power_count)) {
         error = "Save file has an invalid player faction.";
         return false;
     }
@@ -3083,7 +3093,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         error = "Save file has an invalid result.";
         return false;
     }
-    if (treasuries.size() != static_cast<std::size_t>(kFactionCount)) {
+    if (treasuries.size() != power_count) {
         error = "Save file has the wrong number of treasuries.";
         return false;
     }
@@ -3091,7 +3101,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         error = "Save file has the wrong number of provinces.";
         return false;
     }
-    if (save_version == 1 && armies.size() != static_cast<std::size_t>(kFactionCount)) {
+    if (save_version == 1 && armies.size() != power_count) {
         error = "Save file has the wrong number of armies.";
         return false;
     }
@@ -3100,11 +3110,6 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         return false;
     }
 
-    const ScenarioDef& active_scenario = scenario != nullptr ? *scenario : default_scenario();
-    if (!campaign.empty() && campaign != active_scenario.id) {
-        error = "Save belongs to campaign '" + campaign + "'; active campaign is '" + active_scenario.id + "'.";
-        return false;
-    }
     World world = make_world(player, active_scenario);
     for (std::size_t i = 0; i < treasuries.size(); ++i) {
         world.factions[i].treasury = std::max(0, treasuries[i]);
@@ -3114,7 +3119,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
             error = "Save file has an invalid province id.";
             return false;
         }
-        if (save.owner < 0 || save.owner >= kFactionCount) {
+        if (save.owner < 0 || save.owner >= static_cast<int>(world.factions.size())) {
             error = "Save file has an invalid province owner.";
             return false;
         }
@@ -3156,7 +3161,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         world.characters.reserve(character_saves.size());
         for (std::size_t i = 0; i < character_saves.size(); ++i) {
             const CharacterSave& save = character_saves[i];
-            if (save.id != static_cast<int>(i) || save.faction < 0 || save.faction >= kFactionCount ||
+            if (save.id != static_cast<int>(i) || save.faction < 0 || save.faction >= static_cast<int>(world.factions.size()) ||
                 save.birth_year < 1 || save.birth_year > year) {
                 error = "Save file has an invalid character record.";
                 return false;
@@ -3195,7 +3200,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
     world.armies.clear();
     world.armies.reserve(armies.size());
     for (const ArmySave& save : armies) {
-        if (save.faction < 0 || save.faction >= kFactionCount) {
+        if (save.faction < 0 || save.faction >= static_cast<int>(world.factions.size())) {
             error = "Save file has an invalid army faction.";
             return false;
         }

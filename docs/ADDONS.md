@@ -30,7 +30,7 @@ A **patch** is a JSON object that changes part of a scenario. It can add or over
 - `name_pools` (`male`/`female` names append; other fields replace);
 - any other allowed top-level field by replacement/recursive merge.
 
-It is **not** a new scenario format and not a full file. After all patches are merged, the usual scenario parser validates the result completely: powers must still be four, provinces twelve, companies 1–16, buildings 1–32, references must resolve, and so on. A patch that produces invalid data is rejected by the normal loader.
+It is **not** a new scenario format and not a full file. After all patches are merged, the usual scenario parser validates the result completely: powers must be 2–8 (v1.34.0), provinces twelve, companies 1–16, buildings 1–32, references must resolve, and so on. A patch that produces invalid data is rejected by the normal loader.
 
 The allowed top-level keys are exactly:
 
@@ -66,7 +66,7 @@ All keyed sections merge by their stable key; existing entries are deep-merged f
 
 | Patch section | Merge key | Behaviour |
 |---|---|---|
-| `powers` | `id` | Existing power fields merge; new powers append (the final parser still requires exactly four powers with the existing ids/order). |
+| `powers` | `id` | Existing power fields merge; new powers append. The merged scenario must have 2–8 valid powers (v1.34.0); no deletion or reorder, and each power still needs a unique capital it owns with a matching `starting_provinces` count. |
 | `provinces` | `id` | Existing province fields merge; `buildings` is a nested object and merges by building id; new provinces append (the final parser still requires twelve). |
 | `building_types` | `id` | Existing definition fields merge; `costs`/`turns` arrays replace when supplied; new buildings append. |
 | `companies` | `id` | Existing company fields merge. A `matchup` array replaces the row when supplied (it may be shorter; see section 5); an object row merges target by target against the existing row (a base positional row is first converted to a target-id object so unspecified base multipliers survive). New companies append. |
@@ -85,7 +85,7 @@ Examples of the merge in the shipped test: a patch adds the fifth company `arque
 
 **No deletion.** There is no remove/delete patch operation. Replacing a top-level scalar or an array field (for example `costs`) replaces the value; keyed entries can only be merged or appended. Reordering a keyed array is not possible by patch; add new entries and live with append order, or ship a full scenario.
 
-Merge happens on the JSON object **before** the normal scenario parser runs, so all final validation (IDs, ranges, references, family links, share sums, matchup targets, four powers/twelve provinces, and so on) applies to the merged result. The patch files themselves are not independently validated as complete scenarios.
+Merge happens on the JSON object **before** the normal scenario parser runs, so all final validation (IDs, ranges, references, family links, share sums, matchup targets, 2–8 powers/twelve provinces, and so on) applies to the merged result. A patch may append a power (for example at index 4) within the 2–8 cap; it cannot delete/reorder powers. The patch files themselves are not independently validated as complete scenarios.
 
 ## 4. Mod manifests and mod types
 
@@ -159,7 +159,7 @@ The existing tools remain narrower:
 - **`iwmod validate-mod <dir>`** validates the **manifest** (schema, version, engine range, path safety, the required `data`/`assets` arrays and at least one of `data/scenario.json`, `data/patches/*.json`, `data/campaigns/*.json`) and checks that JSON under `data/` parses. It does not run the patch merge or the full scenario parser.
 - **`--check-scenario`** is the authoritative "will this mod + its patches load?" check. Use it after editing a patch, a patch-only mod or a campaign-only mod.
 
-The C++ tests cover the merge (see section 10); there is no separate tools test for patch merging. `tools/tests/test_iwmod.py` has **14** tests: the new `test_partial_mod_manifest_minimums` covers patch-only/campaign-only mods, no content and missing `data`/`assets`; `test_dynamic_company_validator` uses shorter base rows; `test_example_mod_validates` also checks the shipped add-on example.
+The C++ tests cover the merge (see section 10); there is no separate tools test for patch merging. `tools/tests/test_iwmod.py` has **16** tests in v1.34.0 (`test_power_count_range` covers 2–8; the earlier 14 include the patch/manifest/company checks): the new `test_partial_mod_manifest_minimums` covers patch-only/campaign-only mods, no content and missing `data`/`assets`; `test_dynamic_company_validator` uses shorter base rows; `test_example_mod_validates` also checks the shipped add-on example.
 
 ## 8. Logs, UI and the screenshot
 
@@ -245,8 +245,8 @@ The C++ test uses this shape (with the Pikes matchup override), checks the merge
 - A patch applies to whichever scenario/campaign is active; there is **no per-campaign patch file** and no patch that targets only one campaign. Campaign files remain full scenarios and do not inherit from the base except through patches.
 - Full-scenario mods still use last-scenario-wins; patches layer on top. `--scenario` remains a no-mods direct-file route.
 - `--check-scenario` is the headless merge validator (no window/DISPLAY); `--check-scripts` loads the scenario first and `--check-scenario --check-scripts` validates both; `iwmod validate-scenario` remains one complete file and `validate-mod` checks the manifest minimums/JSON syntax. There is no GUI patch editor or merge preview, and no tools unit test for the merge itself.
-- Powers remain four, provinces twelve, the Italy map fixed and the base game four company types. Company/matchup limits, 16-type/14-strength caps, four engine archetypes/art and patch array/object rules still apply. The C++ tests are **3/3**, tools **14/14**, GUI self-test; base/1512/sample validate. There is no save-version bump.
-- **Next:** variable powers/provinces/map, then deeper fog of war and multi-army battles. See [ROADMAP.md](ROADMAP.md), [CONTENT_MODDING.md](CONTENT_MODDING.md), [UNITS.md](UNITS.md) and [CAMPAIGNS.md](CAMPAIGNS.md).
+- Powers are data from v1.34.0 within 2–8 (the base 1508/1512 campaigns have four; 1521 has five); provinces remain twelve and the Italy map is fixed; the base game has four company types. Company/matchup limits, 16-type/14-strength caps, four engine archetypes/art and patch array/object rules still apply. The C++ tests are **3/3**, tools **14/14**, GUI self-test; base/1512/sample validate. There is no save-version bump.
+- **Next:** variable provinces and map geometry, then deeper fog of war and multi-army battles. See [ROADMAP.md](ROADMAP.md), [CONTENT_MODDING.md](CONTENT_MODDING.md), [UNITS.md](UNITS.md) and [CAMPAIGNS.md](CAMPAIGNS.md).
 
 ## 12. Index
 

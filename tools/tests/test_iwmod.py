@@ -149,7 +149,8 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
 
     def test_campaign_files_validate(self):
         for path in [ROOT / "assets" / "data" / "italy_1508.json",
-                     ROOT / "assets" / "data" / "campaigns" / "italy_1512.json"]:
+                     ROOT / "assets" / "data" / "campaigns" / "italy_1512.json",
+                     ROOT / "assets" / "data" / "campaigns" / "italy_1521.json"]:
             report = iwmod.validate_scenario(path)
             self.assertTrue(report["ok"], report)
 
@@ -198,6 +199,47 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             report = iwmod.validate_scenario(path3)
             self.assertFalse(report["ok"])
             self.assertTrue(any("companies[4].id must be a non-empty string" in e for e in report["errors"]))
+
+    def test_power_count_range(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = json.loads((ROOT / "assets" / "data" / "italy_1508.json").read_text())
+            data["powers"] = data["powers"][:1]
+            path = Path(tmp) / "one_power.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(path)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("2-8 powers" in e for e in report["errors"]))
+            data = json.loads((ROOT / "assets" / "data" / "campaigns" / "italy_1521.json").read_text())
+            report = iwmod.validate_scenario(ROOT / "assets" / "data" / "campaigns" / "italy_1521.json")
+            self.assertTrue(report["ok"], report)
+            self.assertEqual(len(report["powers"]), 5)
+
+    def test_power_field_and_character_fallback_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = json.loads((ROOT / "assets" / "data" / "campaigns" / "italy_1521.json").read_text())
+            data["powers"][4]["army_name"] = "The | Army"
+            data["powers"][4]["taglines"][0] = "x" * 81
+            path = Path(tmp) / "bad_power.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(path)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("army_name must be at most 64" in e for e in report["errors"]))
+            self.assertTrue(any("taglines entries must be at most 80" in e for e in report["errors"]))
+            data = json.loads((ROOT / "assets" / "data" / "campaigns" / "italy_1521.json").read_text())
+            data.pop("characters")
+            path2 = Path(tmp) / "no_cast.json"
+            path2.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(path2)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("characters is required when powers are not the four base powers" in e
+                                for e in report["errors"]))
+            # A base-order four-power scenario without characters still uses the built-in cast.
+            base = json.loads((ROOT / "assets" / "data" / "italy_1508.json").read_text())
+            base.pop("characters")
+            path3 = Path(tmp) / "base_no_cast.json"
+            path3.write_text(json.dumps(base), encoding="utf-8")
+            report = iwmod.validate_scenario(path3)
+            self.assertTrue(report["ok"], report)
 
     def test_invalid_campaign_fields(self):
         with tempfile.TemporaryDirectory() as tmp:

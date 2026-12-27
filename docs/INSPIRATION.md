@@ -36,7 +36,7 @@ The M2TW/RTW source is an engine for commercial games owned by their rightsholde
 
 - A real historical setting — Italy in 1508, with four real powers (France, Venice, the Papal States, Spain) and real cities — rather than a fantasy or pseudo-historical world.
 - Original low-poly art direction: 3D campaign terrain, settlements, armies, banners, shaders and UI; all models and writing are original, not tied to any commercial game.
-- A small, complete scope: four factions, twelve provinces, one campaign, a small set of units.
+- A small, complete scope: four base factions (powers are data 2–8 from v1.34.0), twelve provinces, one base campaign, a small set of units.
 - A C++20 + raylib implementation, not a DirectX/Windows engine.
 - A clean licence stack compatible with the project's no-cost/share-alike terms: original code and assets under CC BY-NC-SA 4.0 + source availability, permissive libraries only.
 - Built for AI-assisted development: small files, deterministic tests, explicit build/test commands, no GUI-only state.

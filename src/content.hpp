@@ -150,7 +150,7 @@ struct ScenarioDef {
     int year = 1508;
     int season = 0;
     int starting_treasury = 160;
-    std::array<PowerDef, 4> powers{};
+    std::vector<PowerDef> powers;
     std::array<ProvinceDef, 12> provinces{};
     std::vector<BuildingDef> building_types;
     std::vector<CharacterDef> characters;
@@ -168,7 +168,8 @@ struct ScenarioDef {
     bool ancillaries_supplied = false;
 };
 
-constexpr int kScenarioPowerCount = 4;
+constexpr int kScenarioPowerMin = 2;
+constexpr int kScenarioPowerMax = 8;
 constexpr int kScenarioProvinceCount = 12;
 constexpr int kScenarioCompanyLimit = 16;
 

@@ -1223,7 +1223,7 @@ void draw_army(const World& world, const Army& army, bool selected, const Camera
     const float pole_top = pole_base.y + 4.8f;
     DrawCylinderEx(pole_base, Vector3{pole_base.x, pole_top, pole_base.z}, 0.06f, 0.04f, 5, Color{45, 39, 30, 255});
     DrawCube(Vector3{pole_base.x - 0.55f, pole_top - 0.55f, pole_base.z}, 1.05f, 0.72f, 0.05f, color);
-    if (IsTextureValid(g_art.crests[army.faction])) {
+    if (army.faction >= 0 && army.faction < 4 && IsTextureValid(g_art.crests[army.faction])) {
         DrawBillboard(rig.camera, g_art.crests[army.faction], Vector3{pole_base.x, pole_top + 0.95f, pole_base.z}, 1.35f, WHITE);
     }
 }
@@ -1811,19 +1811,22 @@ void draw_family_overlay(const World& world, int selected_faction) {
     draw_text_centered(g_fonts.sans, subtitle, static_cast<float>(width) * 0.5f,
                        panel.y + (compact ? 50.0f : 66.0f), compact ? 16.0f : 19.0f, kAmber, 0.8f);
 
-    // Tabs: 1 France, 2 Venice, 3 Papal States, 4 Spain.
-    const char* faction_names[4] = {"France", "Venice", "Papal States", "Spain"};
+    // Tabs: one per power in data order, 1-8.
+    const int family_power_count = std::max(1, static_cast<int>(world.factions.size()));
     const float tab_y = panel.y + (compact ? 75.0f : 96.0f);
-    const float tab_width = (panel.width - 120.0f) / 4.0f;
-    for (int i = 0; i < 4; ++i) {
+    const float tab_width = (panel.width - 120.0f) / static_cast<float>(family_power_count);
+    for (int i = 0; i < family_power_count; ++i) {
         const float center_x = panel.x + 60.0f + tab_width * (static_cast<float>(i) + 0.5f);
-        const std::string label = std::to_string(i + 1) + "  " + faction_names[i];
+        const std::string label = std::to_string(i + 1) + "  " + world.factions[static_cast<std::size_t>(i)].name;
         const bool active = i == selected_faction;
-        draw_text_centered(g_fonts.sans_bold, label, center_x, tab_y, compact ? 15.0f : 18.0f,
+        const float label_size = fit_text_size(g_fonts.sans_bold, label, compact ? 15.0f : 18.0f,
+                                               tab_width - 14.0f, 1.0f, 8.0f);
+        draw_text_centered(g_fonts.sans_bold, label, center_x, tab_y, label_size,
                            active ? kAmberBright : Fade(kSand, 0.65f), 1.0f);
         if (active) {
-            DrawLineEx(Vector2{center_x - 46.0f, tab_y + (compact ? 20.0f : 24.0f)},
-                       Vector2{center_x + 46.0f, tab_y + (compact ? 20.0f : 24.0f)}, 2.0f, kAmberBright);
+            const float line_half = std::min(46.0f, tab_width * 0.38f);
+            DrawLineEx(Vector2{center_x - line_half, tab_y + (compact ? 20.0f : 24.0f)},
+                       Vector2{center_x + line_half, tab_y + (compact ? 20.0f : 24.0f)}, 2.0f, kAmberBright);
         }
     }
 
@@ -1910,13 +1913,15 @@ void draw_family_overlay(const World& world, int selected_faction) {
         }
     }
 
-    draw_text_centered(g_fonts.sans, "1-4 switch power   |   C or Esc close   |   gold frame = commands an army",
+    draw_text_centered(g_fonts.sans,
+                       "1-" + std::to_string(family_power_count) + " switch power   |   C or Esc close   |   gold frame = commands an army",
                        static_cast<float>(width) * 0.5f, panel.y + panel.height - (compact ? 26.0f : 36.0f),
                        compact ? 13.0f : 15.0f, kSandDim, 0.4f);
 }
 
 void run_family_overlay(const World& world, int initial_faction) {
-    int selected = std::clamp(initial_faction, 0, 3);
+    const int family_power_count = std::max(1, static_cast<int>(world.factions.size()));
+    int selected = std::clamp(initial_faction, 0, family_power_count - 1);
     bool first_frame = true;
     while (!WindowShouldClose()) {
         update_audio();
@@ -1924,10 +1929,13 @@ void run_family_overlay(const World& world, int initial_faction) {
             break;
         }
         first_frame = false;
-        if (IsKeyPressed(KEY_ONE)) selected = 0;
-        if (IsKeyPressed(KEY_TWO)) selected = 1;
-        if (IsKeyPressed(KEY_THREE)) selected = 2;
-        if (IsKeyPressed(KEY_FOUR)) selected = 3;
+        const int family_keys[8] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR,
+                                    KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT};
+        for (int i = 0; i < std::min(8, family_power_count); ++i) {
+            if (IsKeyPressed(family_keys[i])) {
+                selected = i;
+            }
+        }
         BeginDrawing();
         ClearBackground(Color{7, 13, 15, 255});
         draw_family_overlay(world, selected);
@@ -1941,7 +1949,8 @@ void run_army_roster_overlay(const World& world, int army_index) {
     }
     const Army& army = world.armies[static_cast<std::size_t>(army_index)];
     const Character* general = army.general_id >= 0 ? character_by_id(world, army.general_id) : nullptr;
-    const Faction& faction = world.factions[static_cast<std::size_t>(std::clamp(army.faction, 0, 3))];
+    const Faction& faction =
+        world.factions[static_cast<std::size_t>(std::clamp(army.faction, 0, static_cast<int>(world.factions.size()) - 1))];
     bool first_frame = true;
     int roster_page = 0;
     const int roster_page_count = std::max(1, (static_cast<int>(world.company_defs.size()) + 3) / 4);
@@ -3397,7 +3406,7 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
 
 
 Texture2D build_faction_map_texture(const std::array<int, kScenarioProvinceCount>& owners,
-                                    const std::array<Rgb, 4>& colors, int selected, bool dim_others) {
+                                    const std::vector<Rgb>& colors, int selected, bool dim_others) {
     Image image = GenImageColor(kMapW, kMapH, Color{13, 30, 37, 255});
     const Color sea = Color{15, 35, 43, 255};
     for (int y = 0; y < kMapH; ++y) {
@@ -3411,7 +3420,8 @@ Texture2D build_faction_map_texture(const std::array<int, kScenarioProvinceCount
                 continue;
             }
             const int owner = owners[static_cast<std::size_t>(province)];
-            Color color = to_color(colors[static_cast<std::size_t>(std::clamp(owner, 0, 3))]);
+            Color color = to_color(colors.empty() ? Rgb{90, 90, 90}
+                                                  : colors[static_cast<std::size_t>(std::clamp(owner, 0, static_cast<int>(colors.size()) - 1))]);
             const float elevation = std::clamp(static_cast<float>(kItalyElevation[index]) / 255.0f, 0.0f, 1.0f);
             color = shade(color, 0.62f + 0.42f * elevation);
             if (selected >= 0 && dim_others && owner != selected) {
@@ -3442,10 +3452,11 @@ std::array<int, kScenarioProvinceCount> scenario_map_owners(const ScenarioDef& s
     return owners;
 }
 
-std::array<Rgb, 4> scenario_map_colors(const ScenarioDef& scenario) {
-    std::array<Rgb, 4> colors{};
-    for (int i = 0; i < 4; ++i) {
-        colors[static_cast<std::size_t>(i)] = scenario.powers[static_cast<std::size_t>(i)].color;
+std::vector<Rgb> scenario_map_colors(const ScenarioDef& scenario) {
+    std::vector<Rgb> colors;
+    colors.reserve(scenario.powers.size());
+    for (const PowerDef& power : scenario.powers) {
+        colors.push_back(power.color);
     }
     return colors;
 }
@@ -3535,8 +3546,10 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
     const float pad = 16.0f;
     const float title_h = campaign ? 48.0f : 34.0f;
     const bool narrow = panel.width < panel.height * 1.12f;
+    const int narrow_legend_rows = (std::max(1, static_cast<int>(scenario.powers.size())) + 1) / 2;
     const float map_size = narrow
-        ? std::min(panel.width - pad * 2.0f, panel.height - 175.0f)
+        ? std::min(panel.width - pad * 2.0f,
+                   panel.height - 175.0f - static_cast<float>(std::max(0, narrow_legend_rows - 2)) * 16.0f)
         : std::min(panel.height - title_h - pad * 1.5f, panel.width - 270.0f);
     Rectangle map;
     float info_x = 0.0f;
@@ -3567,7 +3580,8 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
                          Fade(kOldGold, 0.35f));
     draw_map_rivers(map, false);
 
-    const PowerDef& chosen = scenario.powers[static_cast<std::size_t>(std::clamp(selected, 0, 3))];
+    const PowerDef& chosen =
+        scenario.powers[static_cast<std::size_t>(std::clamp(selected, 0, static_cast<int>(scenario.powers.size()) - 1))];
     const float label_size = narrow ? 9.5f : (map_size > 500.0f ? 12.0f : 10.5f);
     if (campaign) {
         const int player = world != nullptr ? world->player_faction : selected;
@@ -3585,7 +3599,7 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
                 draw_map_settlement_label(map, province, province.settlement, kSand, label_size, false);
             }
         }
-        for (int p = 0; p < 4; ++p) {
+        for (int p = 0; p < static_cast<int>(scenario.powers.size()); ++p) {
             if (p == selected) continue;
             const int capital = scenario.powers[static_cast<std::size_t>(p)].capital_province;
             if (capital >= 0 && capital < kScenarioProvinceCount) {
@@ -3613,7 +3627,7 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
     }
     draw_text(g_fonts.sans, "Start: " + start_list, Vector2{info_x, info_y + row * 2.7f}, body_size, kSand, 0.2f);
     std::string goal_list;
-    for (int p = 0; p < 4; ++p) {
+    for (int p = 0; p < static_cast<int>(scenario.powers.size()); ++p) {
         if (p == selected) continue;
         const int capital = scenario.powers[static_cast<std::size_t>(p)].capital_province;
         if (capital >= 0 && capital < kScenarioProvinceCount) {
@@ -3641,15 +3655,20 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
     }
     draw_text(g_fonts.sans_bold, campaign ? "POWERS" : "LEGEND", Vector2{info_x, legend_y}, narrow ? 10.0f : 12.0f,
               kSandDim, 0.8f);
+    const int power_count = static_cast<int>(scenario.powers.size());
     if (narrow) {
-        for (int p = 0; p < 4; ++p) {
+        for (int p = 0; p < power_count; ++p) {
             const float x = info_x + static_cast<float>(p % 2) * (info_w * 0.5f);
             const float y = legend_y + 17.0f + static_cast<float>(p / 2) * 16.0f;
-            draw_legend_row(x, y, to_color(scenario.powers[static_cast<std::size_t>(p)].color),
-                            scenario.powers[static_cast<std::size_t>(p)].name, p == selected, 10.0f);
+            const std::string name = fit_text_size(g_fonts.sans, scenario.powers[static_cast<std::size_t>(p)].name,
+                                                   10.0f, info_w * 0.5f - 22.0f, 0.2f, 7.0f) > 0.0f
+                                         ? scenario.powers[static_cast<std::size_t>(p)].name
+                                         : scenario.powers[static_cast<std::size_t>(p)].name;
+            draw_legend_row(x, y, to_color(scenario.powers[static_cast<std::size_t>(p)].color), name, p == selected,
+                            10.0f);
         }
     } else {
-        for (int p = 0; p < 4; ++p) {
+        for (int p = 0; p < power_count; ++p) {
             const float y = legend_y + 22.0f + static_cast<float>(p) * 21.0f;
             std::string label = scenario.powers[static_cast<std::size_t>(p)].name;
             if (campaign && world != nullptr) {
@@ -3669,7 +3688,7 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
                 if (r != 0) river_line += ", ";
                 river_line += italy_rivers()[r].name;
             }
-            draw_wrapped_text(g_fonts.sans, river_line, Vector2{info_x, legend_y + 22.0f + 4.0f * 21.0f + 12.0f},
+            draw_wrapped_text(g_fonts.sans, river_line, Vector2{info_x, legend_y + 22.0f + static_cast<float>(power_count) * 21.0f + 12.0f},
                               info_w, 11.5f, Color{126, 188, 204, 255}, 0.2f, 3.0f);
         }
     }
@@ -3684,9 +3703,10 @@ void run_faction_map_overlay(const World& world, const ScenarioDef& scenario) {
     for (int i = 0; i < kScenarioProvinceCount; ++i) {
         owners[static_cast<std::size_t>(i)] = world.provinces[static_cast<std::size_t>(i)].owner;
     }
-    std::array<Rgb, 4> colors{};
-    for (int i = 0; i < 4; ++i) {
-        colors[static_cast<std::size_t>(i)] = world.factions[static_cast<std::size_t>(i)].color;
+    std::vector<Rgb> colors;
+    colors.reserve(world.factions.size());
+    for (const Faction& faction : world.factions) {
+        colors.push_back(faction.color);
     }
     Texture2D map_texture = build_faction_map_texture(owners, colors, -1, false);
     bool first_frame = true;
@@ -3711,18 +3731,20 @@ void run_faction_map_overlay(const World& world, const ScenarioDef& scenario) {
 }
 
 struct StartLayout {
-    Rectangle cards[4] = {};
+    std::vector<Rectangle> cards;
     Rectangle begin = {};
     Rectangle map = {};
     bool compact = false;
     float offset = 0.0f;
 };
 
-StartLayout start_layout(int width, int height) {
+StartLayout start_layout(int width, int height, int power_count) {
     StartLayout layout;
-    // Two-column faction selection: the four power cards in a 2x2 grid on the
-    // left and a locator map on the right. Compact windows use a narrower left
-    // column so the map still fits alongside the cards.
+    power_count = std::max(1, power_count);
+    const int rows = (power_count + 1) / 2;
+    // Two-column power selection: the cards on the left and a locator map on
+    // the right. Four powers keep the original 2x2 geometry; larger catalogs
+    // add rows and shrink each card to fit.
     if (width >= 1280 && height >= 760) {
         layout.compact = false;
         const float margin = 40.0f;
@@ -3732,12 +3754,14 @@ StartLayout start_layout(int width, int height) {
         const float gap = 18.0f;
         const float left_w = std::clamp(static_cast<float>(width) * 0.42f, 560.0f, 780.0f);
         const float card_w = (left_w - gap) * 0.5f;
-        const float card_h = (content_h - gap) * 0.5f;
-        for (int i = 0; i < 4; ++i) {
+        const float card_h = (content_h - gap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
+        layout.cards.resize(static_cast<std::size_t>(power_count));
+        for (int i = 0; i < power_count; ++i) {
             const int column = i % 2;
             const int row = i / 2;
-            layout.cards[i] = Rectangle{margin + static_cast<float>(column) * (card_w + gap),
-                                        top + static_cast<float>(row) * (card_h + gap), card_w, card_h};
+            layout.cards[static_cast<std::size_t>(i)] =
+                Rectangle{margin + static_cast<float>(column) * (card_w + gap),
+                          top + static_cast<float>(row) * (card_h + gap), card_w, card_h};
         }
         layout.map = Rectangle{margin + left_w + 28.0f, top,
                                static_cast<float>(width) - margin * 2.0f - left_w - 28.0f, content_h};
@@ -3752,12 +3776,14 @@ StartLayout start_layout(int width, int height) {
         const float gap = 12.0f;
         const float left_w = std::clamp(static_cast<float>(width) * 0.60f, 560.0f, 660.0f);
         const float card_w = (left_w - gap) * 0.5f;
-        const float card_h = (content_h - gap) * 0.5f;
-        for (int i = 0; i < 4; ++i) {
+        const float card_h = (content_h - gap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
+        layout.cards.resize(static_cast<std::size_t>(power_count));
+        for (int i = 0; i < power_count; ++i) {
             const int column = i % 2;
             const int row = i / 2;
-            layout.cards[i] = Rectangle{margin + static_cast<float>(column) * (card_w + gap),
-                                        top + static_cast<float>(row) * (card_h + gap), card_w, card_h};
+            layout.cards[static_cast<std::size_t>(i)] =
+                Rectangle{margin + static_cast<float>(column) * (card_w + gap),
+                          top + static_cast<float>(row) * (card_h + gap), card_w, card_h};
         }
         layout.map = Rectangle{margin + left_w + 14.0f, top,
                                static_cast<float>(width) - margin * 2.0f - left_w - 14.0f, content_h};
@@ -3792,9 +3818,9 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, c
                        layout.compact ? 108.0f : subtitle_y + 40.0f,
                        layout.compact ? 14.0f : 17.0f, kSand, 2.2f);
 
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < static_cast<int>(scenario.powers.size()) && i < static_cast<int>(layout.cards.size()); ++i) {
         const PowerDef& card = scenario.powers[static_cast<std::size_t>(i)];
-        const Rectangle rect = layout.cards[i];
+        const Rectangle rect = layout.cards[static_cast<std::size_t>(i)];
         const bool chosen = i == selected;
         const bool hovered = point_in(rect, mouse);
         const Color faction = to_color(card.color);
@@ -3804,6 +3830,11 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, c
         DrawRectangle(rect.x + 6.0f, rect.y + 11.0f, rect.width - 12.0f, 1.0f, Fade(kOldGold, 0.70f));
 
         const bool small = rect.height < 300.0f;
+        const bool show_seat = rect.height >= 110.0f;
+        const bool show_tagline1 = rect.height >= 140.0f;
+        const bool show_tagline2 = rect.height >= 150.0f;
+        const bool show_tagline3 = rect.height >= 185.0f;
+        const bool ultra = !show_seat;
         const float crest_x = rect.x + (small ? 32.0f : 42.0f);
         const float crest_y = rect.y + (small ? 42.0f : 54.0f);
         const float crest_r = small ? 16.0f : 22.0f;
@@ -3818,23 +3849,32 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, c
         const float text_x = rect.x + (small ? 64.0f : 84.0f);
         draw_text(g_fonts.serif, card.name, Vector2{text_x, rect.y + (small ? 18.0f : 24.0f)},
                   small ? 21.0f : 27.0f, chosen ? kAmberBright : kSand, 0.3f);
-        draw_text(g_fonts.sans, std::string("Seat: ") + card.seat,
-                  Vector2{text_x, rect.y + (small ? 48.0f : 64.0f)},
-                  small ? 12.0f : 15.0f, faction, 0.4f);
+        if (show_seat) {
+            draw_text(g_fonts.sans, std::string("Seat: ") + card.seat,
+                      Vector2{text_x, rect.y + (small ? 48.0f : 64.0f)},
+                      small ? 12.0f : 15.0f, faction, 0.4f);
+        }
 
         const float desc_y = rect.y + (small ? 76.0f : 104.0f);
         const float line_gap = small ? 16.0f : 23.0f;
         const float desc_size = small ? 12.5f : 15.5f;
-        draw_text(g_fonts.sans, card.taglines[0], Vector2{rect.x + 22.0f, desc_y}, desc_size, kSand, 0.2f);
-        draw_text(g_fonts.sans, card.taglines[1], Vector2{rect.x + 22.0f, desc_y + line_gap}, desc_size, kSandDim, 0.2f);
-        draw_text(g_fonts.sans, card.taglines[2], Vector2{rect.x + 22.0f, desc_y + line_gap * 2.0f}, desc_size, kSandDim, 0.2f);
+        if (show_tagline1) {
+            draw_text(g_fonts.sans, card.taglines[0], Vector2{rect.x + 22.0f, desc_y}, desc_size, kSand, 0.2f);
+        }
+        if (show_tagline2) {
+            draw_text(g_fonts.sans, card.taglines[1], Vector2{rect.x + 22.0f, desc_y + line_gap}, desc_size, kSandDim, 0.2f);
+        }
+        if (show_tagline3) {
+            draw_text(g_fonts.sans, card.taglines[2], Vector2{rect.x + 22.0f, desc_y + line_gap * 2.0f}, desc_size, kSandDim, 0.2f);
+        }
 
         if (!small) {
             draw_ornamental_divider(rect.x + rect.width * 0.5f, desc_y + line_gap * 2.0f + 12.0f, rect.width - 54.0f);
         }
         const std::string detail = "Army " + std::to_string(card.starting_strength) + "   |   " +
                                    std::to_string(card.starting_provinces) + " provinces";
-        draw_text(g_fonts.sans, detail, Vector2{rect.x + 22.0f, rect.y + rect.height - (small ? 46.0f : 52.0f)},
+        draw_text(g_fonts.sans, detail,
+                  Vector2{ultra ? text_x : rect.x + 22.0f, rect.y + rect.height - (small ? 46.0f : 52.0f)},
                   small ? 11.5f : 14.0f, kSandDim, 0.2f);
         draw_text(g_fonts.sans_bold, chosen ? "CHOSEN" : "CLICK TO CHOOSE",
                   Vector2{rect.x + (small ? 38.0f : 44.0f), rect.y + rect.height - (small ? 24.0f : 30.0f)},
@@ -3860,7 +3900,9 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, c
     draw_text_centered(g_fonts.sans_bold, "BEGIN CAMPAIGN", layout.begin.x + layout.begin.width * 0.5f,
                        layout.begin.y + (layout.begin.height - begin_extent.y) * 0.5f, begin_size, kInkText, 1.8f);
 
-    std::string footer = "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   |   W more works   -   original game, original assets   v" + current_version();
+    std::string footer = "1 - " + std::to_string(scenario.powers.size()) +
+                         " choose   |   Enter begin   |   Esc quit   |   M mute   |   W more works   -   original game, original assets   v" +
+                         current_version();
     Color footer_color = Fade(kSandDim, 0.85f);
     const UpdateStatus update = update_status();
     if (update.state == UpdateState::Downloading) {
@@ -3918,6 +3960,7 @@ void draw_more_works_overlay() {
 
 int run_start_screen(const ScenarioDef& scenario, bool check_updates) {
     int selected = 0;
+    const int power_count = static_cast<int>(scenario.powers.size());
     if (check_updates) {
         begin_update_check();
     }
@@ -3930,7 +3973,8 @@ int run_start_screen(const ScenarioDef& scenario, bool check_updates) {
         const int width = GetScreenWidth();
         const int height = GetScreenHeight();
         const Vector2 mouse = GetMousePosition();
-        const StartLayout layout = start_layout(width, height);
+        const StartLayout layout = start_layout(width, height, power_count);
+        selected = std::clamp(selected, 0, std::max(0, power_count - 1));
 
         const bool more_was_open = show_more_works;
         if (IsKeyPressed(KEY_W)) {
@@ -3948,10 +3992,13 @@ int run_start_screen(const ScenarioDef& scenario, bool check_updates) {
             }
         }
         else {
-            if (IsKeyPressed(KEY_ONE)) selected = 0;
-            if (IsKeyPressed(KEY_TWO)) selected = 1;
-            if (IsKeyPressed(KEY_THREE)) selected = 2;
-            if (IsKeyPressed(KEY_FOUR)) selected = 3;
+            const int select_keys[8] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR,
+                                        KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT};
+            for (int i = 0; i < std::min(8, power_count); ++i) {
+                if (IsKeyPressed(select_keys[i])) {
+                    selected = i;
+                }
+            }
             if (IsKeyPressed(KEY_U) && update_status().state == UpdateState::Ready) {
                 const char* directory = GetApplicationDirectory();
                 if (directory != nullptr && apply_ready_update(directory)) {
@@ -3965,8 +4012,8 @@ int run_start_screen(const ScenarioDef& scenario, bool check_updates) {
                 return -1;
             }
             if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
-                for (int i = 0; i < 4; ++i) {
-                    if (point_in(layout.cards[i], mouse)) {
+                for (int i = 0; i < static_cast<int>(layout.cards.size()); ++i) {
+                    if (point_in(layout.cards[static_cast<std::size_t>(i)], mouse)) {
                         if (selected != i) {
                             play_click();
                         }
@@ -4022,6 +4069,7 @@ int main(int argc, char** argv) {
     std::string screenshot_path;
     int initial_selection = -1;
     int initial_faction = -1;
+    bool faction_argument_set = false;
     bool initial_army = false;
     bool no_audio = false;
     bool no_update = false;
@@ -4039,6 +4087,7 @@ int main(int argc, char** argv) {
             initial_army = true;
         } else if (std::strcmp(argv[i], "--faction") == 0 && i + 1 < argc) {
             initial_faction = std::atoi(argv[++i]);
+            faction_argument_set = true;
         } else if (std::strcmp(argv[i], "--no-audio") == 0) {
             no_audio = true;
         } else if (std::strcmp(argv[i], "--no-update") == 0) {
@@ -4181,6 +4230,12 @@ int main(int argc, char** argv) {
             }
         }
     }
+    if (faction_argument_set &&
+        (initial_faction < 0 || initial_faction >= static_cast<int>(scenario.powers.size()))) {
+        std::fprintf(stderr, "FACTION: --faction %d is not one of the %zu power indices (0-%zu).\n", initial_faction,
+                     scenario.powers.size(), scenario.powers.empty() ? 0 : scenario.powers.size() - 1);
+        return 1;
+    }
     if (check_scenario) {
         std::fprintf(stderr,
                      "SCENARIO: %s (%s), year %d, %zu companies, %zu building types, %zu additive patch(es)\n",
@@ -4248,7 +4303,7 @@ int main(int argc, char** argv) {
             return 0;
         }
     }
-    if (player_faction < 0 || player_faction > 3) {
+    if (player_faction < 0 || player_faction >= static_cast<int>(scenario.powers.size())) {
         player_faction = 0;
     }
     setup_shaders();

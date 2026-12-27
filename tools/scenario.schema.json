@@ -46,8 +46,8 @@
     },
     "powers": {
       "type": "array",
-      "minItems": 4,
-      "maxItems": 4,
+      "minItems": 2,
+      "maxItems": 8,
       "items": {
         "type": "object",
         "required": [
@@ -65,19 +65,27 @@
         "properties": {
           "id": {
             "type": "string",
-            "maxLength": 64
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_.-]+$"
           },
           "name": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^|\\x00-\\x1f\\x7f]*$"
           },
           "army_name": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^|\\x00-\\x1f\\x7f]*$"
           },
           "seat": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^|\\x00-\\x1f\\x7f]*$"
           },
           "color": {
             "type": "array",
@@ -110,7 +118,9 @@
             "maxItems": 3,
             "items": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[^|\\x00-\\x1f\\x7f]*$"
             }
           }
         }

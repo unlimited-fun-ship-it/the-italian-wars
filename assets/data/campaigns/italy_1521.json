@@ -1,0 +1,1196 @@
+{
+  "schema_version": 1,
+  "id": "italy_1521",
+  "title": "The Italian Wars, 1521",
+  "year": 1521,
+  "season": 0,
+  "starting_treasury": 170,
+  "powers": [
+    {
+      "id": "france",
+      "name": "France",
+      "army_name": "The Royal Army",
+      "seat": "Turin",
+      "color": [
+        54,
+        96,
+        178
+      ],
+      "capital_province": 0,
+      "starting_strength": 9,
+      "starting_provinces": 2,
+      "taglines": [
+        "The Valois claim to Italy.",
+        "Gendarmes, Swiss pikes",
+        "and the finest horse."
+      ]
+    },
+    {
+      "id": "venice",
+      "name": "Venice",
+      "army_name": "The Venetian Army",
+      "seat": "Venice",
+      "color": [
+        46,
+        146,
+        132
+      ],
+      "capital_province": 3,
+      "starting_strength": 8,
+      "starting_provinces": 3,
+      "taglines": [
+        "The Serene Republic.",
+        "Stradiots, condottieri",
+        "and crossbow companies."
+      ]
+    },
+    {
+      "id": "papal_states",
+      "name": "Papal States",
+      "army_name": "The Papal Guard",
+      "seat": "Rome",
+      "color": [
+        226,
+        214,
+        176
+      ],
+      "capital_province": 8,
+      "starting_strength": 8,
+      "starting_provinces": 3,
+      "taglines": [
+        "The Pope's temporal power.",
+        "Swiss Guard, pikes",
+        "and condottieri."
+      ]
+    },
+    {
+      "id": "spain",
+      "name": "Spain",
+      "army_name": "The Spanish Army",
+      "seat": "Naples",
+      "color": [
+        178,
+        58,
+        52
+      ],
+      "capital_province": 9,
+      "starting_strength": 9,
+      "starting_provinces": 3,
+      "taglines": [
+        "Aragon's Italian inheritance.",
+        "Tercios, light horse",
+        "and shot."
+      ]
+    },
+    {
+      "id": "milan",
+      "name": "Duchy of Milan",
+      "army_name": "The Milanese Army",
+      "seat": "Milan",
+      "color": [
+        150,
+        72,
+        166
+      ],
+      "capital_province": 1,
+      "starting_strength": 8,
+      "starting_provinces": 1,
+      "taglines": [
+        "The Sforza claim to Lombardy.",
+        "Milanese militia and",
+        "the Guelph banner."
+      ]
+    }
+  ],
+  "provinces": [
+    {
+      "id": "piedmont",
+      "name": "Piedmont",
+      "settlement": "Turin",
+      "owner": "france",
+      "income": 14,
+      "garrison": 5,
+      "seed": [
+        17,
+        37
+      ],
+      "river": "Po",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "lombardy",
+      "name": "Lombardy",
+      "settlement": "Milan",
+      "owner": "milan",
+      "income": 18,
+      "garrison": 7,
+      "seed": [
+        36,
+        31
+      ],
+      "river": "Po",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "liguria",
+      "name": "Liguria",
+      "settlement": "Genoa",
+      "owner": "france",
+      "income": 13,
+      "garrison": 4,
+      "seed": [
+        32,
+        47
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "venetia",
+      "name": "Venetia",
+      "settlement": "Venice",
+      "owner": "venice",
+      "income": 17,
+      "garrison": 7,
+      "seed": [
+        76,
+        31
+      ],
+      "river": "Po",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "verona",
+      "name": "Verona",
+      "settlement": "Verona",
+      "owner": "venice",
+      "income": 13,
+      "garrison": 5,
+      "seed": [
+        60,
+        31
+      ],
+      "river": "Adige",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "friuli",
+      "name": "Friuli",
+      "settlement": "Aquileia",
+      "owner": "venice",
+      "income": 11,
+      "garrison": 4,
+      "seed": [
+        90,
+        26
+      ],
+      "river": "Tagliamento",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "romagna",
+      "name": "Romagna",
+      "settlement": "Bologna",
+      "owner": "papal_states",
+      "income": 13,
+      "garrison": 5,
+      "seed": [
+        64,
+        46
+      ],
+      "river": "Reno",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "tuscany",
+      "name": "Tuscany",
+      "settlement": "Florence",
+      "owner": "papal_states",
+      "income": 15,
+      "garrison": 5,
+      "seed": [
+        63,
+        58
+      ],
+      "river": "Arno",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "latium",
+      "name": "Latium",
+      "settlement": "Rome",
+      "owner": "papal_states",
+      "income": 16,
+      "garrison": 7,
+      "seed": [
+        79,
+        88
+      ],
+      "river": "Tiber",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "naples",
+      "name": "Naples",
+      "settlement": "Naples",
+      "owner": "spain",
+      "income": 17,
+      "garrison": 7,
+      "seed": [
+        101,
+        105
+      ],
+      "river": "Volturno",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "apulia",
+      "name": "Apulia",
+      "settlement": "Bari",
+      "owner": "spain",
+      "income": 12,
+      "garrison": 5,
+      "seed": [
+        135,
+        101
+      ],
+      "river": "Ofanto",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "calabria",
+      "name": "Calabria",
+      "settlement": "Cosenza",
+      "owner": "spain",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        127,
+        130
+      ],
+      "river": "Crati",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    }
+  ],
+  "building_types": [
+    {
+      "id": "market",
+      "name": "Market",
+      "costs": [
+        40,
+        80,
+        140
+      ],
+      "turns": [
+        2,
+        3,
+        4
+      ],
+      "income_per_level": 3,
+      "defence_per_level": 0,
+      "recruitment_discount_per_level": 0,
+      "description": "A market adds income each turn."
+    },
+    {
+      "id": "walls",
+      "name": "Walls",
+      "costs": [
+        50,
+        95,
+        160
+      ],
+      "turns": [
+        2,
+        3,
+        4
+      ],
+      "income_per_level": 0,
+      "defence_per_level": 2,
+      "recruitment_discount_per_level": 0,
+      "description": "Walls add defence and must be breached before a siege can starve the garrison.",
+      "fortification_per_level": 1
+    },
+    {
+      "id": "barracks",
+      "name": "Barracks",
+      "costs": [
+        35,
+        75,
+        125
+      ],
+      "turns": [
+        2,
+        3,
+        4
+      ],
+      "income_per_level": 0,
+      "defence_per_level": 0,
+      "recruitment_discount_per_level": 1,
+      "description": "Enables recruitment away from the capital and discounts companies.",
+      "recruitment_unlock_level": 1
+    }
+  ],
+  "characters": [
+    {
+      "birth_year": 1462,
+      "can_command": true,
+      "children": [
+        5,
+        6
+      ],
+      "command": 4,
+      "faction": "france",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Charles d'Amboise",
+      "spouse": 4
+    },
+    {
+      "birth_year": 1472,
+      "can_command": true,
+      "children": [
+        8,
+        9
+      ],
+      "command": 4,
+      "faction": "france",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Louis de la Tremoille",
+      "spouse": 7
+    },
+    {
+      "birth_year": 1442,
+      "can_command": true,
+      "children": [
+        11
+      ],
+      "command": 3,
+      "faction": "france",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Gian Giacomo Trivulzio",
+      "spouse": 10
+    },
+    {
+      "birth_year": 1468,
+      "can_command": true,
+      "children": [
+        13
+      ],
+      "command": 3,
+      "faction": "france",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Robert de la Marck",
+      "spouse": 12
+    },
+    {
+      "birth_year": 1466,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Jeanne de Rohan",
+      "spouse": 0
+    },
+    {
+      "birth_year": 1487,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "france",
+      "father": 0,
+      "female": false,
+      "mother": 4,
+      "name": "Louis d'Amboise",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1491,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": 0,
+      "female": true,
+      "mother": 4,
+      "name": "Anne d'Amboise",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1476,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Gabrielle de Bourbon",
+      "spouse": 1
+    },
+    {
+      "birth_year": 1500,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": 1,
+      "female": true,
+      "mother": 7,
+      "name": "Anne de la Tremoille",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1502,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": 1,
+      "female": false,
+      "mother": 7,
+      "name": "Louis de la Tremoille II",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1450,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Beatrice d'Avalos",
+      "spouse": 2
+    },
+    {
+      "birth_year": 1479,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "france",
+      "father": 2,
+      "female": false,
+      "mother": 10,
+      "name": "Alessandro Trivulzio",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1472,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Guillemette de Saarbrucken",
+      "spouse": 3
+    },
+    {
+      "birth_year": 1498,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": 3,
+      "female": false,
+      "mother": 12,
+      "name": "Robert de la Marck II",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1454,
+      "can_command": true,
+      "children": [
+        19,
+        20
+      ],
+      "command": 5,
+      "faction": "venice",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Bartolomeo d'Alviano",
+      "spouse": 18
+    },
+    {
+      "birth_year": 1442,
+      "can_command": true,
+      "children": [
+        22
+      ],
+      "command": 3,
+      "faction": "venice",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Nicolo di Pitigliano",
+      "spouse": 21
+    },
+    {
+      "birth_year": 1454,
+      "can_command": true,
+      "children": [
+        24
+      ],
+      "command": 3,
+      "faction": "venice",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Andrea Gritti",
+      "spouse": 23
+    },
+    {
+      "birth_year": 1490,
+      "can_command": true,
+      "children": [],
+      "command": 3,
+      "faction": "venice",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Francesco Maria della Rovere",
+      "spouse": 25
+    },
+    {
+      "birth_year": 1462,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "venice",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Pantasilea Baglioni",
+      "spouse": 14
+    },
+    {
+      "birth_year": 1488,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "venice",
+      "father": 14,
+      "female": false,
+      "mother": 18,
+      "name": "Orazio d'Alviano",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1492,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "venice",
+      "father": 14,
+      "female": true,
+      "mother": 18,
+      "name": "Isotta d'Alviano",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1448,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "venice",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Elena Orsini",
+      "spouse": 15
+    },
+    {
+      "birth_year": 1478,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "venice",
+      "father": 15,
+      "female": false,
+      "mother": 21,
+      "name": "Ludovico Orsini",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1458,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "venice",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Benedetta Priuli",
+      "spouse": 16
+    },
+    {
+      "birth_year": 1486,
+      "can_command": true,
+      "children": [],
+      "command": 1,
+      "faction": "venice",
+      "father": 16,
+      "female": false,
+      "mother": 23,
+      "name": "Pietro Gritti",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1492,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "venice",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Eleonora Gonzaga",
+      "spouse": 17
+    },
+    {
+      "birth_year": 1450,
+      "can_command": true,
+      "children": [
+        31,
+        32
+      ],
+      "command": 4,
+      "faction": "papal_states",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Fabrizio Colonna",
+      "spouse": 30
+    },
+    {
+      "birth_year": 1468,
+      "can_command": true,
+      "children": [
+        33
+      ],
+      "command": 2,
+      "faction": "papal_states",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Giulio Vitelli",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1466,
+      "can_command": true,
+      "children": [
+        34
+      ],
+      "command": 2,
+      "faction": "papal_states",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Giovanni Vitelli",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1476,
+      "can_command": true,
+      "children": [
+        35
+      ],
+      "command": 2,
+      "faction": "papal_states",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Giovanni Paolo Baglioni",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1454,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "papal_states",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Agnese da Montefeltro",
+      "spouse": 26
+    },
+    {
+      "birth_year": 1490,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "papal_states",
+      "father": 26,
+      "female": true,
+      "mother": 30,
+      "name": "Vittoria Colonna",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1486,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "papal_states",
+      "father": 26,
+      "female": false,
+      "mother": 30,
+      "name": "Federico Colonna",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1490,
+      "can_command": true,
+      "children": [],
+      "command": 1,
+      "faction": "papal_states",
+      "father": 27,
+      "female": false,
+      "mother": -1,
+      "name": "Paolo Vitelli",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1498,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "papal_states",
+      "father": 28,
+      "female": false,
+      "mother": -1,
+      "name": "Giovanni Vitelli II",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1498,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "papal_states",
+      "father": 29,
+      "female": false,
+      "mother": -1,
+      "name": "Orazio Baglioni",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1453,
+      "can_command": true,
+      "children": [
+        41,
+        42
+      ],
+      "command": 5,
+      "faction": "spain",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Gonzalo Fernandez de Cordoba",
+      "spouse": 40
+    },
+    {
+      "birth_year": 1452,
+      "can_command": true,
+      "children": [
+        43
+      ],
+      "command": 4,
+      "faction": "spain",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Prospero Colonna",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1460,
+      "can_command": true,
+      "children": [
+        44
+      ],
+      "command": 4,
+      "faction": "spain",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Pedro Navarro",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1480,
+      "can_command": true,
+      "children": [],
+      "command": 3,
+      "faction": "spain",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Fernando d'Avalos",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1460,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "spain",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Beatriz de Herrera",
+      "spouse": 36
+    },
+    {
+      "birth_year": 1486,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "spain",
+      "father": 36,
+      "female": false,
+      "mother": 40,
+      "name": "Alonso de Cordoba",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1492,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "spain",
+      "father": 36,
+      "female": true,
+      "mother": 40,
+      "name": "Elvira de Cordoba",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1498,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "spain",
+      "father": 37,
+      "female": false,
+      "mother": -1,
+      "name": "Marcantonio Colonna",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1494,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "spain",
+      "father": 38,
+      "female": false,
+      "mother": -1,
+      "name": "Pedro Navarro II",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1495,
+      "can_command": true,
+      "children": [],
+      "command": 3,
+      "faction": "milan",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Francesco Sforza",
+      "spouse": -1
+    }
+  ],
+  "companies": [
+    {
+      "id": "pikes",
+      "name": "Pikes",
+      "short_name": "PIKE",
+      "unit_name": "Pike Block",
+      "recruit_cost": 8,
+      "default_share": 0.32,
+      "speed": 2.5,
+      "melee_dps": 1.9,
+      "ranged_dps": 0,
+      "range": 0,
+      "reload": 0,
+      "morale": 88,
+      "charge": 1.0,
+      "matchup": [
+        1,
+        0.92,
+        1,
+        1.75
+      ],
+      "battle_type": "pikes"
+    },
+    {
+      "id": "swords",
+      "name": "Swords",
+      "short_name": "SWORD",
+      "unit_name": "Sword Company",
+      "recruit_cost": 9,
+      "default_share": 0.28,
+      "speed": 3.2,
+      "melee_dps": 2.2,
+      "ranged_dps": 0,
+      "range": 0,
+      "reload": 0,
+      "morale": 83,
+      "charge": 1.05,
+      "matchup": [
+        1,
+        1,
+        1.2,
+        1
+      ],
+      "battle_type": "swords"
+    },
+    {
+      "id": "crossbows",
+      "name": "Crossbows",
+      "short_name": "CROSSBOW",
+      "unit_name": "Crossbow Company",
+      "recruit_cost": 9,
+      "default_share": 0.2,
+      "speed": 2.6,
+      "melee_dps": 0.55,
+      "ranged_dps": 2.1,
+      "range": 17,
+      "reload": 2.8,
+      "morale": 70,
+      "charge": 0.95,
+      "matchup": [
+        0.55,
+        0.55,
+        1,
+        0.55
+      ],
+      "battle_type": "crossbows"
+    },
+    {
+      "id": "cavalry",
+      "name": "Cavalry",
+      "short_name": "HORSE",
+      "unit_name": "Horse",
+      "recruit_cost": 12,
+      "default_share": 0.2,
+      "speed": 5.2,
+      "melee_dps": 2.4,
+      "ranged_dps": 0,
+      "range": 0,
+      "reload": 0,
+      "morale": 81,
+      "charge": 1.55,
+      "matchup": [
+        0.72,
+        1,
+        1.35,
+        1
+      ],
+      "battle_type": "cavalry"
+    }
+  ],
+  "traits": [
+    {
+      "name": "Bold",
+      "description": "A fiery temper in the press of battle.",
+      "command": 0,
+      "morale": 4
+    },
+    {
+      "name": "Cautious",
+      "description": "Weighs the ground before committing.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Drillmaster",
+      "description": "Keeps the companies steady under fire.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Sickly",
+      "description": "A constitution that rarely keeps the saddle.",
+      "command": -1,
+      "morale": 0
+    },
+    {
+      "name": "Pious",
+      "description": "The soldiers trust a God-fearing captain.",
+      "command": 0,
+      "morale": 2
+    }
+  ],
+  "ancillaries": [
+    {
+      "name": "Warhorse",
+      "description": "A destrier bred for the charge.",
+      "command": 0,
+      "morale": 3
+    },
+    {
+      "name": "Spyglass",
+      "description": "Reads the field and the enemy's order.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Chronicler",
+      "description": "Keeps a careful account of the campaign.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Reliquary",
+      "description": "A talisman carried into the line.",
+      "command": 0,
+      "morale": 2
+    }
+  ],
+  "trait_rules": [
+    {
+      "command": 5,
+      "traits": [
+        "Bold",
+        "Drillmaster"
+      ],
+      "ancillaries": [
+        "Warhorse"
+      ]
+    },
+    {
+      "command": 4,
+      "traits": [
+        "Cautious",
+        "Bold"
+      ],
+      "ancillaries": [
+        "Spyglass"
+      ]
+    },
+    {
+      "command": 3,
+      "traits": [
+        "Cautious",
+        "Pious"
+      ],
+      "ancillaries": [
+        "Chronicler"
+      ]
+    },
+    {
+      "command": 2,
+      "traits": [
+        "Sickly",
+        "Pious"
+      ],
+      "ancillaries": [
+        "Reliquary"
+      ]
+    },
+    {
+      "command": 1,
+      "traits": [
+        "Sickly"
+      ],
+      "ancillaries": [
+        "Reliquary"
+      ]
+    }
+  ],
+  "name_pools": {
+    "male": [
+      "Lorenzo",
+      "Giovanni",
+      "Federico",
+      "Ludovico",
+      "Pietro",
+      "Alessandro",
+      "Carlo",
+      "Francesco",
+      "Galeazzo",
+      "Rinaldo",
+      "Ottaviano",
+      "Ercole"
+    ],
+    "female": [
+      "Isabella",
+      "Beatrice",
+      "Lucrezia",
+      "Caterina",
+      "Bianca",
+      "Ippolita",
+      "Costanza",
+      "Violante",
+      "Ginevra",
+      "Sofonisba",
+      "Diana",
+      "Lavinia"
+    ]
+  }
+}

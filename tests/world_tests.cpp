@@ -343,7 +343,7 @@ int main() {
         CHECK(loaded.year == builtin.year);
         CHECK(loaded.season == builtin.season);
         CHECK(loaded.starting_treasury == builtin.starting_treasury);
-        for (int i = 0; i < kScenarioPowerCount; ++i) {
+        for (int i = 0; i < static_cast<int>(loaded.powers.size()); ++i) {
             CHECK(loaded.powers[static_cast<std::size_t>(i)].id == builtin.powers[static_cast<std::size_t>(i)].id);
             CHECK(loaded.powers[static_cast<std::size_t>(i)].name == builtin.powers[static_cast<std::size_t>(i)].name);
             CHECK(loaded.powers[static_cast<std::size_t>(i)].army_name == builtin.powers[static_cast<std::size_t>(i)].army_name);
@@ -1603,6 +1603,40 @@ int main() {
             World legacy_loaded;
             CHECK(deserialize_world(legacy_text, legacy_loaded, campaign_error, &base_scenario));
             CHECK(legacy_loaded.campaign_id == "italy_1508");
+
+            // v1.34: a five-power campaign. The Duchy of Milan is a fifth
+            // power, France's capital moves to Piedmont, and the campaign year
+            // must drive character ages during make_world (otherwise the new
+            // power's adult commander would be treated as a child and skipped).
+            ScenarioDef campaign_1521;
+            std::string campaign_1521_path;
+            for (const CampaignInfo& campaign : campaigns) {
+                CHECK(campaign.id != "italy_1521" || !campaign.path.empty());
+                if (campaign.id == "italy_1521") {
+                    campaign_1521_path = campaign.path;
+                }
+            }
+            CHECK(!campaign_1521_path.empty());
+            CHECK(load_scenario_file(campaign_1521_path, campaign_1521, campaign_error));
+            CHECK(campaign_1521.powers.size() == 5);
+            CHECK(campaign_1521.powers[4].id == "milan");
+            World five_power_world = make_world(4, campaign_1521);
+            CHECK(five_power_world.factions.size() == 5);
+            CHECK(five_power_world.player_faction == 4);
+            CHECK(five_power_world.year == 1521);
+            CHECK(five_power_world.armies.size() == 5);
+            CHECK(five_power_world.armies[4].faction == 4);
+            CHECK(five_power_world.armies[4].general == "Francesco Sforza");
+            CHECK(five_power_world.provinces[1].owner == 4);
+            std::string five_power_save = serialize_world(five_power_world);
+            World five_power_loaded;
+            CHECK(deserialize_world(five_power_save, five_power_loaded, campaign_error, &campaign_1521));
+            CHECK(five_power_loaded.factions.size() == 5);
+            CHECK(five_power_loaded.player_faction == 4);
+            CHECK(five_power_loaded.armies[4].general == "Francesco Sforza");
+            World five_power_wrong;
+            CHECK(!deserialize_world(five_power_save, five_power_wrong, campaign_error, &base_scenario));
+            CHECK(campaign_error.find("Save belongs to campaign 'italy_1521'") != std::string::npos);
 
             // A campaign start before a character's birth year is rejected at
             // load time (otherwise its save could never be reloaded).

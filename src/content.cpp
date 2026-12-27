@@ -1142,13 +1142,17 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
         error = "scenario: missing or non-array field 'powers'";
         return false;
     }
-    if (root["powers"].size() != static_cast<std::size_t>(kScenarioPowerCount)) {
-        error = "scenario: exactly " + std::to_string(kScenarioPowerCount) +
-                " powers are supported in this phase (found " + std::to_string(root["powers"].size()) + ")";
+    if (root["powers"].size() < static_cast<std::size_t>(kScenarioPowerMin) ||
+        root["powers"].size() > static_cast<std::size_t>(kScenarioPowerMax)) {
+        error = "scenario: powers must contain " + std::to_string(kScenarioPowerMin) + "-" +
+                std::to_string(kScenarioPowerMax) + " entries (found " + std::to_string(root["powers"].size()) + ")";
         return false;
     }
+    const int power_count = static_cast<int>(root["powers"].size());
+    scenario.powers.clear();
+    scenario.powers.reserve(static_cast<std::size_t>(power_count));
     std::array<bool, 12> capital_used{};
-    for (int i = 0; i < kScenarioPowerCount; ++i) {
+    for (int i = 0; i < power_count; ++i) {
         const nlohmann::json& node = root["powers"][static_cast<std::size_t>(i)];
         const std::string pwhere = "powers[" + std::to_string(i) + "]";
         if (!node.is_object()) {
@@ -1164,8 +1168,20 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
             !read_int(node, "starting_provinces", power.starting_provinces, error, pwhere)) {
             return false;
         }
-        if (power.id.size() > 64) {
-            error = pwhere + ": id must be at most 64 characters";
+        if (!safe_identifier(power.id)) {
+            error = pwhere + ": id must be 1-64 characters of letters, digits, '_', '-' or '.'";
+            return false;
+        }
+        if (power.name.size() > 64 || !safe_save_name(power.name, false)) {
+            error = pwhere + ": name must be at most 64 characters and free of pipes or control characters";
+            return false;
+        }
+        if (power.army_name.size() > 64 || !safe_save_name(power.army_name, false)) {
+            error = pwhere + ": army_name must be at most 64 characters and free of pipes or control characters";
+            return false;
+        }
+        if (power.seat.size() > 64 || !safe_save_name(power.seat, false)) {
+            error = pwhere + ": seat must be at most 64 characters and free of pipes or control characters";
             return false;
         }
         for (const PowerDef& previous : scenario.powers) {
@@ -1220,8 +1236,14 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
                 return false;
             }
             power.taglines[static_cast<std::size_t>(t)] = node["taglines"][static_cast<std::size_t>(t)].get<std::string>();
+            if (power.taglines[static_cast<std::size_t>(t)].size() > 80 ||
+                !safe_save_name(power.taglines[static_cast<std::size_t>(t)], false)) {
+                error = pwhere + ": taglines[" + std::to_string(t) +
+                        "] must be at most 80 characters and free of pipes or control characters";
+                return false;
+            }
         }
-        scenario.powers[static_cast<std::size_t>(i)] = power;
+        scenario.powers.push_back(std::move(power));
     }
 
     // Phase 2A: provinces. Index = map province id; owner_id resolves to a
@@ -1236,7 +1258,7 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
                 " provinces are supported in this phase (found " + std::to_string(root["provinces"].size()) + ")";
         return false;
     }
-    std::array<int, kScenarioPowerCount> owned_counts{};
+    std::vector<int> owned_counts(static_cast<std::size_t>(power_count), 0);
     for (int i = 0; i < kScenarioProvinceCount; ++i) {
         const nlohmann::json& node = root["provinces"][static_cast<std::size_t>(i)];
         const std::string pwhere = "provinces[" + std::to_string(i) + "]";
@@ -1263,7 +1285,7 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
             }
         }
         bool found_owner = false;
-        for (int p = 0; p < kScenarioPowerCount; ++p) {
+        for (int p = 0; p < power_count; ++p) {
             if (scenario.powers[static_cast<std::size_t>(p)].id == province.owner_id) {
                 province.owner = p;
                 found_owner = true;
@@ -1323,7 +1345,7 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
         owned_counts[static_cast<std::size_t>(province.owner)]++;
         scenario.provinces[static_cast<std::size_t>(i)] = province;
     }
-    for (int p = 0; p < kScenarioPowerCount; ++p) {
+    for (int p = 0; p < power_count; ++p) {
         const PowerDef& power = scenario.powers[static_cast<std::size_t>(p)];
         if (owned_counts[static_cast<std::size_t>(p)] != power.starting_provinces) {
             error = "powers[" + std::to_string(p) + "].starting_provinces is " +
@@ -1509,6 +1531,14 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
     // Phase 2C: optional initial characters. Absent means the built-in family
     // templates (compatibility with pre-2C scenario files).
     if (!root.contains("characters")) {
+        const bool base_power_layout = scenario.powers.size() == 4 && scenario.powers[0].id == "france" &&
+                                       scenario.powers[1].id == "venice" && scenario.powers[2].id == "papal_states" &&
+                                       scenario.powers[3].id == "spain";
+        if (!base_power_layout) {
+            error = "scenario: characters is required when powers are not the four base powers in base order "
+                    "(the built-in family fallback only fits those four)";
+            return false;
+        }
         ScenarioDef fallback = default_scenario();
         scenario.characters = std::move(fallback.characters);
     } else {
@@ -1536,7 +1566,7 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
                 return false;
             }
             bool found_faction = false;
-            for (int p = 0; p < kScenarioPowerCount; ++p) {
+            for (int p = 0; p < static_cast<int>(scenario.powers.size()); ++p) {
                 if (scenario.powers[static_cast<std::size_t>(p)].id == character.faction_id) {
                     character.faction = p;
                     found_faction = true;

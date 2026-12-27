@@ -35,12 +35,12 @@ No heraldry clip-art, stock art, Total War art, AI image generators or other thi
 
 ### Where they appear
 
-- Power-selection cards use the four crests in place of letter medallions.
+- Power-selection cards use the four base crests for slots 0–3; powers at index 4+ (v1.34.0, e.g. the Duchy of Milan) use the monogram/colour-circle fallback, and no new crests were generated.
 - The campaign top bar and battle top bar use the player's/attacker's crest.
 - The campaign army banners and battle company banners carry the crest as a 3D billboard above the flag.
 - The battle selected-company panel shows a framed illustrated unit card for the selected company's `battle_type`; from v1.32.0 extra data units reuse the card for their archetype. The old company-type icon is the fallback if a card file is missing.
 - The four-colour roundel is the window/taskbar icon, Linux desktop shortcut icon and embedded Windows `.exe` icon.
-- The title painting sits behind a dark overlay, the emblem and the four power cards on the main menu.
+- The title painting sits behind a dark overlay, the emblem and the power cards on the main menu (the base four use the four crests; a fifth card uses its monogram; v1.34.0).
 - Family-tree nodes show a framed portrait at the left (dead characters dimmed; a gold frame still marks an army commander); the pre-battle/siege confirmation dialog shows the attacker's and defender's general portraits beside the general line (a garrison-only defender has none); the Army Roster shows the commanding general's portrait.
 - The Workshops of Italy (BUILD) overlay shows an illustrated building card beside each Market, Walls and Barracks row; the existing text, costs and buttons are unchanged.
 - The Army Roster overlay shows framed unit cards in pages of four (all data company types from v1.32.0; empty types dimmed; `[`/`]` and `Page x / y` when N > 4), with the general's portrait on the left. With the base four it is one page.
@@ -50,9 +50,9 @@ No heraldry clip-art, stock art, Total War art, AI image generators or other thi
 
 ## Design notes
 
-- The crests are stylised, original medallions, not reproductions of specific historical coats of arms. They use the game's four power colours plus gold, dark rims and simplified symbols: fleur-de-lis (France), winged lion of St Mark (Venice), crossed keys and tiara (Papal States), three-towered castle (Castile/Spain).
+- The crests are stylised, original medallions, not reproductions of specific historical coats of arms. They use the game's four base power colours plus gold, dark rims and simplified symbols: fleur-de-lis (France), winged lion of St Mark (Venice), crossed keys and tiara (Papal States), three-towered castle (Castile/Spain).
 - The roundels, gloss, rim rivets and symbols are drawn at 4x supersampling with Pillow and downscaled for smooth edges. All coordinates are in `tools/build_art.py`.
-- The icons are symmetrical enough to read at selected-panel size; they are intentionally neutral about the four powers.
+- The icons are symmetrical enough to read at selected-panel size; they are intentionally neutral about the four base powers. v1.34.0 adds no new crest art; new powers use the monogram/colour fallback (the 1521 Duchy of Milan uses a purple circle with `D`).
 - Portraits are original stylised faces (varied hair, headwear, beards, collars, clothing and muted period palettes) drawn at 4x supersampling and indexed deterministically by sex and an FNV-1a hash of the name; they are not historical likenesses and no save field stores a portrait id. Unit cards illustrate the four engine base types and building cards the three building lines; both are presentation only, and v1.32.0 data units reuse a unit card by `battle_type` without generating new art. The contact sheet is `docs/screenshots/cards-contact-sheet.png`.
 - 3D art stays low-poly and procedural: houses, walls, towers, banners, soldiers, pikes, shields, crossbows, horse bodies/riders, terrain and trees (where added) are code-built meshes. This keeps the art original, file-light and easy to regenerate without a modelling toolchain.
 

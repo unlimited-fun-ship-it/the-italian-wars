@@ -881,8 +881,8 @@ def validate_scenario(path: Path) -> dict:
     if isinstance(data.get("starting_treasury"), int) and data["starting_treasury"] < 0:
         errors.append("starting_treasury must not be negative")
     powers = data.get("powers")
-    if not isinstance(powers, list) or len(powers) != 4:
-        errors.append("powers must be an array of exactly 4 powers")
+    if not isinstance(powers, list) or not 2 <= len(powers) <= 8:
+        errors.append("powers must be an array of 2-8 powers")
         powers = powers if isinstance(powers, list) else []
     seen_ids: set[str] = set()
     seen_capitals: set[int] = set()
@@ -894,10 +894,16 @@ def validate_scenario(path: Path) -> dict:
         for key in ("id", "name", "army_name", "seat"):
             if not isinstance(power.get(key), str) or not power.get(key, "").strip():
                 errors.append(f"{where}.{key} must be a non-empty string")
-        if isinstance(power.get("id"), str):
+        if isinstance(power.get("id"), str) and power["id"]:
+            if len(power["id"]) > 64 or any(not (ch.isascii() and (ch.isalnum() or ch in "_-.")) for ch in power["id"]):
+                errors.append(f"{where}.id must be 1-64 characters of letters, digits, '_', '-' or '.'")
             if power["id"] in seen_ids:
                 errors.append(f"{where}.id duplicates {power['id']!r}")
             seen_ids.add(power["id"])
+        for key, limit in (("name", 64), ("army_name", 64), ("seat", 64)):
+            value = power.get(key)
+            if isinstance(value, str) and (len(value) > limit or any(ord(ch) < 32 or ch in "|\x7f" for ch in value)):
+                errors.append(f"{where}.{key} must be at most {limit} characters and free of pipes/control characters")
         for key, lo, hi in (("capital_province", 0, 11), ("starting_strength", 1, 14), ("starting_provinces", 1, 12)):
             value = power.get(key)
             if not isinstance(value, int) or isinstance(value, bool):
@@ -914,6 +920,8 @@ def validate_scenario(path: Path) -> dict:
         tags = power.get("taglines")
         if not isinstance(tags, list) or len(tags) != 3 or not all(isinstance(t, str) and t for t in tags):
             errors.append(f"{where}.taglines must be three non-empty strings")
+        elif any(len(t) > 80 or any(ord(ch) < 32 or ch in "|\x7f" for ch in t) for t in tags):
+            errors.append(f"{where}.taglines entries must be at most 80 characters and free of pipes/control characters")
     provinces = data.get("provinces")
     if not isinstance(provinces, list) or len(provinces) != 12:
         errors.append("provinces must be an array of exactly 12 provinces")
@@ -1129,7 +1137,13 @@ def validate_scenario(path: Path) -> dict:
                             seen_values.add(value)
     characters = data.get("characters")
     if characters is None:
-        warnings.append("characters is absent; the built-in family templates will seed the campaign")
+        base_power_layout = (
+            isinstance(powers, list) and len(powers) == 4 and
+            [p.get("id") for p in powers if isinstance(p, dict)] == ["france", "venice", "papal_states", "spain"])
+        if not base_power_layout:
+            errors.append("characters is required when powers are not the four base powers in base order")
+        else:
+            warnings.append("characters is absent; the built-in family templates will seed the campaign")
     elif not isinstance(characters, list):
         errors.append("characters must be an array")
     else:
@@ -1250,7 +1264,7 @@ def validate_scenario(path: Path) -> dict:
                     errors.append(f"{where}.matchup references unknown company {target!r}")
         if share_sum <= 0:
             errors.append("companies default_share values must sum to more than 0")
-    warnings.append("this scenario format supports 4 powers, 12 provinces, a variable building catalogue, 1-16 company types and data-driven traits/ancillaries/name pools/characters/campaigns; map geometry, powers/provinces and unit counts are still engine-side.")
+    warnings.append("this scenario format supports 2-8 powers, 12 provinces, a variable building catalogue, 1-16 company types and data-driven traits/ancillaries/name pools/characters/campaigns; map geometry and the twelve-province map are still engine-side.")
     return {"ok": not errors, "errors": errors, "warnings": warnings, "path": str(path),
             "id": data.get("id"), "year": data.get("year"),
             "powers": [p.get("id") for p in powers if isinstance(p, dict)],

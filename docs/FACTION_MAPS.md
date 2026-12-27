@@ -13,20 +13,20 @@ The faction selection screen now shows where each power starts, and the campaign
 
 ## 1. Faction selection locator
 
-The start screen is now two columns: the four power cards in a 2×2 grid on the left and a **Where the powers stand** panel on the right.
+The start screen is two columns: the active campaign's power cards on the left and a **Where the powers stand** panel on the right. The base four powers keep the original 2×2 grid; v1.34.0 makes the grid, colours, legend and goals power-count driven (2–8 powers; 1521 has five cards in three rows).
 
 Selecting a power:
 
 - highlights that power's starting provinces and labels each starting settlement;
 - marks the **goal settlements** — the rival capitals that must be held to win under the current victory rule — with gold rings;
 - lists Seat, Start settlements and Goal settlements in the panel; on wide layouts it also lists the selected power's rivers as `Rivers: ...`;
-- shows the other powers dimmed, with a colour legend.
+- shows the other powers dimmed, with a colour legend covering every power (2–8).
 
 The layout works at 1600×900, 1920×1080 and the 1024×640 compact fallback. The locator shows the **entire playable campaign map** (Italy in Release 1); when the campaign map expands, the locator expands with it. It is not a map of Earth.
 
 ## 2. Campaign faction map
 
-Open it with **V**, or the **FACTION MAP** button above BUILD. It shows a parchment-style 2D map of Italy with every province coloured by its current owner, every settlement labelled, the player's capital marked, a legend with each power's province count and treasury, and the selected power's Seat/Start/Goal information. The nine stylised rivers are drawn as light-blue lines with no river labels, and on wide layouts the legend ends with a wrapped `Rivers:` list of all nine names. Close with V or Esc.
+Open it with **V**, or the **FACTION MAP** button above BUILD. It shows a parchment-style 2D map of Italy with every province coloured by its current owner, every settlement labelled, the player's capital marked, a `POWERS` legend with each power's province count and treasury (all 2–8 powers), and the selected power's Seat/Start/Goal information. A fifth power (v1.34.0 1521 example: Duchy of Milan) uses its data colour/name; the four base crest textures are not involved in the 2D map. The nine stylised rivers are drawn as light-blue lines with no river labels, and on wide layouts the legend ends with a wrapped `Rivers:` list of all nine names. Close with V or Esc.
 
 Ownership is read when the overlay opens, so it reflects province captures after reopening.
 
@@ -57,7 +57,7 @@ The river rule effects and text lines come from the optional province `river` fi
 - Faction map ownership is current state, not a historical starting map.
 - At compact window widths the map is smaller and settlement labels are dense; the Start/Goal list carries the selected-power detail, and both maps omit their `Rivers:` lists (the river lines remain).
 - Rivers are fixed stylised lines, not data-driven paths; there are no river labels on the 2D maps and no bridges/ferries/crossing movement (see [RIVERS.md](RIVERS.md) for the campaign battle-site and river-band notes).
-- The 2D faction map remains fully visible under the v1.28.0 fog-of-war first slice; fog hides campaign province labels, enemy field-army banners and hidden enemy army details, not this strategic overlay (see [FOG_OF_WAR.md](FOG_OF_WAR.md)).
+- The 2D faction map remains fully visible under the v1.28.0 fog-of-war first slice; its colours/legend/goals use the power count (v1.34.0); fog hides campaign province labels, enemy field-army banners and hidden enemy army details, not this strategic overlay (see [FOG_OF_WAR.md](FOG_OF_WAR.md)).
 - Future: world/Europe locator when the map expands; more map modes (goals, terrain, supply); a fogged map mode or explored-history view.
 
 ## 6. Index
