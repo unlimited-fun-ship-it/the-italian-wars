@@ -24,7 +24,7 @@ No heraldry clip-art, stock art, Total War art, AI image generators or other thi
 | `assets/ui/portraits/male_00.png` … `male_31.png` | 128 x 160 each | 32 male character portraits, original generated art |
 | `assets/ui/portraits/female_00.png` … `female_23.png` | 128 x 160 each | 24 female character portraits, original generated art |
 | `assets/ui/cards/unit_pikes.png`, `unit_swords.png`, `unit_crossbows.png`, `unit_cavalry.png` | 160 x 112 each | Illustrated unit cards for the four company types |
-| `assets/ui/cards/building_market.png`, `building_walls.png`, `building_barracks.png` | 160 x 112 each | Illustrated building cards for the three building lines |
+| `assets/ui/cards/building_market.png`, `building_walls.png`, `building_barracks.png` | 160 x 112 each | Illustrated cards for the three base building entries (extra catalogue buildings use the generic fallback card from v1.30.0) |
 | `assets/ui/game_icon.png` | 512 x 512 | Four-colour game icon: window/taskbar, desktop shortcut |
 | `assets/ui/game_icon.ico` | multi-size ICO | Windows executable resource icon |
 | `assets/ui/wood.jpg` | 512 x 512 | Dark walnut grain for bars, cards and dialog frames |

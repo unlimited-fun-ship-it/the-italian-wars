@@ -69,7 +69,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | ID | Feature | Reference inspiration | Current | Priority | Notes |
 |---|---|---|---|---|---|
 | ECO-01 | Province income and faction treasury | All | done | — | base income + markets; seasonal income |
-| ECO-02 | Province buildings with levels and effects | Rome/M2, REX | done | — | Market/Walls/Barracks, 3 levels each; data-driven next |
+| ECO-02 | Province buildings with levels and effects | Rome/M2, REX | done | — | v1.30.0: 1–32 buildings, per-building cost/turn levels, closed income/defence/recruitment/fortification effects; legacy first-three slots |
 | ECO-03 | Build costs, construction turns and one project per province | Rome/M2 | done | — | 2-4 turns; one project per province |
 | ECO-04 | Build overlay and province panel | — | done | — | B/BUILD; 1600/1024 checked |
 | ECO-05 | Tax rates and public order | Rome/M2, REX | planned | P1 | Needs happiness/order state |
@@ -83,7 +83,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | ECO-13 | Corruption/administration/agents economy | Rome/M2 | planned | P3 | Needs characters/agents |
 | ECO-14 | Faction-specific economy mechanics | REX/M2EX research | research | P3 | Define only after REX/M2EX research |
 | ECO-15 | Construction AI (build priorities, reserve) | M2, REX | done | — | v1.9.0 AI builds one project/turn, 40-gold reserve |
-| ECO-16 | A data-driven building catalogue in a mod | Engine goal | planned | P0/P1 | Phase 2 |
+| ECO-16 | A data-driven building catalogue in a mod | Engine goal | done | — | v1.30.0: `building_types`/`provinces[].buildings`, closed effects, extra save levels, paginated overlay and generic fallback cards; first-three legacy slots and no prerequisites/requirements/unit unlocks/wonders/localisation/description display |
 
 ## 6. Recruitment, armies and war
 
@@ -182,7 +182,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | AI-03 | AI individual recruitment and army composition | REX/M2EX | planned | P2 | Uses company rosters |
 | AI-04 | Dedicated AI siege/relief behaviour | M2/REX | planned | P2 | Basic cautious investment (only when finishable) added in v1.27.0; no AI bombardment, dedicated relief/sortie or sally-out AI yet |
 | AI-05 | AI diplomacy (peace, alliances, tribute) | All | planned | P2 | After diplomacy model |
-| AI-06 | AI construction priorities by role/personality | M2/REX | planned | P2 | Current lowest-level line |
+| AI-06 | AI construction priorities by role/personality | M2/REX | planned | P2 | Current lowest-level affordable building (v1.30.0) |
 | AI-07 | AI agents/espionage | Rome/M2 | planned | P3 | After agents |
 | AI-08 | Difficulty levels and AI bonuses | All | planned | P2 | Settings/UI |
 | AI-09 | Player-side automation/auto-manage options | Rome/M2 | planned | P3 | Keep readable/simple |
@@ -226,15 +226,15 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 
 | ID | Feature | Reference inspiration | Current | Priority | Notes |
 |---|---|---|---|---|---|
-| MOD-01 | Data-driven scenario, powers, provinces, buildings, units, characters | REX/M2EX/M2 | partial | P0/P1 | v1.29.0: powers (4), provinces (12), buildings (3 fixed lines), companies (4 fixed types), characters and character content (traits/ancillaries/rules/name pools/explicit lists) are scenario data; adding buildings/unit types/powers/provinces/campaigns/maps remains Phase 2-3 |
+| MOD-01 | Data-driven scenario, powers, provinces, buildings, units, characters | REX/M2EX/M2 | partial | P0/P1 | v1.30.0: powers (4), provinces (12), the building catalogue (1–32 buildings; first three legacy slots/closed effects), companies (4 fixed types), characters and character content are scenario data; adding unit types/powers/provinces/campaigns/maps remains Phase 2-3 |
 | MOD-02 | Mod manifest, loader, load order, validation | M2/REX | partial | P0 | Manifest schema/validator and `--mod` scenario/asset/script loading work within fixed limits; save metadata/missing-content errors, model overlays and dependency validation details remain |
 | MOD-03 | Asset overlay for portraits/icons/UI/audio | M2/REX | partial | P1 | `--mod` per-file assets/fonts/UI/audio overlay works; models are still procedural/code-side |
-| MOD-04 | Mod SDK/docs/sample mod/guide | REX/M2EX | partial | P1 | Current character-content guide [CONTENT_MODDING.md](../CONTENT_MODDING.md) + sample mod; total-conversion guide/tools future |
+| MOD-04 | Mod SDK/docs/sample mod/guide | REX/M2EX | partial | P1 | Current building/character-content guides [CONTENT_MODDING.md](../CONTENT_MODDING.md), [CONSTRUCTION.md](../CONSTRUCTION.md) + sample mod; total-conversion guide/tools future |
 | MOD-05 | CLI + GUI mod/auto-build studio | M2TW Auto Build Tool analogue | partial | P0 | `iwmod` CLI + GUI (build/test/package/validate/run/inspect-save); content editor later |
 | MOD-06 | Save inspector/validator and save editor | modder tools | partial | P0/P1 | CLI inspect-save; save editor later |
 | MOD-07 | Content editor GUI | M2/REX | planned | P2 | Power/province/building/unit/character editing |
 | MOD-08 | Asset/provenance/licence auditor | clean-room goal | partial | P1 | Share-audit process exists; tools plan adds manifest auditor |
-| MOD-09 | Character content data (traits, ancillaries, starting rules, name pools, explicit lists) | REX/M2EX | done | — | v1.29.0 first content slice; description reserved/not displayed; command/morale effects only, no locale or acquisition; explicit empty lists survive save; buildings/units/campaigns next |
+| MOD-09 | Character content data (traits, ancillaries, starting rules, name pools, explicit lists) | REX/M2EX | done | — | v1.29.0 first content slice; description reserved/not displayed; command/morale effects only, no locale or acquisition; explicit empty lists survive save; units/campaigns next |
 | MOD-09 | Mod packer and deterministic `.iwmod` archives | modding workflow | planned | P2 | After loader |
 | MOD-10 | Import framework for open formats (JSON/CSV/glTF/PNG/OGG) | tooling | planned | P2 | Phase 7 |
 | MOD-11 | Total War/REX/Rome Remastered mod converters | user request | gated | P3 | Conflicts with no-reverse-engineering/no-Total-War-assets constraints; requires explicit decision + legal review |
@@ -243,6 +243,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | MOD-14 | Source fork/worktree helper | mod workflow | planned | P2 | CLI `fork` planned |
 | MOD-15 | Sample total-conversion seed | user goal | planned | P2 | After Phase 2 |
 | MOD-16 | Mod compatibility/version diagnostics | modder tools | planned | P1 | Save metadata later |
+| MOD-17 | Building catalogue data (1–32 buildings, levels, closed effects, extra save slots, paginated overlay) | REX/M2EX | done | — | v1.30.0 second content slice; first-three legacy slots, narrow `walls`/`barracks` legacy inference, name/id delimiter rules, AI lowest-level affordable, blocking estimate removes only fortification buildings' defence; no prerequisites/requirements/unit unlocks/wonders/localisation/description display, only three base card artworks |
 
 ## 15. Multiplayer and technical
 

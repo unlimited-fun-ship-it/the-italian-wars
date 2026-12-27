@@ -47,7 +47,7 @@ The **Workshops of Italy** overlay (BUILD) now places an illustrated card beside
 
 ## 5. Limits and next steps
 
-- These are presentation cards for the **existing** 3 building lines and 4 company types. More persistent building lines and unit types still require generalizing the fixed data model, save format, AI and battle roster — the next content/engine step after this presentation batch.
+- These are presentation cards for the **three base building entries** and four company types. From v1.30.0 the building catalogue can hold 1–32 buildings, but only the base market/walls/barracks entries have card art; other buildings use the generic coloured fallback card, and the build overlay paginates three per page. Extra unit types still require generalizing the fixed battle arrays/roster.
 - Portraits are stylised and deterministic, not historical likenesses; per-character portrait ids and a portrait picker belong with the wider character/data expansion.
 - The roster is read-only. Reorganising companies, unit selection inside roster and recruitment cards belong with a larger army UI.
 - No new rules are added by this batch; unit cards and building cards are purely presentation. The map/faction-map, scripting, save (v8) and WIP save policy are unchanged.
