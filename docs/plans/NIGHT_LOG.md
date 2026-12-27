@@ -9,7 +9,9 @@ Running record of the 2026-12-26/27 night shift (user going to bed; work continu
 - `World.company_defs`; `recruit_cost(world,type)`, `company_name(world,type)`, `default_composition(strength, defs)`; campaign recruitment/starting/Muster/settlement use them. `BattleSetup`/`Battle` carry company defs; battle stats/matchups/unit names/type labels use them; main sets `setup.company_defs = world.company_defs`, uses data recruit labels/company names and passes battle to `battle_unit_type_name`.
 - Loader validation: exactly 4 companies in fixed order, labels, cost 0-1000, share 0-1 with positive sum, stats ranges, 4 matchup values 0-10. `iwmod validate-scenario` and `tools/scenario.schema.json` updated; sample mod data refreshed.
 - Tests: 3/3 C++ (base company equality; Landsknechts roster edit: cost 20, composition {3,2,1,2}, battle name/morale/matchup, save/load; invalid company id) + 10/10 tools + GUI self-test. Manual Xvfb: army panel "Landsknechts 3" and recruit button "LAND 20" (`docs/screenshots/roster-data.png`). CI/packaging updated.
-- Limits: fixed 4 company types/order; map geometry still code. Next: Phase 3B mod overlays/load order/asset loading, then feature depth.
+- Limits: fixed 4 company types/order; map geometry still code.
+- Released **v1.17.0** (commit 51f3dcb): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.17.0 — source/Linux/Windows archives + SHA256SUMS; CI green on branch/main/tag; installed copy auto-updated to v1.17.0 (verified `companies` in installed data); Windows zip staged on Desktop; Discussion updated (including the WIP best-effort save note). Share audit: same three pre-existing public upstream e-mail findings.
+- Next: Phase 3B mod overlays/load order/asset loading, then feature depth (diplomacy, agents, fleets, events, AI).
 
 ## 2026-12-27 — Phase 2C initial-character data (v1.16.0, branch `night/phase-2c-character-data`)
 
