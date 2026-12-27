@@ -286,6 +286,23 @@ int main() {
             CHECK(a.defence_per_level == b.defence_per_level);
             CHECK(a.recruitment_discount_per_level == b.recruitment_discount_per_level);
         }
+        CHECK(loaded.characters.size() == builtin.characters.size());
+        CHECK(loaded.characters.size() == 45);
+        for (std::size_t i = 0; i < loaded.characters.size(); ++i) {
+            const CharacterDef& a = loaded.characters[i];
+            const CharacterDef& b = builtin.characters[i];
+            CHECK(a.name == b.name);
+            CHECK(a.faction_id == b.faction_id);
+            CHECK(a.faction == b.faction);
+            CHECK(a.birth_year == b.birth_year);
+            CHECK(a.command == b.command);
+            CHECK(a.can_command == b.can_command);
+            CHECK(a.female == b.female);
+            CHECK(a.father == b.father);
+            CHECK(a.mother == b.mother);
+            CHECK(a.spouse == b.spouse);
+            CHECK(a.children == b.children);
+        }
         CHECK(serialize_world(make_world(0, loaded)) == serialize_world(make_world(0)));
 
         // A modded scenario can rename/re-colour a power and rename its army.
@@ -363,6 +380,26 @@ int main() {
         CHECK(building_loaded.provinces[1].market == 1);
         CHECK(province_income(building_loaded, 1) == loaded.provinces[1].income + 5);
 
+        // Phase 2C: initial characters come from data; rename/re-age the first
+        // character and check seeding, general assignment and save/load.
+        ScenarioDef character_mod = loaded;
+        character_mod.characters[0].name = "Charles the Modded";
+        character_mod.characters[0].birth_year = 1470;
+        character_mod.characters[0].command = 5;
+        World character_world = make_world(0, character_mod);
+        CHECK(character_world.characters.size() == character_mod.characters.size());
+        CHECK(character_world.characters[0].name == "Charles the Modded");
+        CHECK(character_world.characters[0].birth_year == 1470);
+        CHECK(character_world.characters[0].command == 5);
+        CHECK(character_world.armies[0].general == "Charles the Modded");
+        CHECK(character_world.armies[0].general_id == 0);
+        std::string character_save_error;
+        World character_loaded;
+        CHECK(deserialize_world(serialize_world(character_world), character_loaded, character_save_error, &character_mod));
+        CHECK(character_loaded.characters[0].name == "Charles the Modded");
+        CHECK(character_loaded.armies[0].general == "Charles the Modded");
+        CHECK(character_loaded.armies[0].general_id == 0);
+
         // Invalid scenarios are rejected with a field-related message.
         {
             const std::filesystem::path temp = std::filesystem::temp_directory_path() / "italian_wars_bad_scenario.json";
@@ -427,6 +464,28 @@ int main() {
             ScenarioDef bad;
             CHECK(!load_scenario_file(temp.string(), bad, error));
             CHECK(error.find("id must be 'market'") != std::string::npos);
+            std::error_code remove_error;
+            std::filesystem::remove(temp, remove_error);
+        }
+        {
+            const std::filesystem::path temp = std::filesystem::temp_directory_path() / "italian_wars_bad_character.json";
+            std::ifstream input(scenario_path);
+            std::ostringstream buffer;
+            buffer << input.rdbuf();
+            std::string text = buffer.str();
+            const std::string faction_text = "\"faction\": \"france\"";
+            const std::size_t fat = text.find(faction_text, text.find("\"characters\""));
+            CHECK(fat != std::string::npos);
+            if (fat != std::string::npos) {
+                text.replace(fat, faction_text.size(), "\"faction\": \"nowhere\"");
+            }
+            {
+                std::ofstream output(temp);
+                output << text;
+            }
+            ScenarioDef bad;
+            CHECK(!load_scenario_file(temp.string(), bad, error));
+            CHECK(error.find("faction") != std::string::npos);
             std::error_code remove_error;
             std::filesystem::remove(temp, remove_error);
         }

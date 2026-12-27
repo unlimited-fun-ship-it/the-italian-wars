@@ -1,4 +1,5 @@
 #include "content.hpp"
+#include "family.hpp"
 #include "italy_map.hpp"
 
 #include <algorithm>
@@ -279,6 +280,21 @@ ScenarioDef default_scenario() {
         make_building("walls", "Walls", {50, 95, 160}, {2, 3, 4}, 0, 2, 0),
         make_building("barracks", "Barracks", {35, 75, 125}, {2, 3, 4}, 0, 0, 1),
     };
+    for (const FamilyMember& member : family_members()) {
+        CharacterDef character;
+        character.name = member.name;
+        character.faction = member.faction;
+        character.faction_id = scenario.powers[static_cast<std::size_t>(member.faction)].id;
+        character.birth_year = 1508 - member.age_1508;
+        character.command = member.command;
+        character.can_command = member.can_command;
+        character.female = member.female;
+        character.father = member.father;
+        character.mother = member.mother;
+        character.spouse = member.spouse;
+        character.children = member.children;
+        scenario.characters.push_back(std::move(character));
+    }
     return scenario;
 }
 
@@ -584,6 +600,90 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
             *effect_targets[e] = value;
         }
         scenario.building_types[static_cast<std::size_t>(i)] = building;
+    }
+
+    // Phase 2C: optional initial characters. Absent means the built-in family
+    // templates (compatibility with pre-2C scenario files).
+    if (!root.contains("characters")) {
+        ScenarioDef fallback = default_scenario();
+        scenario.characters = std::move(fallback.characters);
+    } else {
+        if (!root["characters"].is_array()) {
+            error = "scenario: field 'characters' must be an array";
+            return false;
+        }
+        const nlohmann::json& nodes = root["characters"];
+        for (int i = 0; i < static_cast<int>(nodes.size()); ++i) {
+            const nlohmann::json& node = nodes[static_cast<std::size_t>(i)];
+            const std::string cwhere = "characters[" + std::to_string(i) + "]";
+            if (!node.is_object()) {
+                error = cwhere + ": must be an object";
+                return false;
+            }
+            CharacterDef character;
+            if (!read_string(node, "name", character.name, error, cwhere) ||
+                !read_string(node, "faction", character.faction_id, error, cwhere) ||
+                !read_int(node, "birth_year", character.birth_year, error, cwhere) ||
+                !read_int(node, "command", character.command, error, cwhere)) {
+                return false;
+            }
+            bool found_faction = false;
+            for (int p = 0; p < kScenarioPowerCount; ++p) {
+                if (scenario.powers[static_cast<std::size_t>(p)].id == character.faction_id) {
+                    character.faction = p;
+                    found_faction = true;
+                    break;
+                }
+            }
+            if (!found_faction) {
+                error = cwhere + ": faction '" + character.faction_id + "' is not a power id";
+                return false;
+            }
+            if (character.birth_year < 1 || character.birth_year > 3000) {
+                error = cwhere + ": birth_year must be 1-3000";
+                return false;
+            }
+            if (character.command < 0 || character.command > 5) {
+                error = cwhere + ": command must be 0-5";
+                return false;
+            }
+            for (const char* key : {"can_command", "female"}) {
+                if (!node.contains(key) || !node[key].is_boolean()) {
+                    error = cwhere + ": missing or non-boolean field '" + key + "'";
+                    return false;
+                }
+            }
+            character.can_command = node["can_command"].get<bool>();
+            character.female = node["female"].get<bool>();
+            for (const char* key : {"father", "mother", "spouse"}) {
+                int* target = key == std::string("father") ? &character.father
+                              : (key == std::string("mother") ? &character.mother : &character.spouse);
+                if (!read_int(node, key, *target, error, cwhere)) {
+                    return false;
+                }
+                if (*target < -1 || *target >= static_cast<int>(nodes.size()) || *target == i) {
+                    error = cwhere + ": " + key + " is not a valid character index";
+                    return false;
+                }
+            }
+            if (!node.contains("children") || !node["children"].is_array()) {
+                error = cwhere + ": missing or non-array field 'children'";
+                return false;
+            }
+            for (const nlohmann::json& child : node["children"]) {
+                if (!child.is_number_integer()) {
+                    error = cwhere + ": children entries must be integers";
+                    return false;
+                }
+                const int child_id = child.get<int>();
+                if (child_id < 0 || child_id >= static_cast<int>(nodes.size()) || child_id == i) {
+                    error = cwhere + ": children entry is not a valid character index";
+                    return false;
+                }
+                character.children.push_back(child_id);
+            }
+            scenario.characters.push_back(std::move(character));
+        }
     }
     out = std::move(scenario);
     return true;

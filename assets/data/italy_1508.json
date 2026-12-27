@@ -341,5 +341,580 @@
       "defence_per_level": 0,
       "recruitment_discount_per_level": 1
     }
+  ],
+  "characters": [
+    {
+      "birth_year": 1462,
+      "can_command": true,
+      "children": [
+        5,
+        6
+      ],
+      "command": 4,
+      "faction": "france",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Charles d'Amboise",
+      "spouse": 4
+    },
+    {
+      "birth_year": 1472,
+      "can_command": true,
+      "children": [
+        8,
+        9
+      ],
+      "command": 4,
+      "faction": "france",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Louis de la Tremoille",
+      "spouse": 7
+    },
+    {
+      "birth_year": 1442,
+      "can_command": true,
+      "children": [
+        11
+      ],
+      "command": 3,
+      "faction": "france",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Gian Giacomo Trivulzio",
+      "spouse": 10
+    },
+    {
+      "birth_year": 1468,
+      "can_command": true,
+      "children": [
+        13
+      ],
+      "command": 3,
+      "faction": "france",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Robert de la Marck",
+      "spouse": 12
+    },
+    {
+      "birth_year": 1466,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Jeanne de Rohan",
+      "spouse": 0
+    },
+    {
+      "birth_year": 1487,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "france",
+      "father": 0,
+      "female": false,
+      "mother": 4,
+      "name": "Louis d'Amboise",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1491,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": 0,
+      "female": true,
+      "mother": 4,
+      "name": "Anne d'Amboise",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1476,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Gabrielle de Bourbon",
+      "spouse": 1
+    },
+    {
+      "birth_year": 1500,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": 1,
+      "female": true,
+      "mother": 7,
+      "name": "Anne de la Tremoille",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1502,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": 1,
+      "female": false,
+      "mother": 7,
+      "name": "Louis de la Tremoille II",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1450,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Beatrice d'Avalos",
+      "spouse": 2
+    },
+    {
+      "birth_year": 1479,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "france",
+      "father": 2,
+      "female": false,
+      "mother": 10,
+      "name": "Alessandro Trivulzio",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1472,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Guillemette de Saarbrucken",
+      "spouse": 3
+    },
+    {
+      "birth_year": 1498,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "france",
+      "father": 3,
+      "female": false,
+      "mother": 12,
+      "name": "Robert de la Marck II",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1454,
+      "can_command": true,
+      "children": [
+        19,
+        20
+      ],
+      "command": 5,
+      "faction": "venice",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Bartolomeo d'Alviano",
+      "spouse": 18
+    },
+    {
+      "birth_year": 1442,
+      "can_command": true,
+      "children": [
+        22
+      ],
+      "command": 3,
+      "faction": "venice",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Nicolo di Pitigliano",
+      "spouse": 21
+    },
+    {
+      "birth_year": 1454,
+      "can_command": true,
+      "children": [
+        24
+      ],
+      "command": 3,
+      "faction": "venice",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Andrea Gritti",
+      "spouse": 23
+    },
+    {
+      "birth_year": 1490,
+      "can_command": true,
+      "children": [],
+      "command": 3,
+      "faction": "venice",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Francesco Maria della Rovere",
+      "spouse": 25
+    },
+    {
+      "birth_year": 1462,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "venice",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Pantasilea Baglioni",
+      "spouse": 14
+    },
+    {
+      "birth_year": 1488,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "venice",
+      "father": 14,
+      "female": false,
+      "mother": 18,
+      "name": "Orazio d'Alviano",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1492,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "venice",
+      "father": 14,
+      "female": true,
+      "mother": 18,
+      "name": "Isotta d'Alviano",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1448,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "venice",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Elena Orsini",
+      "spouse": 15
+    },
+    {
+      "birth_year": 1478,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "venice",
+      "father": 15,
+      "female": false,
+      "mother": 21,
+      "name": "Ludovico Orsini",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1458,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "venice",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Benedetta Priuli",
+      "spouse": 16
+    },
+    {
+      "birth_year": 1486,
+      "can_command": true,
+      "children": [],
+      "command": 1,
+      "faction": "venice",
+      "father": 16,
+      "female": false,
+      "mother": 23,
+      "name": "Pietro Gritti",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1492,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "venice",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Eleonora Gonzaga",
+      "spouse": 17
+    },
+    {
+      "birth_year": 1450,
+      "can_command": true,
+      "children": [
+        31,
+        32
+      ],
+      "command": 4,
+      "faction": "papal_states",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Fabrizio Colonna",
+      "spouse": 30
+    },
+    {
+      "birth_year": 1468,
+      "can_command": true,
+      "children": [
+        33
+      ],
+      "command": 2,
+      "faction": "papal_states",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Giulio Vitelli",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1466,
+      "can_command": true,
+      "children": [
+        34
+      ],
+      "command": 2,
+      "faction": "papal_states",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Giovanni Vitelli",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1476,
+      "can_command": true,
+      "children": [
+        35
+      ],
+      "command": 2,
+      "faction": "papal_states",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Giovanni Paolo Baglioni",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1454,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "papal_states",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Agnese da Montefeltro",
+      "spouse": 26
+    },
+    {
+      "birth_year": 1490,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "papal_states",
+      "father": 26,
+      "female": true,
+      "mother": 30,
+      "name": "Vittoria Colonna",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1486,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "papal_states",
+      "father": 26,
+      "female": false,
+      "mother": 30,
+      "name": "Federico Colonna",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1490,
+      "can_command": true,
+      "children": [],
+      "command": 1,
+      "faction": "papal_states",
+      "father": 27,
+      "female": false,
+      "mother": -1,
+      "name": "Paolo Vitelli",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1498,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "papal_states",
+      "father": 28,
+      "female": false,
+      "mother": -1,
+      "name": "Giovanni Vitelli II",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1498,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "papal_states",
+      "father": 29,
+      "female": false,
+      "mother": -1,
+      "name": "Orazio Baglioni",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1453,
+      "can_command": true,
+      "children": [
+        41,
+        42
+      ],
+      "command": 5,
+      "faction": "spain",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Gonzalo Fernandez de Cordoba",
+      "spouse": 40
+    },
+    {
+      "birth_year": 1452,
+      "can_command": true,
+      "children": [
+        43
+      ],
+      "command": 4,
+      "faction": "spain",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Prospero Colonna",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1460,
+      "can_command": true,
+      "children": [
+        44
+      ],
+      "command": 4,
+      "faction": "spain",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Pedro Navarro",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1480,
+      "can_command": true,
+      "children": [],
+      "command": 3,
+      "faction": "spain",
+      "father": -1,
+      "female": false,
+      "mother": -1,
+      "name": "Fernando d'Avalos",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1460,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "spain",
+      "father": -1,
+      "female": true,
+      "mother": -1,
+      "name": "Beatriz de Herrera",
+      "spouse": 36
+    },
+    {
+      "birth_year": 1486,
+      "can_command": true,
+      "children": [],
+      "command": 2,
+      "faction": "spain",
+      "father": 36,
+      "female": false,
+      "mother": 40,
+      "name": "Alonso de Cordoba",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1492,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "spain",
+      "father": 36,
+      "female": true,
+      "mother": 40,
+      "name": "Elvira de Cordoba",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1498,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "spain",
+      "father": 37,
+      "female": false,
+      "mother": -1,
+      "name": "Marcantonio Colonna",
+      "spouse": -1
+    },
+    {
+      "birth_year": 1494,
+      "can_command": false,
+      "children": [],
+      "command": 0,
+      "faction": "spain",
+      "father": 38,
+      "female": false,
+      "mother": -1,
+      "name": "Pedro Navarro II",
+      "spouse": -1
+    }
   ]
 }

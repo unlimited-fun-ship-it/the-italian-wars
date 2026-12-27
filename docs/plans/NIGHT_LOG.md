@@ -2,6 +2,15 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — Phase 2C initial-character data (v1.16.0, branch `night/phase-2c-character-data`)
+
+- Added `CharacterDef` to `ScenarioDef` (`std::vector<CharacterDef>`): optional `characters` array with name, faction id, birth year, command 0-5, can-command, female, father/mother/spouse indexes and children. Base data generated from the existing family templates (45 records); `default_scenario()` builds the same fallback from `family_members()`.
+- `seed_characters(world, scenario)` seeds from `scenario.characters`; absent `characters` falls back to the built-in templates. General assignment/family overlay/lifecycle/save-load use the seeded records; a renamed/re-aged first character appears in the family tree and commands the army.
+- Loader validation: faction ids, birth year 1–3000, command 0–5, booleans, parent/spouse/children index ranges. `iwmod validate-scenario` and `tools/scenario.schema.json` updated (characters optional; warning when absent). `new-mod` copies the updated base.
+- Tests: 3/3 C++ (base character equality, modified seeding/general/save-load, invalid faction) + 10/10 tools + GUI self-test. Manual Xvfb: family-tree overlay shows "Charles the Modded" (`docs/screenshots/character-data.png`).
+- Limits: company rosters/battle stats still code; family templates remain fallback. Save v8 unchanged.
+- Release steps: docs/version, audit, package, tag/release v1.16.0, installed update, CI, Discussion.
+
 ## 2026-12-27 — Phase 3A data-only mod loader (v1.15.0, branch `night/phase-3a-mod-loader`)
 
 - Added `ModManifest`, `engine_version()`, `version_satisfies(range, version)` and `load_mod_manifest()` to `src/content.*`: reads `mod.json`, validates schema/required fields/id/title/version/license/engine range, rejects non-empty dependencies/load_after/load_before, requires `data/scenario.json`, records data/asset paths.

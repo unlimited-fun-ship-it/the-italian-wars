@@ -275,22 +275,23 @@ void assign_character_traits_to(Character& character) {
 
 // Create the initial permanent cast from the period-flavoured family templates.
 // Their ids match the template ids; later births/deaths append to the vector.
-void seed_characters(World& world) {
+void seed_characters(World& world, const ScenarioDef& scenario) {
     world.characters.clear();
-    world.characters.reserve(family_members().size());
-    for (const FamilyMember& member : family_members()) {
+    world.characters.reserve(scenario.characters.size());
+    for (int index = 0; index < static_cast<int>(scenario.characters.size()); ++index) {
+        const CharacterDef& definition = scenario.characters[static_cast<std::size_t>(index)];
         Character character;
-        character.id = member.id;
-        character.faction = member.faction;
-        character.name = member.name;
-        character.birth_year = 1508 - member.age_1508;
-        character.command = std::clamp(member.command, 1, 5);
-        character.can_command = member.can_command;
-        character.female = member.female;
-        character.father_id = member.father;
-        character.mother_id = member.mother;
-        character.spouse_id = member.spouse;
-        character.children = member.children;
+        character.id = index;
+        character.faction = definition.faction;
+        character.name = definition.name;
+        character.birth_year = definition.birth_year;
+        character.command = std::clamp(definition.command, 1, 5);
+        character.can_command = definition.can_command;
+        character.female = definition.female;
+        character.father_id = definition.father;
+        character.mother_id = definition.mother;
+        character.spouse_id = definition.spouse;
+        character.children = definition.children;
         character.alive = true;
         assign_character_traits_to(character);
         world.characters.push_back(std::move(character));
@@ -431,7 +432,7 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
 
     refresh_faction_totals(world);
 
-    seed_characters(world);
+    seed_characters(world, scenario);
     for (int i = 0; i < kFactionCount; ++i) {
         const PowerDef& power = scenario.powers[static_cast<std::size_t>(i)];
         const int capital_id = power.capital_province;

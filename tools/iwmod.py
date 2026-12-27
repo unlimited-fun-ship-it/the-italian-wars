@@ -954,12 +954,45 @@ def validate_scenario(path: Path) -> dict:
             value = building.get(key)
             if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 100:
                 errors.append(f"{where}.{key} must be an integer 0-100")
-    warnings.append("Phase 2B scenarios support exactly 4 powers, 12 provinces and the 3 building lines (market, walls, barracks); map geometry, company rosters and characters are still in code.")
+    characters = data.get("characters")
+    if characters is None:
+        warnings.append("characters is absent; the built-in family templates will seed the campaign")
+    elif not isinstance(characters, list):
+        errors.append("characters must be an array")
+    else:
+        for index, character in enumerate(characters):
+            where = f"characters[{index}]"
+            if not isinstance(character, dict):
+                errors.append(f"{where} must be an object")
+                continue
+            if not isinstance(character.get("name"), str) or not character.get("name", "").strip():
+                errors.append(f"{where}.name must be a non-empty string")
+            faction = character.get("faction")
+            if not isinstance(faction, str) or faction not in seen_ids:
+                errors.append(f"{where}.faction must be a power id")
+            birth_year = character.get("birth_year")
+            if not isinstance(birth_year, int) or isinstance(birth_year, bool) or not 1 <= birth_year <= 3000:
+                errors.append(f"{where}.birth_year must be an integer 1-3000")
+            command = character.get("command")
+            if not isinstance(command, int) or isinstance(command, bool) or not 0 <= command <= 5:
+                errors.append(f"{where}.command must be an integer 0-5")
+            for key in ("can_command", "female"):
+                if not isinstance(character.get(key), bool):
+                    errors.append(f"{where}.{key} must be a boolean")
+            for key in ("father", "mother", "spouse"):
+                value = character.get(key)
+                if not isinstance(value, int) or isinstance(value, bool) or not -1 <= value < len(characters) or value == index:
+                    errors.append(f"{where}.{key} must be a character index or -1")
+            children = character.get("children")
+            if not isinstance(children, list) or not all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c < len(characters) and c != index for c in children):
+                errors.append(f"{where}.children must be a list of character indexes")
+    warnings.append("Phase 2C scenarios support 4 powers, 12 provinces, 3 building lines and initial characters; map geometry and company rosters are still in code.")
     return {"ok": not errors, "errors": errors, "warnings": warnings, "path": str(path),
             "id": data.get("id"), "year": data.get("year"),
             "powers": [p.get("id") for p in powers if isinstance(p, dict)],
             "provinces": [p.get("id") for p in provinces if isinstance(p, dict)],
-            "building_types": [b.get("id") for b in building_types if isinstance(b, dict)]}
+            "building_types": [b.get("id") for b in building_types if isinstance(b, dict)],
+            "characters": len(characters) if isinstance(characters, list) else None}
 
 
 def cmd_validate_scenario(args) -> int:

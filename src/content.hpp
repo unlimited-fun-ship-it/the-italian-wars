@@ -60,6 +60,24 @@ struct BuildingDef {
     int recruitment_discount_per_level = 0;
 };
 
+// Phase 2C: initial characters. The index is the runtime Character id; links
+// are indexes into this array. Traits/ancillaries are still derived at seed
+// time from command, as before. A scenario without a characters array keeps
+// using the built-in family templates.
+struct CharacterDef {
+    std::string name;
+    std::string faction_id;
+    int faction = 0;
+    int birth_year = 1500;
+    int command = 1;
+    bool can_command = false;
+    bool female = false;
+    int father = -1;
+    int mother = -1;
+    int spouse = -1;
+    std::vector<int> children;
+};
+
 struct ScenarioDef {
     int schema_version = 1;
     std::string id = "italy_1508";
@@ -70,6 +88,7 @@ struct ScenarioDef {
     std::array<PowerDef, 4> powers{};
     std::array<ProvinceDef, 12> provinces{};
     std::array<BuildingDef, 3> building_types{};
+    std::vector<CharacterDef> characters;
 };
 
 constexpr int kScenarioPowerCount = 4;
