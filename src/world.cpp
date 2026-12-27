@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "battle.hpp"
 #include "family.hpp"
 
 #include <algorithm>
@@ -378,6 +379,7 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
         province.seed = cell_center(definition.seed_x, definition.seed_y);
         province.income = definition.income;
         province.garrison = definition.garrison;
+        province.river = definition.river;
         province.market = definition.buildings[0];
         province.walls = definition.buildings[1];
         province.barracks = definition.buildings[2];
@@ -803,7 +805,60 @@ int defense_strength(const World& world, int province) {
     if (defender >= 0) {
         strength += world.armies[static_cast<std::size_t>(defender)].strength;
     }
-    return strength + walls_bonus(world, target);
+    return strength + walls_bonus(world, target) + river_defence_bonus(world, province);
+}
+
+std::vector<float> campaign_battle_site(const World& world, int province) {
+    std::vector<float> heights(static_cast<std::size_t>((kBattlefieldCells + 1) * (kBattlefieldCells + 1)), 1.0f);
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return heights;
+    }
+    const Province& target = world.provinces[static_cast<std::size_t>(province)];
+    const float center_x = target.seed.x;
+    const float center_z = target.seed.z;
+    const float span = 19.0f;
+    float low = 1.0e9f;
+    float high = -1.0e9f;
+    for (int iz = 0; iz <= kBattlefieldCells; ++iz) {
+        for (int ix = 0; ix <= kBattlefieldCells; ++ix) {
+            const float nx = static_cast<float>(ix) / static_cast<float>(kBattlefieldCells) * 2.0f - 1.0f;
+            const float nz = static_cast<float>(iz) / static_cast<float>(kBattlefieldCells) * 2.0f - 1.0f;
+            float x = center_x + nx * span;
+            float z = center_z + nz * span;
+            // Keep the site on the target province's own land: shrink a sample
+            // that falls in the sea or a neighbour back toward the settlement.
+            int guard = 0;
+            while (province_at(world, x, z) != province && guard < 24) {
+                x = center_x + (x - center_x) * 0.84f;
+                z = center_z + (z - center_z) * 0.84f;
+                ++guard;
+            }
+            const float h = terrain_height_at(world, x, z);
+            heights[static_cast<std::size_t>(iz * (kBattlefieldCells + 1) + ix)] = h;
+            low = std::min(low, h);
+            high = std::max(high, h);
+        }
+    }
+    const float range = high - low;
+    for (float& h : heights) {
+        const float normalized = range > 0.15f ? (h - low) / range : 0.5f;
+        h = 1.15f + normalized * 1.95f;
+    }
+    return heights;
+}
+
+int river_defence_bonus(const World& world, int province) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return 0;
+    }
+    return world.provinces[static_cast<std::size_t>(province)].river.empty() ? 0 : 1;
+}
+
+int river_morale_bonus(const World& world, int province) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return 0;
+    }
+    return world.provinces[static_cast<std::size_t>(province)].river.empty() ? 0 : 4;
 }
 
 int faction_income(const World& world, int faction) {

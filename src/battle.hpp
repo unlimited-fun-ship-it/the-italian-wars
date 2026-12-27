@@ -27,10 +27,17 @@ enum class BattleOutcome {
     Defeat = 2,
 };
 
+constexpr int kBattlefieldCells = 64;
+constexpr float kBattlefieldHalfExtent = 32.0f;
+
 struct Battlefield {
-    int cells = 64;
-    float half_extent = 32.0f;
+    int cells = kBattlefieldCells;
+    float half_extent = kBattlefieldHalfExtent;
     std::vector<float> elevation;  // (cells + 1) * (cells + 1)
+    // Optional river running east-west across the site (battle-local z=0).
+    bool river = false;
+    float river_z = 0.0f;
+    float river_half_width = 2.2f;
 
     float height_at(float x, float z) const;
 };
@@ -80,6 +87,14 @@ struct BattleSetup {
     // Phase 2D: company names/stats/matchups. Defaults to the built-in base
     // companies; the campaign copies them from the scenario-loaded World.
     std::array<CompanyDef, 4> company_defs = default_company_defs();
+    // Campaign battle site: when site_elevation is a full (64+1)^2 grid the
+    // battle uses that terrain instead of the generic seeded field. This is
+    // how a battle on any land tile derives its ground from the campaign map.
+    std::vector<float> site_elevation;
+    bool site_river = false;
+    // River/battle-site morale is applied after the trait/ancillary clamp so
+    // it always contributes its full value.
+    int defender_site_morale_bonus = 0;
 };
 
 struct Battle {

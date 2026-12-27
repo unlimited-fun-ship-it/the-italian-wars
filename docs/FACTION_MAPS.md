@@ -7,8 +7,9 @@ The faction selection screen now shows where each power starts, and the campaign
 1. [Faction selection locator](#1-faction-selection-locator)
 2. [Campaign faction map](#2-campaign-faction-map)
 3. [What the map reads](#3-what-the-map-reads)
-4. [Current limits and next steps](#4-current-limits-and-next-steps)
-5. [Index](#5-index)
+4. [Rivers on the 2D maps](#4-rivers-on-the-2d-maps)
+5. [Current limits and next steps](#5-current-limits-and-next-steps)
+6. [Index](#6-index)
 
 ## 1. Faction selection locator
 
@@ -18,14 +19,14 @@ Selecting a power:
 
 - highlights that power's starting provinces and labels each starting settlement;
 - marks the **goal settlements** — the rival capitals that must be held to win under the current victory rule — with gold rings;
-- lists Seat, Start settlements and Goal settlements in the panel;
+- lists Seat, Start settlements and Goal settlements in the panel; on wide layouts it also lists the selected power's rivers as `Rivers: ...`;
 - shows the other powers dimmed, with a colour legend.
 
 The layout works at 1600×900, 1920×1080 and the 1024×640 compact fallback. The locator shows the **entire playable campaign map** (Italy in Release 1); when the campaign map expands, the locator expands with it. It is not a map of Earth.
 
 ## 2. Campaign faction map
 
-Open it with **V**, or the **FACTION MAP** button above BUILD. It shows a parchment-style 2D map of Italy with every province coloured by its current owner, every settlement labelled, the player's capital marked, a legend with each power's province count and treasury, and the selected power's Seat/Start/Goal information. Close with V or Esc.
+Open it with **V**, or the **FACTION MAP** button above BUILD. It shows a parchment-style 2D map of Italy with every province coloured by its current owner, every settlement labelled, the player's capital marked, a legend with each power's province count and treasury, and the selected power's Seat/Start/Goal information. The nine stylised rivers are drawn as light-blue lines with no river labels, and on wide layouts the legend ends with a wrapped `Rivers:` list of all nine names. Close with V or Esc.
 
 Ownership is read when the overlay opens, so it reflects province captures after reopening.
 
@@ -36,19 +37,30 @@ Ownership is read when the overlay opens, so it reflects province captures after
 - Goals use the current victory rule: hold every rival capital. If scenario-specific victory conditions are added later, the start-screen markers should read those conditions rather than hardcoded capitals.
 - The 2D map is generated from the same 160×160 Italy grid as the 3D terrain, so province shapes match the campaign.
 
-## 4. Current limits and next steps
+## 4. Rivers on the 2D maps
+
+Both 2D maps draw the same nine stylised river courses from `src/rivers.hpp` as light-blue lines: Po, Adige, Tagliamento, Reno, Arno, Tiber, Volturno, Ofanto and Crati. There are no river labels on either map.
+
+- **Start locator:** on wide layouts, the selected power's panel adds `Rivers: ...` for the rivers in that power's starting provinces (for example Venice: Po, Adige, Tagliamento). The compact layout omits the list.
+- **Campaign faction map:** on wide layouts the legend ends with a wrapped `Rivers:` list of all nine courses.
+
+The river rule effects and text lines come from the optional province `river` field; the start-locator list reads those scenario names, while the drawn courses and the campaign-map `Rivers:` list are fixed in the client. See [RIVERS.md](RIVERS.md) for the rules, interface lines and screenshots (`river-start.png`, `river-faction-map.png`).
+
+## 5. Current limits and next steps
 
 - The map is Italy, not a world map.
 - The campaign map mode is read-only: it is an overlay, not a map editor.
 - Faction map ownership is current state, not a historical starting map.
-- At compact window widths the map is smaller and settlement labels are dense; the Start/Goal list carries the selected-power detail.
-- Future: world/Europe locator when the map expands; more map modes (goals, terrain, supply); fog of war; rivers on the 2D map.
+- At compact window widths the map is smaller and settlement labels are dense; the Start/Goal list carries the selected-power detail, and both maps omit their `Rivers:` lists (the river lines remain).
+- Rivers are fixed stylised lines, not data-driven paths; there are no river labels on the 2D maps and no bridges/ferries/crossing movement (see [RIVERS.md](RIVERS.md) for the campaign battle-site and river-band notes).
+- Future: world/Europe locator when the map expands; more map modes (goals, terrain, supply); fog of war.
 
-## 5. Index
+## 6. Index
 
 | Section | Link |
 |---|---|
 | Faction selection locator | [1](#1-faction-selection-locator) |
 | Campaign faction map | [2](#2-campaign-faction-map) |
 | What the map reads | [3](#3-what-the-map-reads) |
-| Limits/next steps | [4](#4-current-limits-and-next-steps) |
+| Rivers on the 2D maps | [4](#4-rivers-on-the-2d-maps) |
+| Limits/next steps | [5](#5-current-limits-and-next-steps) |

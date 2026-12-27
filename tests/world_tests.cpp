@@ -1739,6 +1739,51 @@ int main() {
         CHECK(finished_loaded.result_reason == "Test victory.");
     }
 
+    // Rivers: a static scenario field; +1 defence in auto-resolve and +4
+    // starting morale for a fought battle's defender, with no river = 0.
+    {
+        World river_world = make_world();
+        CHECK(river_world.provinces[1].river == "Po");
+        CHECK(river_world.provinces[2].river.empty());
+        CHECK(river_defence_bonus(river_world, 1) == 1);
+        CHECK(river_defence_bonus(river_world, 2) == 0);
+        CHECK(river_morale_bonus(river_world, 1) == 4);
+        CHECK(river_morale_bonus(river_world, 2) == 0);
+        ScenarioDef dry = default_scenario();
+        for (ProvinceDef& province : dry.provinces) {
+            province.river.clear();
+        }
+        World dry_world = make_world(0, dry);
+        CHECK(dry_world.provinces[1].river.empty());
+        CHECK(defense_strength(river_world, 1) == defense_strength(dry_world, 1) + 1);
+        CHECK(defense_strength(river_world, 2) == defense_strength(dry_world, 2));
+    }
+
+    // Campaign battle sites: every land province produces a normalised local
+    // 64x64 site grid, and no site is a flat all-sea field.
+    {
+        World site_world = make_world();
+        for (int province = 0; province < kScenarioProvinceCount; ++province) {
+            const std::vector<float> site = campaign_battle_site(site_world, province);
+            CHECK(site.size() == static_cast<std::size_t>((kBattlefieldCells + 1) * (kBattlefieldCells + 1)));
+            float low = site.empty() ? 0.0f : site.front();
+            float high = low;
+            bool finite = true;
+            for (float height : site) {
+                if (!std::isfinite(height)) {
+                    finite = false;
+                }
+                low = std::min(low, height);
+                high = std::max(high, height);
+            }
+            CHECK(finite);
+            CHECK(low >= 1.14f);
+            CHECK(high <= 3.11f);
+            CHECK(high - low > 0.5f);
+        }
+    }
+
+    // Malformed saves are rejected rather than partially applied.
     // Malformed saves are rejected rather than partially applied.
     {
         World loaded;

@@ -169,6 +169,11 @@
             },
             "description": "Map cell coordinates [x,y]."
           },
+          "river": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Optional river name running through the province (empty/absent = no river). Static scenario content; not saved."
+          },
           "buildings": {
             "type": "object",
             "required": [

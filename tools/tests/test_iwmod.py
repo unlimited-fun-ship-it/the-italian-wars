@@ -158,6 +158,15 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             self.assertFalse(report["ok"])
             self.assertTrue(any("matchup" in e for e in report["errors"]))
             self.assertTrue(any("default_share" in e for e in report["errors"]))
+            bad6 = Path(tmp) / "bad_river.json"
+            data = json.loads(base.read_text())
+            data["provinces"][0]["river"] = None
+            data["provinces"][1]["river"] = "x" * 33
+            bad6.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(bad6)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("provinces[0].river" in e for e in report["errors"]))
+            self.assertTrue(any("provinces[1].river" in e for e in report["errors"]))
 
 
 if __name__ == "__main__":

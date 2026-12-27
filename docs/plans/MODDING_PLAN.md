@@ -41,6 +41,8 @@ Three kinds of modification, in order of support:
 
 **Phase 2A (v1.13.0) + 2B (v1.14.0):** the twelve provinces (id, name, settlement, owning power, income, garrison, seed, starting Market/Walls/Barracks) and the three building lines' names/costs/turns/effects are data in the same scenario file and validated by `iwmod validate-scenario`. Ownership, starting buildings and building balance can be edited in a scenario. Everything beyond that currently still requires a source fork: map geometry/adjacency, adding a fourth building line or changing max level, unit types/stats, starting characters and many UI strings are in C++/headers. That is what the rest of Phase 2-3 of the engine plan changes.
 
+**Rivers (v1.23.0):** each province record can carry an optional `river` string (at most 32 characters; absent or empty = no river). It is static scenario content and is not saved: it adds +1 defence in auto-resolve and, in a fought battle, one extra defender company (10 men via `default_composition`) plus +4 starting morale (a site bonus outside the trait/ancillary clamp), and drives the `River <name> (+1 def)` panel line, the `River <name>: +1 defence in auto-resolve; +1 defender company and +4 morale in battle` pre-battle/siege line and the start-locator `Rivers: ...` list. The drawn river courses are fixed stylised art in `src/rivers.hpp`, not data-driven paths; the campaign faction-map `Rivers:` list also uses those fixed names. The parser and `iwmod validate-scenario` check the field's type and 32-character limit, and `tools/scenario.schema.json` documents the optional `river` property. See [RIVERS.md](../RIVERS.md).
+
 Tools available now: `tools/iwmod.py` (build/test/package/doctor/storage/save inspect, mod scaffolding), `tools/iwmod_gui.py` (Mod Studio), plus art/audio/map generators. Native mod loading of content/asset packs is **planned**, not yet implemented. A `mods/` scaffold created now is a manifest and folder layout for the upcoming loader; engine loading must not be claimed until Phase 3 lands.
 
 ## 3. Target mod model
@@ -97,7 +99,7 @@ Validation rules: unique id; version/engine grammar; dependency cycles; no path 
 |---|---|---|---|
 | Scenario | `italy_1508` | name, year/season, map, powers, victory | Stable once Phase 1 lands |
 | Power | `france`, `venice`, `papal`, `spain` | name, adjective, colours, crest, capital, army names | Stable keys; display names localisable |
-| Province | `piedmont`, `lombardy`, ... | name, settlement, income, garrison, owner, seed, buildings, adjacency | Stable keys; map geometry separate |
+| Province | `piedmont`, `lombardy`, ... | name, settlement, income, garrison, owner, seed, buildings, adjacency, river (optional name, max 32 chars) | Stable keys; map geometry separate; river is a static field (not saved; documented in the scenario schema) |
 | Building | `market`, `walls`, `barracks` | name, description, levels, costs, turns, effects | New buildings possible once effects are data-driven |
 | Unit/company | `pike`, `sword`, `crossbow`, `horse` | name, type, stats, costs, battle role, model/icon | New types subject to battle-engine support |
 | Character | `charles_damboise`, ... | name, gender, birth year, command, traits, ancillaries, family, portrait | New characters/lines once characters are data |

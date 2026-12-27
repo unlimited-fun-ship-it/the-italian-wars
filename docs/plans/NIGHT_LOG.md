@@ -2,6 +2,15 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — rivers and campaign battle sites (v1.23.0, branch `night/feature-rivers-battle-sites`)
+
+- User asked for rivers next, then added: battles should be able to take place on any tile an army can stand on, like Rome: Total War. Implemented both in one batch.
+- Rivers: optional static `river` string (max 32 chars) per province; Po in Piedmont/Lombardy/Venetia, Adige Verona, Tagliamento Friuli, Reno Romagna, Arno Tuscany, Tiber Latium, Volturno Naples, Ofanto Apulia, Crati Calabria; Liguria none. Parser/default/base + sample JSON; validator and tools/scenario.schema.json; not saved (v8). Nine fixed stylised courses in `src/rivers.hpp`; 3D dark-blue ribbons + light highlight; 2D light-blue lines; start locator selected `Rivers: ...` (wide); faction map wrapped rivers list; no river labels.
+- Rules: +1 defence in auto-resolve; fought battle defender gets one extra company (10 men) and +4 starting morale. Review caught the morale clamp: moved river morale to `BattleSetup::defender_site_morale_bonus`, applied outside the [-10,10] trait clamp. Province panel `River <name> (+1 def)`; pre-battle line updated.
+- Battle sites: `BattleSetup::site_elevation`/`site_river`; `Battlefield` river band; `campaign_battle_site` in world.cpp samples 64x64 around the target province's settlement seed, shrinks samples in sea/neighbour back to target-province land, normalises 1.15–3.10; all 12 provinces can host a battle; player-fought battles use the site; a river adds a blue band. AI attacks still auto-resolve; no defensive-battle prompt. Generic seeded field remains fallback.
+- Review fixes: duplicate `fight_player_battle` removed; morale clamp; river company; target-province land sampling; schema/validator gaps; 32-char limit; Tagliamento trimmed to coast. Tests: C++ 3/3 (river defence/morale, all-province site grids, site pass-through, site morale clamp), tools 10/10 (river type/length incl. explicit null), GUI self-test; validate-scenario/mod. Visual: river-tester 1600, compact-tester 1024, lead captures for start/campaign/faction map/pre-battle/battle. Docs writer updated README/RELEASE_NOTES/RIVERS/ROADMAP/DESIGN/AGENTS/FACTION_MAPS/MODDING_PLAN.
+- Release steps: audit, package, tag/release v1.23.0, installed update, CI, Discussion.
+
 ## 2026-12-27 — portraits, unit/building cards, Army Roster (v1.22.0, branch `night/feature-portraits-cards`)
 
 - User clarified "world" meant the entire playable campaign map, not Earth; asked for fewer compile/test cycles and many parallel subagents. Understood and applied: one large edit batch (portraits/cards/roster/fonts) before compiling, then targeted visual tests; teammates used for UI testing (1600 and 1024), code review, docs and art (art teammate was interrupted after no files; lead generated the art).

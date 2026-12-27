@@ -41,6 +41,10 @@ struct ProvinceDef {
     int garrison = 0;
     int seed_x = 0;
     int seed_y = 0;
+    // Optional river name running through this province (at most 32 chars; "" = none). A river adds
+    // +1 defence in auto-resolve and +4 starting morale to a fought battle's
+    // defender; it is static scenario content, not saved state.
+    std::string river;
     // Starting development, in the same order as the runtime province fields:
     // market, walls, barracks.
     std::array<int, 3> buildings{0, 0, 0};

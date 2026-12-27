@@ -33,6 +33,7 @@ struct Province {
     MapPos seed;             // settlement position on the 3D map
     int income = 0;          // base income before buildings
     int garrison = 0;
+    std::string river;       // static scenario field; "" = no river
     bool capital = false;
     // Province development. Market adds income, walls add fortification,
     // barracks enable recruitment away from the capital (and discount it).
@@ -181,6 +182,13 @@ const std::vector<int>& adjacent_provinces(const World& world, int province);
 bool are_adjacent(const World& world, int a, int b);
 int army_at(const World& world, int province, int faction);
 int defense_strength(const World& world, int province);
+// River terrain: +1 defence in auto-resolve, +4 starting morale for the
+// defender in a fought battle. Both are 0 for a province without a river.
+int river_defence_bonus(const World& world, int province);
+int river_morale_bonus(const World& world, int province);
+// 64x64 battle-site elevation grid sampled around the province's settlement
+// on target-province land only, normalised into the battle height range.
+std::vector<float> campaign_battle_site(const World& world, int province);
 
 int faction_income(const World& world, int faction);
 bool can_muster(const World& world, int faction);

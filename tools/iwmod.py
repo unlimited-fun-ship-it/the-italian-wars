@@ -918,6 +918,10 @@ def validate_scenario(path: Path) -> dict:
                 owner_counts[owner] += 1
         else:
             province_owner.append("")
+        if "river" in province:
+            river = province["river"]
+            if not isinstance(river, str) or len(river) > 32:
+                errors.append(f"{where}.river must be a string of at most 32 characters")
         for key, lo, hi in (("income", 0, 1000), ("garrison", 0, 1000)):
             value = province.get(key)
             if not isinstance(value, int) or isinstance(value, bool):

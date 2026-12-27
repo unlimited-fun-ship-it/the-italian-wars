@@ -3,6 +3,7 @@
 #include "updater.hpp"
 #include "family.hpp"
 #include "scripting.hpp"
+#include "rivers.hpp"
 
 #include "raylib.h"
 #include "raymath.h"
@@ -571,6 +572,31 @@ bool draw_character_portrait(const Character& member, Rectangle rect, Color bord
     return texture != nullptr;
 }
 
+void draw_wrapped_text(Font font, const std::string& text, Vector2 position, float max_width, float size, Color color,
+                       float spacing = 0.2f, float line_gap = 3.0f) {
+    std::string line;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        const std::size_t space = text.find(' ', start);
+        const std::string word = text.substr(start, space == std::string::npos ? std::string::npos : space - start);
+        const std::string candidate = line.empty() ? word : line + " " + word;
+        if (!line.empty() && measure(font, candidate, size, spacing).x > max_width) {
+            draw_text(font, line, position, size, color, spacing);
+            position.y += size + line_gap;
+            line = word;
+        } else {
+            line = candidate;
+        }
+        if (space == std::string::npos) {
+            break;
+        }
+        start = space + 1;
+    }
+    if (!line.empty()) {
+        draw_text(font, line, position, size, color, spacing);
+    }
+}
+
 void draw_texture_rect(Rectangle rect, Texture2D texture, Color fallback, Color tint = WHITE) {
     if (IsTextureValid(texture)) {
         DrawTexturePro(texture,
@@ -1059,6 +1085,30 @@ void draw_border_segment(const World& world, float x0, float z0, float x1, float
     }
 }
 
+void draw_rivers_3d(const World& world) {
+    for (const RiverDef& river : italy_rivers()) {
+        for (std::size_t i = 0; i + 1 < river.points.size(); ++i) {
+            const RiverPoint& a = river.points[i];
+            const RiverPoint& b = river.points[i + 1];
+            constexpr int kSteps = 4;
+            for (int step = 0; step < kSteps; ++step) {
+                const auto river_point = [&](float t) {
+                    const float gx = a.x + (b.x - a.x) * t;
+                    const float gy = a.y + (b.y - a.y) * t;
+                    const float wx = gx - static_cast<float>(kMapW) * 0.5f;
+                    const float wz = gy - static_cast<float>(kMapH) * 0.5f;
+                    return Vector3{wx, terrain_height_at(world, wx, wz) + 0.28f, wz};
+                };
+                const Vector3 p0 = river_point(static_cast<float>(step) / static_cast<float>(kSteps));
+                const Vector3 p1 = river_point(static_cast<float>(step + 1) / static_cast<float>(kSteps));
+                DrawCylinderEx(p0, p1, 0.82f, 0.82f, 8, Color{28, 72, 92, 255});
+                DrawCylinderEx(Vector3{p0.x, p0.y + 0.10f, p0.z}, Vector3{p1.x, p1.y + 0.10f, p1.z}, 0.28f, 0.28f, 6,
+                               Color{82, 145, 170, 255});
+            }
+        }
+    }
+}
+
 void draw_borders(const World& world, int selected) {
     // One pass for ordinary borders and one for the currently selected
     // province, so its outline can be warm and thick without touching every
@@ -1511,7 +1561,12 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
         buildings += "  |  " + std::string(building_name(world, province.build_type)) + " " +
                      std::to_string(province.build_target) + " (" + std::to_string(province.build_turns) + "t)";
     }
-    draw_text(g_fonts.sans, buildings, Vector2{x, ui.province_panel.y + 225.0f}, 13.0f, kSepiaDim, 0.2f);
+    if (!province.river.empty()) {
+        buildings += "  |  River " + province.river + " (+1 def)";
+    }
+    draw_text(g_fonts.sans, buildings, Vector2{x, ui.province_panel.y + 225.0f},
+              fit_text_size(g_fonts.sans, buildings, 13.0f, ui.province_panel.width - 48.0f, 0.2f, 10.0f),
+              kSepiaDim, 0.2f);
 }
 
 void draw_province_actions(const World& world, const UiState& ui, Vector2 mouse) {
@@ -2062,6 +2117,11 @@ struct BattleScreenInfo {
 };
 
 Color battle_ground_color(const Battlefield& field, int cx, int cz) {
+    const float world_z = ((static_cast<float>(cz) + 0.5f) / static_cast<float>(field.cells) * 2.0f - 1.0f) *
+                          field.half_extent;
+    if (field.river && std::fabs(world_z - field.river_z) < field.river_half_width) {
+        return Color{40, 93, 114, 255};
+    }
     const int stride = field.cells + 1;
     const float h = (field.elevation[static_cast<std::size_t>(cz * stride + cx)] +
                      field.elevation[static_cast<std::size_t>(cz * stride + cx + 1)] +
@@ -2695,7 +2755,10 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     setup.attacker_morale_bonus = battle_morale_bonus(army);
     setup.defender_morale_bonus = defender_army >= 0
         ? battle_morale_bonus(world.armies[static_cast<std::size_t>(defender_army)]) : 0;
+    setup.defender_site_morale_bonus = river_morale_bonus(world, target_province);
     setup.attacker_companies = army.companies;
+    setup.site_elevation = campaign_battle_site(world, target_province);
+    setup.site_river = !target.river.empty();
     setup.defender_companies = defender_army >= 0
         ? world.armies[static_cast<std::size_t>(defender_army)].companies : std::array<int, 4>{0, 0, 0, 0};
     const std::array<int, 4> garrison_companies = default_composition(target.garrison, world.company_defs);
@@ -2705,6 +2768,11 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     const std::array<int, 4> wall_companies = default_composition(walls_bonus(world, target), world.company_defs);
     for (int i = 0; i < kCompanyCount; ++i) {
         setup.defender_companies[static_cast<std::size_t>(i)] += wall_companies[static_cast<std::size_t>(i)];
+    }
+    const std::array<int, 4> river_companies =
+        default_composition(river_defence_bonus(world, target_province), world.company_defs);
+    for (int i = 0; i < kCompanyCount; ++i) {
+        setup.defender_companies[static_cast<std::size_t>(i)] += river_companies[static_cast<std::size_t>(i)];
     }
     setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
                                            target_province * 101 + army_index * 7 + army.strength * 13);
@@ -2783,6 +2851,14 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
                            static_cast<float>(width) * 0.5f, panel.y + 168.0f, 14.0f, kSandDim, 0.2f);
         draw_text_centered(g_fonts.sans_bold, "A 3D BATTLE TAKES A FEW MINUTES AND YOUR ORDERS MATTER.",
                            static_cast<float>(width) * 0.5f, panel.y + 190.0f, 14.0f, kAmber, 1.0f);
+    }
+    if (!target.river.empty()) {
+        const std::string river_text = "River " + target.river +
+                                       ": +1 defence in auto-resolve; +1 defender company and +4 morale in battle";
+        draw_text_centered(g_fonts.sans_bold, river_text, static_cast<float>(width) * 0.5f,
+                           panel.y + (can_bombard ? 232.0f : 210.0f),
+                           fit_text_size(g_fonts.sans_bold, river_text, 13.0f, panel.width - 80.0f, 0.4f, 9.5f),
+                           Color{126, 188, 204, 255}, 0.4f);
     }
     draw_action_button(layout.fight, "STORM / FIGHT", point_in(layout.fight, mouse), true);
     draw_action_button(layout.auto_resolve, "AUTO-RESOLVE", point_in(layout.auto_resolve, mouse), false);
@@ -2879,6 +2955,31 @@ Texture2D start_map_texture(const ScenarioDef& scenario, int selected) {
     return g_start_map_cache.texture;
 }
 
+void draw_map_rivers(Rectangle map, bool labels) {
+    for (const RiverDef& river : italy_rivers()) {
+        if (river.points.size() < 2) {
+            continue;
+        }
+        std::vector<Vector2> points;
+        points.reserve(river.points.size());
+        for (const RiverPoint& point : river.points) {
+            points.push_back(Vector2{map.x + point.x / static_cast<float>(kMapW) * map.width,
+                                     map.y + point.y / static_cast<float>(kMapH) * map.height});
+        }
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            DrawLineEx(points[i], points[i + 1], std::max(1.8f, map.width / 180.0f), Color{18, 48, 62, 235});
+        }
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            DrawLineEx(points[i], points[i + 1], std::max(1.0f, map.width / 330.0f), Color{93, 166, 190, 255});
+        }
+        if (labels && map.width >= 330.0f && points.size() >= 2) {
+            const Vector2 mid = points[points.size() / 2];
+            draw_text_centered_shadow(g_fonts.sans_bold, river.name, mid.x, mid.y - 9.0f,
+                                      map.width >= 500.0f ? 11.0f : 9.5f, Color{171, 216, 224, 255}, 0.2f, 1.0f);
+        }
+    }
+}
+
 Vector2 seed_on_map(Rectangle map, int seed_x, int seed_y) {
     return Vector2{map.x + (static_cast<float>(seed_x) + 0.5f) * map.width / static_cast<float>(kMapW),
                    map.y + (static_cast<float>(seed_y) + 0.5f) * map.height / static_cast<float>(kMapH)};
@@ -2942,6 +3043,7 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
     DrawRectangleLinesEx(map, 1.5f, Fade(kOldGold, 0.85f));
     DrawRectangleLinesEx(Rectangle{map.x + 3.0f, map.y + 3.0f, map.width - 6.0f, map.height - 6.0f}, 1.0f,
                          Fade(kOldGold, 0.35f));
+    draw_map_rivers(map, false);
 
     const PowerDef& chosen = scenario.powers[static_cast<std::size_t>(std::clamp(selected, 0, 3))];
     const float label_size = narrow ? 9.5f : (map_size > 500.0f ? 12.0f : 10.5f);
@@ -2999,7 +3101,22 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
     }
     draw_text(g_fonts.sans, "Goal: hold " + goal_list, Vector2{info_x, info_y + row * 4.0f}, body_size, kSandDim, 0.2f);
 
-    const float legend_y = info_y + row * 5.30f;
+    float legend_y = info_y + row * 5.30f;
+    if (!campaign && !narrow) {
+        std::string selected_rivers;
+        for (int i = 0; i < kScenarioProvinceCount; ++i) {
+            const ProvinceDef& province = scenario.provinces[static_cast<std::size_t>(i)];
+            if (province.owner == selected && !province.river.empty() &&
+                selected_rivers.find(province.river) == std::string::npos) {
+                if (!selected_rivers.empty()) selected_rivers += ", ";
+                selected_rivers += province.river;
+            }
+        }
+        draw_text(g_fonts.sans, "Rivers: " + (selected_rivers.empty() ? std::string("none") : selected_rivers),
+                  Vector2{info_x, info_y + row * 4.0f + (row < 18.0f ? 15.0f : 20.0f)}, body_size,
+                  Color{126, 188, 204, 255}, 0.2f);
+        legend_y = info_y + row * 6.65f;
+    }
     draw_text(g_fonts.sans_bold, campaign ? "POWERS" : "LEGEND", Vector2{info_x, legend_y}, narrow ? 10.0f : 12.0f,
               kSandDim, 0.8f);
     if (narrow) {
@@ -3023,6 +3140,15 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
             }
             draw_legend_row(info_x, y, to_color(scenario.powers[static_cast<std::size_t>(p)].color), label,
                             p == (campaign ? (world != nullptr ? world->player_faction : selected) : selected), 11.5f);
+        }
+        if (campaign) {
+            std::string river_line = "Rivers: ";
+            for (std::size_t r = 0; r < italy_rivers().size(); ++r) {
+                if (r != 0) river_line += ", ";
+                river_line += italy_rivers()[r].name;
+            }
+            draw_wrapped_text(g_fonts.sans, river_line, Vector2{info_x, legend_y + 22.0f + 4.0f * 21.0f + 12.0f},
+                              info_w, 11.5f, Color{126, 188, 204, 255}, 0.2f, 3.0f);
         }
     }
     if (campaign) {
@@ -3907,6 +4033,7 @@ int main(int argc, char** argv) {
         update_shader_common(rig, fog_color);
         DrawModel(g_scene.terrain, Vector3{0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
         DrawModel(g_scene.water, Vector3{0.0f, 0.10f, 0.0f}, 1.0f, WHITE);
+        draw_rivers_3d(world);
         draw_borders(world, selected);
         for (const Province& province : world.provinces) {
             draw_town(world, province, to_color(world.factions[static_cast<std::size_t>(province.owner)].color));

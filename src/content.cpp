@@ -29,7 +29,7 @@ PowerDef make_power(const char* id, const char* name, const char* army_name, con
 }
 
 ProvinceDef make_province(const char* id, const char* name, const char* settlement, const char* owner, int income,
-                          int garrison, int seed_x, int seed_y) {
+                          int garrison, int seed_x, int seed_y, const char* river = "") {
     ProvinceDef province;
     province.id = id;
     province.name = name;
@@ -39,6 +39,7 @@ ProvinceDef make_province(const char* id, const char* name, const char* settleme
     province.garrison = garrison;
     province.seed_x = seed_x;
     province.seed_y = seed_y;
+    province.river = river;
     return province;
 }
 
@@ -489,18 +490,18 @@ ScenarioDef default_scenario() {
                    "Aragon's Italian inheritance.", "Tercios, light horse", "and shot."),
     };
     scenario.provinces = {
-        make_province("piedmont", "Piedmont", "Turin", "france", 14, 5, 17, 37),
-        make_province("lombardy", "Lombardy", "Milan", "france", 18, 7, 36, 31),
+        make_province("piedmont", "Piedmont", "Turin", "france", 14, 5, 17, 37, "Po"),
+        make_province("lombardy", "Lombardy", "Milan", "france", 18, 7, 36, 31, "Po"),
         make_province("liguria", "Liguria", "Genoa", "france", 13, 4, 32, 47),
-        make_province("venetia", "Venetia", "Venice", "venice", 17, 7, 76, 31),
-        make_province("verona", "Verona", "Verona", "venice", 13, 5, 60, 31),
-        make_province("friuli", "Friuli", "Aquileia", "venice", 11, 4, 90, 26),
-        make_province("romagna", "Romagna", "Bologna", "papal_states", 13, 5, 64, 46),
-        make_province("tuscany", "Tuscany", "Florence", "papal_states", 15, 5, 63, 58),
-        make_province("latium", "Latium", "Rome", "papal_states", 16, 7, 79, 88),
-        make_province("naples", "Naples", "Naples", "spain", 17, 7, 101, 105),
-        make_province("apulia", "Apulia", "Bari", "spain", 12, 5, 135, 101),
-        make_province("calabria", "Calabria", "Cosenza", "spain", 10, 4, 127, 130),
+        make_province("venetia", "Venetia", "Venice", "venice", 17, 7, 76, 31, "Po"),
+        make_province("verona", "Verona", "Verona", "venice", 13, 5, 60, 31, "Adige"),
+        make_province("friuli", "Friuli", "Aquileia", "venice", 11, 4, 90, 26, "Tagliamento"),
+        make_province("romagna", "Romagna", "Bologna", "papal_states", 13, 5, 64, 46, "Reno"),
+        make_province("tuscany", "Tuscany", "Florence", "papal_states", 15, 5, 63, 58, "Arno"),
+        make_province("latium", "Latium", "Rome", "papal_states", 16, 7, 79, 88, "Tiber"),
+        make_province("naples", "Naples", "Naples", "spain", 17, 7, 101, 105, "Volturno"),
+        make_province("apulia", "Apulia", "Bari", "spain", 12, 5, 135, 101, "Ofanto"),
+        make_province("calabria", "Calabria", "Cosenza", "spain", 10, 4, 127, 130, "Crati"),
     };
     for (std::size_t i = 0; i < scenario.provinces.size(); ++i) {
         for (std::size_t p = 0; p < scenario.powers.size(); ++p) {
@@ -734,6 +735,17 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
         if (province.seed_x < 0 || province.seed_x >= kItalyMapW || province.seed_y < 0 || province.seed_y >= kItalyMapH) {
             error = pwhere + ": seed must be inside the " + std::to_string(kItalyMapW) + "x" + std::to_string(kItalyMapH) + " map";
             return false;
+        }
+        if (node.contains("river")) {
+            if (!node["river"].is_string()) {
+                error = pwhere + ": river must be a string";
+                return false;
+            }
+            province.river = node["river"].get<std::string>();
+            if (province.river.size() > 32) {
+                error = pwhere + ": river must be at most 32 characters";
+                return false;
+            }
         }
         if (!node.contains("buildings") || !node["buildings"].is_object()) {
             error = pwhere + ": missing or non-object field 'buildings'";

@@ -249,6 +249,13 @@ Battle make_battle(const BattleSetup& setup) {
     battle.company_defs = setup.company_defs;
     battle.seed = setup.seed;
     battle.field = make_field(setup.seed);
+    if (setup.site_elevation.size() ==
+        static_cast<std::size_t>((kBattlefieldCells + 1) * (kBattlefieldCells + 1))) {
+        battle.field.cells = kBattlefieldCells;
+        battle.field.half_extent = kBattlefieldHalfExtent;
+        battle.field.elevation = setup.site_elevation;
+    }
+    battle.field.river = setup.site_river;
 
     const float attacker_men = static_cast<float>(std::clamp(setup.attacker_strength, 1, 40)) * 10.0f;
     const float defender_men = static_cast<float>(std::clamp(setup.defender_strength, 1, 40)) * 10.0f;
@@ -286,7 +293,8 @@ Battle make_battle(const BattleSetup& setup) {
     const float attacker_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.attacker_command, 0, 5)) +
                                         static_cast<float>(std::clamp(setup.attacker_morale_bonus, -10, 10));
     const float defender_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.defender_command, 0, 5)) +
-                                        static_cast<float>(std::clamp(setup.defender_morale_bonus, -10, 10));
+                                        static_cast<float>(std::clamp(setup.defender_morale_bonus, -10, 10)) +
+                                        static_cast<float>(std::clamp(setup.defender_site_morale_bonus, -10, 10));
     for (int i = 0; i < 4; ++i) {
         if (attacker_unit_men[static_cast<std::size_t>(i)] <= 0.0f) {
             continue;

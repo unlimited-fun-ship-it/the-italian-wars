@@ -1,5 +1,6 @@
 #include "battle.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -145,6 +146,45 @@ int main() {
         CHECK(battle.outcome == BattleOutcome::Defeat);
         CHECK(battle_side_is_broken(battle, BattleSide::Player));
         CHECK(battle_side_survival(battle, BattleSide::Player) < 0.25f);
+    }
+
+    // A campaign battle site passes its own terrain and river flag through
+    // the setup; the generic seed field is replaced by the site elevation.
+    {
+        BattleSetup setup{9, 5, 12345u};
+        setup.site_elevation.assign(static_cast<std::size_t>(kBattlefieldCells + 1) * (kBattlefieldCells + 1), 2.0f);
+        setup.site_elevation[17] = 3.25f;
+        setup.site_river = true;
+        Battle site = make_battle(setup);
+        CHECK(site.field.river);
+        CHECK(site.field.elevation.size() == setup.site_elevation.size());
+        CHECK(site.field.elevation[17] == 3.25f);
+        CHECK(site.field.cells == kBattlefieldCells);
+        const Battle generic = make_battle(BattleSetup{9, 5, 12345u});
+        CHECK(!generic.field.river);
+        CHECK(generic.field.elevation[17] != site.field.elevation[17]);
+    }
+
+    // Site/river morale sits outside the [-10,10] trait clamp: +10 traits and
+    // +4 river must produce +14 for a defender (not +10), before the 0-100
+    // per-unit clamp.
+    {
+        BattleSetup setup{9, 5, 12345u};
+        setup.defender_morale_bonus = 10;
+        setup.defender_site_morale_bonus = 4;
+        const Battle boosted = make_battle(setup);
+        bool checked = false;
+        for (const BattleUnit& unit : boosted.units) {
+            if (unit.side != BattleSide::Enemy) {
+                continue;
+            }
+            const CompanyDef& def =
+                boosted.company_defs[static_cast<std::size_t>(static_cast<int>(unit.type))];
+            const float expected = std::clamp(def.morale + 14.0f, 0.0f, 100.0f);
+            CHECK(std::fabs(unit.morale - expected) < 0.01f);
+            checked = true;
+        }
+        CHECK(checked);
     }
 
     if (failures == 0) {

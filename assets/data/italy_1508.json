@@ -95,6 +95,7 @@
         17,
         37
       ],
+      "river": "Po",
       "buildings": {
         "market": 0,
         "walls": 0,
@@ -112,6 +113,7 @@
         36,
         31
       ],
+      "river": "Po",
       "buildings": {
         "market": 0,
         "walls": 0,
@@ -146,6 +148,7 @@
         76,
         31
       ],
+      "river": "Po",
       "buildings": {
         "market": 0,
         "walls": 0,
@@ -163,6 +166,7 @@
         60,
         31
       ],
+      "river": "Adige",
       "buildings": {
         "market": 0,
         "walls": 0,
@@ -180,6 +184,7 @@
         90,
         26
       ],
+      "river": "Tagliamento",
       "buildings": {
         "market": 0,
         "walls": 0,
@@ -197,6 +202,7 @@
         64,
         46
       ],
+      "river": "Reno",
       "buildings": {
         "market": 0,
         "walls": 0,
@@ -214,6 +220,7 @@
         63,
         58
       ],
+      "river": "Arno",
       "buildings": {
         "market": 0,
         "walls": 0,
@@ -231,6 +238,7 @@
         79,
         88
       ],
+      "river": "Tiber",
       "buildings": {
         "market": 0,
         "walls": 0,
@@ -248,6 +256,7 @@
         101,
         105
       ],
+      "river": "Volturno",
       "buildings": {
         "market": 0,
         "walls": 0,
@@ -265,6 +274,7 @@
         135,
         101
       ],
+      "river": "Ofanto",
       "buildings": {
         "market": 0,
         "walls": 0,
@@ -282,6 +292,7 @@
         127,
         130
       ],
+      "river": "Crati",
       "buildings": {
         "market": 0,
         "walls": 0,
