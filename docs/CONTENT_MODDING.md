@@ -188,7 +188,7 @@ The snippet shows only the identity/start fields; a campaign file is a **full sc
 
 ![The War of the League of Cambrai start screen: fitted title, ITALY, 1512 subtitle and starting strengths 10 / 8 / 7 / 8](screenshots/campaign-1512.png)
 
-**Limits:** powers remain four, provinces twelve, the Italy map fixed and company types four; no per-campaign victory conditions, starting-army compositions/extra armies or custom map; no in-game chooser, campaign editor or campaign-only mod; no campaign-local content overlay (full scenario only); older saves carry no campaign identity; other UI branding is fixed. **Next:** dynamic unit/company types, then variable powers/provinces/map.
+The tools tests validate both campaign files and reject bad ids, over-long titles and future births (`test_invalid_campaign_fields`); the headless test rejects a 1494 copy of 1512, while programmatic `make_world` clamps future births. **Limits:** powers remain four, provinces twelve, the Italy map fixed and company types four; no per-campaign victory conditions, starting-army compositions/extra armies or custom map; no in-game chooser, campaign editor or campaign-only mod; no campaign-local content overlay (full scenario only); older saves carry no campaign identity; other UI branding is fixed. **Next:** dynamic unit/company types, then variable powers/provinces/map.
 
 ## 5. Traits and ancillaries
 

@@ -56,12 +56,12 @@ Use **`--campaign <id>`** at start-up:
 ./build/italian-wars --campaign italy_1512 --screenshot out.png --faction 0
 ```
 
-- The id is looked up in the registry from section 2 (base plus active mods). `--campaign` requires a following non-flag value; a missing or flag-like value (for example `--campaign --mod x`) exits with `CAMPAIGN: --campaign requires a campaign id.`
+- The id is looked up in the registry from section 2 (base plus active mods). `--campaign` requires a following non-flag value; a missing or flag-like value (for example `--campaign --mod x`) exits with `CAMPAIGN: --campaign requires a campaign id.` Because of that rule, an id intended for `--campaign` should not begin with `-`, even though `-` is allowed inside an id.
 - `--campaign` and **`--scenario`** are mutually exclusive; using both exits with a `CAMPAIGN:` error.
 - `--campaign` may be combined with `--mod`: the mods' `data/campaigns/` files are discovered, and their assets/scripts remain active. Mods still need their required `data/scenario.json`; the selected campaign file, not the last mod scenario, supplies the world under `--campaign`. The mod log says `campaign selected by --campaign` instead of naming a mod scenario source in this case.
 - An **unknown or invalid** id prints `CAMPAIGN: unknown or invalid campaign '<id>'. Available: ...` and exits without opening the window. The list is the discovered ids in registry order (base first).
 - Without `--campaign`, behaviour is unchanged: the base `italy_1508.json` is used, or the last-loaded mod's `data/scenario.json` under `--mod`, or the direct `--scenario <path>` file.
-- `--scenario <path>` remains the direct-file escape hatch. It loads that file without discovery and can have any scenario `id`; the file's id becomes the campaign identity used by a save made from it. `--scenario` cannot be combined with `--mod` or `--campaign`.
+- `--scenario <path>` remains the direct-file escape hatch. It loads that file without discovery; its `id` must still satisfy the same 1–64 token rule and becomes the campaign identity used by a save made from it. `--scenario` cannot be combined with `--mod` or `--campaign`.
 - Victory, defeat and the rest of the campaign rules are unchanged by the selector.
 
 There is **no in-game campaign chooser**. The registry is used only for `--campaign` and its validation message; the start screen still lets you choose one of the four powers inside the already-selected campaign.
