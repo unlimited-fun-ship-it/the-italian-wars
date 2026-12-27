@@ -4071,9 +4071,13 @@ int main(int argc, char** argv) {
         const UiState ui = layout_ui(width, height, selected, world, selected_army);
         const bool over_ui = pointer_over_ui(ui, mouse);
         const bool game_over = world.result != GameResult::Ongoing;
-        const bool can_bombard_target = pending.active && !pending.field && pending.target >= 0 &&
+        bool can_bombard_target = pending.active && !pending.field && pending.target >= 0 &&
             pending.target < static_cast<int>(world.provinces.size()) &&
             world.provinces[static_cast<std::size_t>(pending.target)].walls > 0;
+        if (can_bombard_target && pending.army >= 0 && pending.army < static_cast<int>(world.armies.size())) {
+            can_bombard_target = army_adjacent_to_settlement(world, world.armies[static_cast<std::size_t>(pending.army)],
+                                                              pending.target);
+        }
         const AttackModalLayout attack_layout = attack_modal_layout(width, height, can_bombard_target);
         const bool modal = pending.active;
         const bool guard_input = input_guard_frames > 0;

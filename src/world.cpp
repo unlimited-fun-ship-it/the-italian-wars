@@ -1284,6 +1284,15 @@ int defense_strength_at_tile(const World& world, int province, int tile_x, int t
     return strength + walls_bonus(world, target) + river_defence_bonus(world, province);
 }
 
+bool army_adjacent_to_settlement(const World& world, const Army& army, int province) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return false;
+    }
+    const int sx = settlement_tile_x(world, province);
+    const int sz = settlement_tile_z(world, province);
+    return std::abs(army.tile_x - sx) + std::abs(army.tile_z - sz) == 1;
+}
+
 std::vector<std::pair<int, int>> tile_path(const World& world, int from_x, int from_z, int to_x, int to_z,
                                           int max_steps, int ignore_army) {
     std::vector<std::pair<int, int>> other;
@@ -1690,18 +1699,19 @@ std::string bombard_walls(World& world, int army_index, int target_province) {
     if (army.strength <= 0) {
         return "That army is gone.";
     }
-    if (army.moves_left <= 0) {
+    if (army.movement <= 0) {
         return "That army has already marched this season.";
     }
     if (target.owner == army.faction) {
         return "The province is already ours.";
     }
-    if (!are_adjacent(world, army.province, target_province)) {
-        return "That province is not adjacent.";
+    if (!army_adjacent_to_settlement(world, army, target_province)) {
+        return "That army is not adjacent to the settlement.";
     }
     if (target.walls <= 0) {
         return "There are no walls to bombard.";
     }
+    army.movement = 0;
     army.moves_left = 0;
     target.walls = std::max(0, target.walls - 1);
     std::string message = army.name + " bombarded " + target.name + "; its walls are now level " +
@@ -1727,18 +1737,19 @@ std::string begin_siege(World& world, int army_index, int target_province) {
     if (army.strength <= 0) {
         return "That army is gone.";
     }
-    if (army.moves_left <= 0) {
+    if (army.movement <= 0) {
         return "That army has already marched this season.";
     }
     if (target.owner == army.faction) {
         return "The province is already ours.";
     }
-    if (!are_adjacent(world, army.province, target_province)) {
-        return "That province is not adjacent.";
+    if (!army_adjacent_to_settlement(world, army, target_province)) {
+        return "That army is not adjacent to the settlement.";
     }
     if (target.walls <= 0) {
         return "That province has no walls; storm it directly.";
     }
+    army.movement = 0;
     army.moves_left = 0;
     army.siege_target = target_province;
     return army.name + " has invested " + target.name + ". The siege will reduce its walls each season.";
@@ -1755,7 +1766,7 @@ void advance_sieges(World& world) {
             continue;
         }
         Province& target = world.provinces[static_cast<std::size_t>(army.siege_target)];
-        if (target.owner == army.faction || !are_adjacent(world, army.province, target.id)) {
+        if (target.owner == army.faction || !army_adjacent_to_settlement(world, army, target.id)) {
             army.siege_target = -1;
             continue;
         }
@@ -1781,8 +1792,8 @@ void advance_sieges(World& world) {
             target.owner = army.faction;
             target.garrison = 1;
             army.siege_target = -1;
-            army.province = target.id;
-            army.pos = army_spot(world, target.id);
+            place_army_on_tile(world, army, settlement_tile_x(world, target.id), settlement_tile_z(world, target.id));
+            army.movement = 0;
             army.moves_left = 0;
             refresh_faction_totals(world);
             world.last_events.push_back(target.name + " surrendered to " +
@@ -2919,12 +2930,6 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         if (army.traits.empty() && army.ancillaries.empty()) {
             assign_character_traits(army);
         }
-        if (save.has_siege_target) {
-            if (save.siege_target >= 0 && save.siege_target < kProvinceCount &&
-                save.siege_target != army.province && are_adjacent(world, army.province, save.siege_target)) {
-                army.siege_target = save.siege_target;
-            }
-        }
         if (save.has_companies) {
             army.companies = save.companies;
             int company_total = 0;
@@ -2955,6 +2960,12 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
             place_army_on_tile(world, army, init_x, init_z);
         }
         army.movement = save.has_movement ? std::clamp(save.movement, 0, kArmyMovementPoints) : kArmyMovementPoints;
+        // A siege investment needs the army's tile, so validate it only after
+        // the tile has been established.
+        if (save.has_siege_target && save.siege_target >= 0 && save.siege_target < kProvinceCount &&
+            army_adjacent_to_settlement(world, army, save.siege_target)) {
+            army.siege_target = save.siege_target;
+        }
         world.armies.push_back(std::move(army));
     }
     refresh_faction_totals(world);

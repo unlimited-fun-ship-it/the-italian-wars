@@ -221,6 +221,9 @@ std::string resolve_field_battle(World& world, int attacker_index, int defender_
 // settlement; the defender is the owner's army standing on the settlement tile.
 std::string resolve_province_attack_tile(World& world, int attacker_index, int target_province);
 int defense_strength_at_tile(const World& world, int province, int tile_x, int tile_z);
+// True when the army stands on a land tile adjacent (four-neighbour) to the
+// province's settlement tile; siege investment and bombardment need this.
+bool army_adjacent_to_settlement(const World& world, const Army& army, int province);
 std::string apply_field_battle_result(World& world, int attacker_index, int defender_index, bool attacker_won,
                                       float attacker_survival, float defender_survival);
 std::string apply_province_battle_result_tile(World& world, int army_index, int target_province, bool attacker_won,

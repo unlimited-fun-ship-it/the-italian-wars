@@ -1,6 +1,6 @@
-# Tile campaign and defensive battles
+# Tile campaign, defensive battles and sieges
 
-v1.24.0 moved the campaign armies from province nodes onto **campaign land tiles**, the classic RTW-style model: **tile > province**. A province is still a region of tiles and a source of ownership, income, buildings and garrison, but armies now stand on individual tiles, several armies (even from different factions) can be in one province on different tiles, and a battle is fought on the tile where it happens. The v1.24.0 batch added the first defensive-battle slice: an AI attack on a settlement owned by the player prompts **DEFENSE OF** with **FIGHT BATTLE** or **AUTO-RESOLVE**. **v1.25.0** is a follow-up that adds **AI field attacks and field defensive battles**: AI armies now target enemy field armies as well as settlements, AI attacks on the player's field army queue a field **DEFENSE OF <player army name>** prompt, and a fought field defense puts the player in command of the defending army. Field battles and field defenses never change province ownership. Save format and scripting API 1 are unchanged.
+v1.24.0 moved the campaign armies from province nodes onto **campaign land tiles**, the classic RTW-style model: **tile > province**. A province is still a region of tiles and a source of ownership, income, buildings and garrison, but armies now stand on individual tiles, several armies (even from different factions) can be in one province on different tiles, and a battle is fought on the tile where it happens. The v1.24.0 batch added the first defensive-battle slice: an AI attack on a settlement owned by the player prompts **DEFENSE OF** with **FIGHT BATTLE** or **AUTO-RESOLVE**. **v1.25.0** added **AI field attacks and field defensive battles**: AI armies target enemy field armies as well as settlements, AI attacks on the player's field army queue a field **DEFENSE OF <player army name>** prompt, and a fought field defense puts the player in command of the defending army. **v1.26.0** makes **bombardment and siege investment tile-aware**: BOMBARD WALLS and BESIEGE require the army's tile to be four-neighbour adjacent to the target settlement tile, not province adjacency. Field battles and field defenses never change province ownership; province ownership can change through a settlement assault or a tile-aware siege surrender. Save format and scripting API 1 are unchanged.
 
 ## Table of contents
 
@@ -11,7 +11,7 @@ v1.24.0 moved the campaign armies from province nodes onto **campaign land tiles
 5. [Field battles](#5-field-battles)
 6. [Province attacks and defensive battles](#6-province-attacks-and-defensive-battles)
 7. [AI, turn flow and pending defenses](#7-ai-turn-flow-and-pending-defenses)
-8. [Sieges and legacy province checks](#8-sieges-and-legacy-province-checks)
+8. [Tile-aware sieges and bombardment](#8-tile-aware-sieges-and-bombardment)
 9. [Saves](#9-saves)
 10. [Verification and screenshots](#10-verification-and-screenshots)
 11. [Current limits and next steps](#11-current-limits-and-next-steps)
@@ -21,13 +21,13 @@ v1.24.0 moved the campaign armies from province nodes onto **campaign land tiles
 
 - **Armies stand on tiles.** Each living army has `tile_x`/`tile_z` on the 160×160 Italian land grid; its `province` field is derived from that tile. A province is a region of many tiles.
 - **One army per tile.** No two armies can occupy the same tile. A province can hold several armies — any factions, including hostile ones — as long as they are on different tiles. This replaces the old "one friendly army per province" stack rule.
-- **Provinces still matter.** The twelve provinces, four powers, province ownership, income, buildings, garrison and victory conditions remain. Province ownership changes only by attacking the **settlement tile** (the province's seed tile) or through the legacy siege surrender path (section 8); standing on another tile of an enemy province does not change its owner.
+- **Provinces still matter.** The twelve provinces, four powers, province ownership, income, buildings, garrison and victory conditions remain. Province ownership changes only by attacking the **settlement tile** (the province's seed tile) or through a tile-aware siege surrender (section 8); standing on another tile of an enemy province does not change its owner.
 - **Battles happen on tiles.** A player field attack is fought on the enemy army's tile; a field defense is fought on the player army's tile. A province attack and a settlement defense are fought on the settlement tile. The battlefield elevation is sampled from the campaign map around the battle tile (`campaign_battle_site_tile`), not from a generic encounter seed.
 
 ## 2. Armies, tiles and provinces
 
 - **Army fields:** `Army.tile_x`/`tile_z` hold the campaign tile; `Army.province` is derived from it (`place_army_on_tile` updates the province and world position). The old `moves_left` field remains for legacy province-adjacency APIs; the tile campaign uses `Army.movement`.
-- **Settlement tile:** `settlement_tile_x`/`settlement_tile_z` map a province's settlement seed to its tile. That tile is the province's capital point: attacking it is a province attack, and losing it loses the province. The legacy siege surrender path can still change ownership (see section 8).
+- **Settlement tile:** `settlement_tile_x`/`settlement_tile_z` map a province's settlement seed to its tile. That tile is the province's capital point: attacking it is a province attack, and losing it loses the province. A tile-aware siege surrender can also change ownership (see section 8).
 - **Starting armies:** each power starts with one army on a free tile in its capital province (the settlement tile is preferred; a nearby free tile is used if the capital tile is occupied). Each starts with 12 movement points.
 - **Muster:** at the capital province, Muster reinforces a non-full friendly army in that province, or — if the capital province has a free tile and the power has fewer than four living armies — raises a new strength-4 army on a free tile there. A new army starts with 0 movement that season. Muster is still capital-only and costs 35 gold.
 - **No same-tile stacking:** the move order (`order_army_move_to_tile`) refuses a tile held by another friendly army; in the UI, clicking another friendly army selects it instead. A hostile army tile (field battle) or an enemy settlement tile (province attack) is attacked rather than occupied. Two armies cannot share a tile.
@@ -38,7 +38,7 @@ v1.24.0 moved the campaign armies from province nodes onto **campaign land tiles
 - **Pathing:** movement uses a BFS over four-neighbour land tiles (`tile_path`), one movement point per tile step. The path may not pass through tiles occupied by another army; the destination may be occupied only when it is being attacked. An army cannot enter sea tiles, and a march may not route through an enemy settlement tile (entering one is an attack); only the destination may be an enemy settlement.
 - **Range:** a destination is reachable if the shortest path needs no more than the army's remaining movement. Out-of-range clicks show "That tile is out of reach this season." and do not move the army. A tile held by another of your armies is not a move destination: clicking it switches selection (section 4).
 - **Enemy land:** an army may enter an enemy-owned **non-settlement** tile; tile ownership does not exist, so province ownership stays with the owner. Enemy armies on other tiles of the same province can coexist with yours. A path may cross enemy-owned land.
-- **Costs:** moving to an empty tile spends the path steps from the army's movement. Starting a field battle or a province attack spends the attacking army's remaining movement. There is no road, terrain or zone-of-control movement cost yet.
+- **Costs:** moving to an empty tile spends the path steps from the army's movement. Starting a field battle or a province attack, or bombarding/besieging a tile-adjacent settlement, spends the attacking army's remaining movement. There is no road, terrain or zone-of-control movement cost yet.
 - **AI movement:** AI armies use the same tile path and movement points; they target enemy settlements and enemy field armies (section 7).
 
 ## 4. Selection and the interface
@@ -60,7 +60,7 @@ v1.24.0 moved the campaign armies from province nodes onto **campaign land tiles
 
 ## 6. Province attacks and defensive battles
 
-- **Province attack (player attacker):** with an army selected, click an enemy **settlement tile** within reach (or click a hostile army standing on that settlement tile). The modal is **BATTLE FOR <province>**, or **SIEGE OF <province>** when Walls are above 0, with the usual **STORM / FIGHT**, **AUTO-RESOLVE**, **BOMBARD WALLS** (B), **BESIEGE** (S) and **CANCEL** (Esc) choices.
+- **Province attack (player attacker):** with an army selected, click an enemy **settlement tile** within reach (or click a hostile army standing on that settlement tile). The modal is **BATTLE FOR <province>**, or **SIEGE OF <province>** when Walls are above 0 **and** the army's tile is four-neighbour adjacent to the settlement, with the usual **STORM / FIGHT**, **AUTO-RESOLVE**, **BOMBARD WALLS** (B), **BESIEGE** (S) and **CANCEL** (Esc) choices. FIGHT/AUTO still work from any in-range tile; B/S and the SIEGE OF title require the tile adjacency (section 8).
 - **Defenders at the settlement:** the defender is the province owner's army **standing on the settlement tile**, plus the province garrison, Walls defenders and the river company/bonus when the province has a river. An owner army on another tile of the province, a hostile army elsewhere, or a third party does not join the defense.
 - **Fought province attack:** `fight_player_battle` fights on the settlement tile (`campaign_battle_site_tile`). **Auto-resolve:** `resolve_province_attack_tile`. **Result:** `apply_province_battle_result_tile`; a win captures the province and moves the attacking army onto the settlement tile, a loss leaves the owner in place.
 - **Defensive battles (AI attacker, player defender; settlement v1.24.0, field v1.25.0):** there are two forms, and both are queued and resolved after the AI phase.
@@ -79,7 +79,7 @@ v1.24.0 moved the campaign armies from province nodes onto **campaign land tiles
   5. **Auto-resolve:** `resolve_field_battle(world, AI attacker, player defender)` resolves it; field auto-resolve gets no river +1 defence.
   6. **Outcome:** if the defense is lost, the player army is destroyed and the AI army takes its tile; if it holds, the AI attacker is repelled and the player army keeps its tile with losses. **Field battles and field defenses never change province ownership.**
 - **Mixed queue:** field and settlement defenses are processed in the same queued order; the queue is cleared after the phase. The AI still never attacks a player army standing on a settlement tile as a field battle — it reaches it through the settlement target and province-attack flow.
-- **What is not in this slice:** multi-army battles, other armies joining a defense, and tile-aware sieges/bombardment. AI-vs-AI field attacks auto-resolve and never create a prompt.
+- **What is not in this slice:** multi-army battles and other armies joining a defense. AI-vs-AI field attacks auto-resolve and never create a prompt. Tile-aware sieges and bombardment are covered in section 8.
 
 ## 7. AI, turn flow and pending defenses
 
@@ -89,26 +89,33 @@ v1.24.0 moved the campaign armies from province nodes onto **campaign land tiles
 - **Multiple defenses:** all pending attacks for the turn — field and settlement — are processed in order; the prompt appears for each one that is still valid. Pending defenses are transient and are not stored in saves.
 - **No prompt for AI-vs-AI:** an AI-on-AI field battle or settlement attack is resolved by auto-resolve; only attacks on the player produce a DEFENSE OF prompt.
 - **Other AI actions:** AI powers still Muster at the capital, may raise a second army when wealthy and start one province project per turn; those rules are unchanged from the earlier AI slice.
+- **Sieges and AI:** the AI does not bombard or start persistent sieges. It still attacks settlements directly (auto-resolve, or a player `DEFENSE OF` prompt), and its field attacks may target a besieging army. Tile-aware siege/bombardment is described in section 8.
 
-## 8. Sieges and legacy province checks
+## 8. Tile-aware sieges and bombardment
 
-- **Bombardment and persistent sieges** are still available from the province-attack modal when Walls > 0, but they still use the **legacy province-adjacency and `moves_left` checks**, not the tile movement budget and not tile positions.
-- `bombard_walls`, `begin_siege` and `advance_sieges` still work on `Army.province`/`are_adjacent` and old `moves_left`. They are **not fully tile-integrated**: a tile-positioned army can be adjacent in province terms while not respecting tile movement, and the siege surrender path can change ownership outside a settlement-tile attack.
-- Treat the legacy siege/bombard rules as a compatibility layer until a later batch moves them onto tiles; tile movement, field battles and defensive battles do not depend on those legacy checks.
+- **Tile adjacency, not province adjacency:** `bombard_walls` and `begin_siege` require the army's tile to be **four-neighbour adjacent** to the target province's settlement tile (`army_adjacent_to_settlement`), and both require an enemy-owned target. The army may be on a neighbouring tile of the target province or on a tile of another province that borders the settlement; merely being in an adjacent province is no longer enough.
+- **Cost and effect:** both actions spend the army's **remaining movement** (`movement = 0`, legacy `moves_left = 0`) and leave it on its tile. BOMBARD WALLS lowers Walls by one with no fight, capture or move; BESIEGE sets `siege_target` and marks the panel `Siege: <province>`. Both require Walls > 0. A missing tile adjacency returns "That army is not adjacent to the settlement."
+- **Modal:** clicking an enemy settlement within movement opens the modal and FIGHT/AUTO work from any in-range tile. `can_bombard_target` checks tile adjacency, so BOMBARD WALLS/BESIEGE (and the **SIEGE OF <province>** title) appear only when the army is tile-adjacent to a walled settlement; otherwise the modal is **BATTLE FOR <province>** without B/S. A settlement with no Walls never offers B/S.
+- **Per End Turn (`advance_sieges`, before movement reset):** an investment is cleared if the target is now owned by the besieger, or the army is dead or no longer tile-adjacent; moving or assaulting through `order_army_move_to_tile` clears that army's own `siege_target`. Otherwise: Walls drop by 1 (no starvation that turn while Walls > 0); once Walls are 0, the garrison drops by 1; the province surrenders when Walls are 0, garrison is 0 and **no army of the province owner is anywhere in the province** (`find_army_in_province`; an owner army on another tile still blocks surrender). Surrender changes owner, sets garrison to 1, moves the besieger onto the settlement tile via `place_army_on_tile`, sets its movement to 0, clears the siege and refreshes totals/events.
+- **Relief and AI:** there are no bespoke relief battles; an ordinary field attack on the besieging army can end the investment (AI field attacks can target it). The AI does not bombard or besiege, and still attacks settlements directly through auto-resolve or the player's `DEFENSE OF` prompt.
+- **Limits:** no multiple-besieger mechanics, relief battles, siege engines, artillery or per-tile fortifications; one army's siege state and one settlement tile per province; multi-army battles remain unimplemented; fog of war and the fixed-limit generalization remain future work; scripting stays frozen at API 1. See [SIEGES.md](SIEGES.md) for the full siege rules.
 
 ## 9. Saves
 
 - **Format:** the save stays **`ITALIAN_WARS_SAVE 8`**. Army lines append optional tile and movement fields (`tile_x`, `tile_z`, `movement`) after the existing siege target.
 - **Older saves:** v1–v7 saves lack those fields; each army loads at its saved province's settlement tile (or the nearest free tile in that province) with full movement points. The WIP best-effort save policy is unchanged.
-- **Not saved:** `pending_defenses` (field and settlement defenses; a transient End Turn queue carrying `field`/`defender_army` for field cases) and the derived battle site (computed when a battle starts). The save format is unchanged by v1.25.0. Province ownership, armies, tile positions and movement are saved; static map/river data is rebuilt from the scenario.
+- **Siege validation:** `siege_target` is still saved, but on load it is validated only after the army's tile has been established and kept only if the army is tile-adjacent to that settlement. A save whose siege no longer satisfies tile adjacency loses the investment (best-effort); the save format is unchanged by v1.26.0.
+- **Not saved:** `pending_defenses` (field and settlement defenses; a transient End Turn queue carrying `field`/`defender_army` for field cases) and the derived battle site (computed when a battle starts). The save format is unchanged by v1.25.0 and v1.26.0. Province ownership, armies, tile positions, movement and valid siege targets are saved; static map/river data is rebuilt from the scenario.
 
 ## 10. Verification and screenshots
+
+Verification for **v1.26.0** passed: **C++ tests 3/3**, **tool tests 10/10**, GUI self-test OK. The bombard and siege tests place each army on a free tile adjacent to its target settlement and check movement costs; a new test refuses bombardment and investment from a non-adjacent tile without spending movement or changing Walls/siege state; siege save/load works after tile placement; moving away, advancing away and province-capture clearing are preserved. No new visual capture of the tile-aware bombard/siege dialog or surrender was made in v1.26.0; earlier siege-dialog notes are historical, and no new siege screenshot was added. The v1.26.0 batch changes no screenshot.
 
 Verification for **v1.25.0** passed: **C++ tests 3/3**, **tool tests 10/10**, GUI self-test OK. The new headless test places a player army on a field tile near Venice, runs `run_ai_turn(world, true)`, asserts a field defense is queued with the player army as defender, then auto-resolves it and asserts the player army is destroyed, the AI takes its tile and the province owner is unchanged. No new visual capture of the field-defense prompt was made in v1.25.0; the v1.24.0 settlement `DEFENSE OF` prompt, fought settlement defense and auto-resolved defeat screenshots remain the visual record, and the field prompt reuses that modal. The fought field-defense path has no new visual record either. The earlier river/site tests remain.
 
 Verification for v1.24.0 is recorded here: **C++ tests 3/3**, **tool tests 10/10**, GUI self-test OK, and manual 1600×900 checks of tile movement (moves 12 → 2), AI tile movement across turns, the settlement defensive prompt (FIGHT/AUTO), fought defensive battle launch and auto-resolved defense leading to the DEFEAT of Lombardy to Venice; no runtime errors were seen. New headless tests at v1.24.0 cover tile initial positions and movement points, raising a second army on a free capital tile with Muster, tile movement costing movement, and a field battle preserving the province owner; the previous river/site tests remain.
 
-Screenshots (v1.24.0 settlement visuals; unchanged in v1.25.0):
+Screenshots (v1.24.0 settlement visuals; unchanged in v1.25.0 and v1.26.0):
 
 - [tile-campaign.png](screenshots/tile-campaign.png) — the Royal Army has marched; the province panel shows `moves 2`.
 - [tile-armies.png](screenshots/tile-armies.png) — armies of several powers on campaign tiles.
@@ -116,18 +123,18 @@ Screenshots (v1.24.0 settlement visuals; unchanged in v1.25.0):
 - [defensive-battle.png](screenshots/defensive-battle.png) — a fought settlement defense of Lombardy (the player commands the defending side).
 - [defensive-defeat.png](screenshots/defensive-defeat.png) — the DEFEAT screen after Lombardy falls to Venice.
 
-No new screenshot was captured for the v1.25.0 field-defense prompt; it reuses the **DEFENSE OF** modal.
+No new screenshot was captured for the v1.25.0 field-defense prompt (it reuses the **DEFENSE OF** modal), and no new screenshot was captured for the v1.26.0 tile-aware siege/bombardment dialog or surrender states. Earlier siege-dialog notes are historical; the settlement and tile screenshots above remain the visual record.
 
 ## 11. Current limits and next steps
 
 - **One army per tile, several per province:** no same-tile stacking; armies on other tiles of the province do not join a battle; no multi-army battles; no merging or reorganisation of armies.
 - **Defensive battles are single-army:** the player gets a DEFENSE OF prompt for an AI attack on a settlement or a field army, but other armies in the province do not join. AI attacks on a player army standing on a settlement tile go through the settlement/province flow, not a field battle.
 - **AI targeting is heuristic:** AI armies choose between the nearest reachable enemy settlement and nearest reachable enemy field army by tile path (settlement wins ties), with `strength × 10 >= target army strength × 9` for field attacks and `strength × 10 >= settlement defense × 7` for settlements; they advance toward the target when they cannot attack, and march paths avoid enemy settlement transit. AI-vs-AI attacks auto-resolve, and attacks on the player go through the DEFENSE OF prompt. There is no diplomacy/alliance system; AI field attacks are only as good as this simple nearest-target/strength heuristic.
-- **Province ownership is still province-level:** taking the settlement tile takes the province; standing on enemy land does not. Tile control, forts and tile improvements are not modelled.
-- **Sieges/bombardment are legacy:** they still use province adjacency and `moves_left`, not tile movement; the siege surrender path is the one ownership change outside a settlement-tile attack.
+- **Province ownership is still province-level:** taking the settlement tile takes the province (or a tile-aware siege surrender, section 8); standing on enemy land does not. Tile control, forts and tile improvements are not modelled.
+- **Sieges are tile-aware but abstract:** BOMBARD WALLS/BESIEGE require a tile four-neighbour adjacent to the settlement and spend remaining movement; FIGHT/AUTO still work from range. AI does not bombard or besiege; there are no multiple-besieger mechanics, relief battles, siege engines, artillery or per-tile fortifications; one army's siege state and one settlement tile per province. Each End Turn reduces Walls then starves the garrison, and an owner army anywhere in the province blocks surrender. A saved `siege_target` is kept only if tile-adjacent on load.
 - **Movement is flat:** 12 points per season, BFS over 4-neighbour land tiles, one point per step; no roads, terrain costs, zone of control or naval movement.
 - **Battle sites are local:** `campaign_battle_site_tile` samples 64×64 heights within ±10 world units of the battle tile, kept on that tile's province land and normalised to 1.15–3.10. That is not a whole-province heightfield, and there are no towns/fortifications on the battlefield yet.
-- **Next:** multi-army battles, tile-aware sieges/bombardment, and AI/diplomacy improvements. See [RIVERS.md](RIVERS.md) for the river rules that apply on these tiles and [ROADMAP.md](ROADMAP.md).
+- **Next:** multi-army battles, relief battles and multiple-besieger mechanics, and AI/diplomacy improvements. See [RIVERS.md](RIVERS.md) for the river rules that apply on these tiles and [ROADMAP.md](ROADMAP.md).
 
 ## 12. Index
 
@@ -140,7 +147,7 @@ No new screenshot was captured for the v1.25.0 field-defense prompt; it reuses t
 | Field battles | [5](#5-field-battles) |
 | Province attacks and defensive battles | [6](#6-province-attacks-and-defensive-battles) |
 | AI, turn flow and pending defenses | [7](#7-ai-turn-flow-and-pending-defenses) |
-| Sieges and legacy checks | [8](#8-sieges-and-legacy-province-checks) |
+| Tile-aware sieges and bombardment | [8](#8-tile-aware-sieges-and-bombardment) |
 | Saves | [9](#9-saves) |
 | Verification and screenshots | [10](#10-verification-and-screenshots) |
 | Limits/next steps | [11](#11-current-limits-and-next-steps) |

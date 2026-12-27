@@ -28,6 +28,27 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(condition) check((condition), #condition, __LINE__)
 
+bool place_army_adjacent_to_settlement(italianwars::World& world, int army_index, int province) {
+    if (army_index < 0 || army_index >= static_cast<int>(world.armies.size())) {
+        return false;
+    }
+    const int sx = italianwars::settlement_tile_x(world, province);
+    const int sz = italianwars::settlement_tile_z(world, province);
+    const int dx[4] = {1, -1, 0, 0};
+    const int dz[4] = {0, 0, 1, -1};
+    for (int d = 0; d < 4; ++d) {
+        const int nx = sx + dx[d];
+        const int nz = sz + dz[d];
+        if (italianwars::tile_is_land(world, nx, nz) && !italianwars::tile_occupied(world, nx, nz)) {
+            italianwars::place_army_on_tile(world, world.armies[static_cast<std::size_t>(army_index)], nx, nz);
+            world.armies[static_cast<std::size_t>(army_index)].movement = italianwars::kArmyMovementPoints;
+            world.armies[static_cast<std::size_t>(army_index)].moves_left = 1;
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 int main() {
@@ -1404,6 +1425,40 @@ int main() {
         CHECK(old_loaded.player_faction == 0);
     }
 
+    // Bombardment and siege investment need a tile adjacent to the settlement:
+    // an army further away is refused without spending movement.
+    {
+        World far = make_world();
+        int target = -1;
+        for (int neighbour : far.adjacency[1]) {
+            if (far.provinces[static_cast<std::size_t>(neighbour)].owner == 1) {
+                target = neighbour;
+                break;
+            }
+        }
+        CHECK(target >= 0);
+        far.provinces[static_cast<std::size_t>(target)].walls = 2;
+        const int sx = settlement_tile_x(far, target);
+        const int sz = settlement_tile_z(far, target);
+        bool placed = false;
+        for (int z = 0; z < kMapH && !placed; ++z) {
+            for (int x = 0; x < kMapW && !placed; ++x) {
+                if (tile_is_land(far, x, z) && province_at_tile(far, x, z) == far.armies[0].province &&
+                    !tile_occupied(far, x, z) && std::abs(x - sx) + std::abs(z - sz) > 1) {
+                    place_army_on_tile(far, far.armies[0], x, z);
+                    placed = true;
+                }
+            }
+        }
+        CHECK(placed);
+        CHECK(!army_adjacent_to_settlement(far, far.armies[0], target));
+        CHECK(!bombard_walls(far, 0, target).empty());
+        CHECK(!begin_siege(far, 0, target).empty());
+        CHECK(far.provinces[static_cast<std::size_t>(target)].walls == 2);
+        CHECK(far.armies[0].movement == kArmyMovementPoints);
+        CHECK(far.armies[0].siege_target == -1);
+    }
+
     // Siege first slice: bombardment spends the army's move, lowers the
     // target's walls, does not capture or fight, and makes the next assault
     // easier; it cannot be used on a province without walls.
@@ -1418,6 +1473,7 @@ int main() {
         }
         CHECK(target >= 0);
         world.provinces[static_cast<std::size_t>(target)].walls = 2;
+        CHECK(place_army_adjacent_to_settlement(world, 0, target));
         const int owner_before = world.provinces[static_cast<std::size_t>(target)].owner;
         const int defence_before = defense_strength(world, target);
         const int army_strength_before = world.armies[0].strength;
@@ -1427,12 +1483,15 @@ int main() {
         CHECK(world.provinces[static_cast<std::size_t>(target)].owner == owner_before);
         CHECK(world.armies[0].strength == army_strength_before);
         CHECK(world.armies[0].moves_left == 0);
+        CHECK(world.armies[0].movement == 0);
         CHECK(defense_strength(world, target) == defence_before - 2);
         // No move left: cannot bombard again this season.
         CHECK(!bombard_walls(world, 0, target).empty());
+        world.armies[0].movement = kArmyMovementPoints;
         world.armies[0].moves_left = 1;
         bombard_walls(world, 0, target);
         CHECK(world.provinces[static_cast<std::size_t>(target)].walls == 0);
+        world.armies[0].movement = kArmyMovementPoints;
         world.armies[0].moves_left = 1;
         CHECK(!bombard_walls(world, 0, target).empty());  // no walls left
     }
@@ -1452,9 +1511,11 @@ int main() {
         CHECK(target >= 0);
         world.provinces[static_cast<std::size_t>(target)].walls = 1;
         world.provinces[static_cast<std::size_t>(target)].garrison = 2;
+        CHECK(place_army_adjacent_to_settlement(world, 0, target));
         CHECK(begin_siege(world, 0, target).find("invested") != std::string::npos);
         CHECK(world.armies[0].siege_target == target);
         CHECK(world.armies[0].moves_left == 0);
+        CHECK(world.armies[0].movement == 0);
         advance_sieges(world);
         CHECK(world.provinces[static_cast<std::size_t>(target)].walls == 0);
         CHECK(world.provinces[static_cast<std::size_t>(target)].garrison == 2);
@@ -1466,6 +1527,8 @@ int main() {
         CHECK(world.provinces[static_cast<std::size_t>(target)].garrison == 1);  // surrender keeps one guardsman
         CHECK(world.provinces[static_cast<std::size_t>(target)].owner == 0);
         CHECK(world.armies[0].province == target);
+        CHECK(world.armies[0].tile_x == settlement_tile_x(world, target));
+        CHECK(world.armies[0].tile_z == settlement_tile_z(world, target));
         CHECK(world.armies[0].siege_target == -1);
         CHECK(world.armies[0].strength >= 1);
 
@@ -1485,11 +1548,18 @@ int main() {
         CHECK(own_neighbour >= 0);
         leaving.provinces[static_cast<std::size_t>(leave_target)].walls = 2;
         leaving.provinces[static_cast<std::size_t>(leave_target)].garrison = 3;
+        CHECK(place_army_adjacent_to_settlement(leaving, 0, leave_target));
         begin_siege(leaving, 0, leave_target);
         CHECK(leaving.armies[0].siege_target == leave_target);
+        leaving.armies[0].movement = kArmyMovementPoints;
         leaving.armies[0].moves_left = 1;
-        order_army_move(leaving, 0, own_neighbour);
+        int away_x = 0;
+        int away_z = 0;
+        CHECK(find_free_tile_in_province(leaving, own_neighbour, away_x, away_z));
+        place_army_on_tile(leaving, leaving.armies[0], away_x, away_z);
+        advance_sieges(leaving);
         CHECK(leaving.armies[0].siege_target == -1);
+        CHECK(leaving.armies[0].province == own_neighbour);
 
         // A siege state survives save/load, and a v7 save without the field
         // still loads with no siege.
@@ -1502,6 +1572,7 @@ int main() {
             }
         }
         saved_world.provinces[static_cast<std::size_t>(saved_target)].walls = 2;
+        CHECK(place_army_adjacent_to_settlement(saved_world, 0, saved_target));
         begin_siege(saved_world, 0, saved_target);
         const std::string v8_text = serialize_world(saved_world);
         CHECK(v8_text.rfind("ITALIAN_WARS_SAVE 8", 0) == 0);
@@ -1539,6 +1610,7 @@ int main() {
             CHECK(v7_loaded.armies[0].general_id == saved_world.armies[0].general_id);
         }
         CHECK(!begin_siege(saved_world, 0, saved_target).empty());  // no move left this season
+        saved_world.armies[0].movement = kArmyMovementPoints;
         saved_world.armies[0].moves_left = 1;
         saved_world.armies[0].siege_target = -1;
         CHECK(begin_siege(saved_world, 0, saved_target).find("invested") != std::string::npos);
