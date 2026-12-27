@@ -1425,9 +1425,51 @@ int main() {
         CHECK(old_loaded.player_faction == 0);
     }
 
-    // AI siege use: when an AI army is already adjacent to a walled enemy
-    // settlement and is not strong enough to assault it, it invests the place
-    // instead of attacking; the investment progresses on End Turn.
+    // AI siege use: an AI army already adjacent to a walled enemy settlement
+    // that is not strong enough to assault invests it when the siege can
+    // finish; with no blocking defender it progresses to capture. A settlement
+    // held by a defender the AI cannot beat even after the Walls fall is not
+    // invested (the old test setup was exactly that unwinnable stall).
+    {
+        World w = make_world();
+        int venice_army = -1;
+        for (int i = 0; i < static_cast<int>(w.armies.size()); ++i) {
+            if (w.armies[static_cast<std::size_t>(i)].faction == 1) {
+                venice_army = i;
+                break;
+            }
+        }
+        CHECK(venice_army >= 0);
+        int target = -1;
+        for (const Province& province : w.provinces) {
+            if (province.owner == 2 && province.id != w.factions[2].capital_province) {
+                target = province.id;
+                break;
+            }
+        }
+        CHECK(target >= 0);
+        w.provinces[static_cast<std::size_t>(target)].walls = 2;
+        w.provinces[static_cast<std::size_t>(target)].garrison = 2;
+        w.armies[static_cast<std::size_t>(venice_army)].strength = 3;
+        w.armies[static_cast<std::size_t>(venice_army)].companies = default_composition(3, w.company_defs);
+        CHECK(place_army_adjacent_to_settlement(w, venice_army, target));
+        run_ai_turn(w, true);
+        CHECK(w.armies[static_cast<std::size_t>(venice_army)].siege_target == target);
+        bool saw_invested = false;
+        for (const std::string& event : w.last_events) {
+            if (event.find("invested") != std::string::npos) {
+                saw_invested = true;
+            }
+        }
+        CHECK(saw_invested);
+        bool captured = false;
+        for (int turn = 0; turn < 10 && !captured; ++turn) {
+            run_ai_turn(w, true);
+            advance_sieges(w);
+            captured = w.provinces[static_cast<std::size_t>(target)].owner == 1;
+        }
+        CHECK(captured);
+    }
     {
         World w = make_world();
         int venice_army = -1;
@@ -1445,11 +1487,9 @@ int main() {
         w.armies[static_cast<std::size_t>(venice_army)].companies = default_composition(5, w.company_defs);
         CHECK(place_army_adjacent_to_settlement(w, venice_army, target));
         run_ai_turn(w, true);
-        CHECK(w.armies[static_cast<std::size_t>(venice_army)].siege_target == target);
-        const int walls_before = w.provinces[static_cast<std::size_t>(target)].walls;
-        advance_sieges(w);
-        CHECK(w.provinces[static_cast<std::size_t>(target)].walls == walls_before - 1);
+        CHECK(w.armies[static_cast<std::size_t>(venice_army)].siege_target == -1);
         CHECK(w.provinces[static_cast<std::size_t>(target)].owner == 0);
+        CHECK(w.provinces[static_cast<std::size_t>(target)].walls == 2);
     }
 
     // Bombardment and siege investment need a tile adjacent to the settlement:

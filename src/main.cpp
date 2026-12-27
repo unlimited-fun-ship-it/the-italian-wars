@@ -4331,9 +4331,26 @@ int main(int argc, char** argv) {
                     }
                     selected_army = -1;
                     if (world.result == GameResult::Ongoing) {
+                        // A siege investment or surrender is the player's only
+                        // warning when no attack prompt was raised; do not let
+                        // a later construction/character event bury it.
+                        std::string siege_notice;
+                        for (const std::string& event : world.last_events) {
+                            if (event.find(" invested ") != std::string::npos ||
+                                event.find(" surrendered ") != std::string::npos ||
+                                event.find(" siege of ") != std::string::npos) {
+                                siege_notice = event;
+                            }
+                        }
                         if (!defense_message.empty()) {
                             toast_text = defense_message;
-                            toast_timer = 4.5f;
+                            if (!siege_notice.empty() && siege_notice != defense_message) {
+                                toast_text += "  " + siege_notice;
+                            }
+                            toast_timer = 5.0f;
+                        } else if (!siege_notice.empty()) {
+                            toast_text = siege_notice;
+                            toast_timer = 5.0f;
                         } else if (!world.last_events.empty()) {
                             toast_text = world.last_events.back();
                             if (world.last_events.size() > 1) {

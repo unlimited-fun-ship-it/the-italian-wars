@@ -2240,11 +2240,31 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
                 // never bombards and never uses the player's DEFENSE prompt.
                 if (!target_field && steps == 1 && !strong_enough && target_walls > 0 &&
                     army.siege_target != target_province) {
-                    const std::string event = begin_siege(world, army_index, target_province);
-                    if (!event.empty()) {
-                        world.last_events.push_back(event);
+                    // Do not invest a settlement defended by an army the AI
+                    // cannot beat even with the walls gone: such a siege can
+                    // never starve the defender out and the AI would sit
+                    // there forever. With no blocking defender, or with a
+                    // defender the AI can beat once the walls fall, investing
+                    // can finish (surrender or a later assault).
+                    const int settlement_tile_x_ = settlement_tile_x(world, target_province);
+                    const int settlement_tile_z_ = settlement_tile_z(world, target_province);
+                    const int defender_index = army_at_tile(world, settlement_tile_x_, settlement_tile_z_);
+                    const bool blocking_defender = defender_index >= 0 &&
+                        world.armies[static_cast<std::size_t>(defender_index)].faction ==
+                            world.provinces[static_cast<std::size_t>(target_province)].owner;
+                    const int defense_after_walls =
+                        defense_strength_at_tile(world, target_province, settlement_tile_x_, settlement_tile_z_) -
+                        walls_bonus(world, world.provinces[static_cast<std::size_t>(target_province)]);
+                    const bool can_break_after_walls =
+                        !blocking_defender || defense_after_walls <= 0 ||
+                        army.strength * 10 >= defense_after_walls * 7;
+                    if (can_break_after_walls) {
+                        const std::string event = begin_siege(world, army_index, target_province);
+                        if (!event.empty()) {
+                            world.last_events.push_back(event);
+                        }
+                        continue;
                     }
-                    continue;
                 }
                 int advance = std::min(army.movement, steps);
                 if (advance >= steps) {
