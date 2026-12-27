@@ -107,8 +107,8 @@ Validation rules: unique id; version/engine grammar; dependency cycles; no path 
 | Building | `market`, `walls`, `barracks` | name, description, levels, costs, turns, effects | v1.29.0 still has three fixed lines (max level 3, fixed province fields/UI); names/costs/turns/effects are data. Data-driven buildings are next. |
 | Unit/company | `pike`, `sword`, `crossbow`, `horse` | name, type, stats, costs, battle role, model/icon | Four fixed company types/order and battle arrays at v1.29.0; names/costs/shares/stats/matchups are data. Additional types are future. |
 | Character | position index; name, faction, birth year, command, can-command, female, family, optional traits/ancillaries | name, gender, birth year, command, traits, ancillaries, family, portrait | v1.16.0 data (`characters`); explicit traits/ancillaries v1.29.0; family-template fallback and further character fields (e.g. portrait ids) still future. |
-| Trait/ancillary | name key (e.g. `Lucky`); base uses Bold/Cautious/Drillmaster/Sickly/Pious and Warhorse/Spyglass/Chronicler/Reliquary | name, optional description, command/morale effect | v1.29.0 data-driven definitions and exact-Command automatic rules; names are keys (no locale layer), effects command/morale only, no acquisition during play. |
-| Name pool | `name_pools.male` / `name_pools.female` | given names for newborns; surname comes from the father | v1.29.0 data; pools do not rename existing characters; family topology remains code. |
+| Trait/ancillary | name key (e.g. `Lucky`); base uses Bold/Cautious/Drillmaster/Sickly/Pious and Warhorse/Spyglass/Chronicler/Reliquary | name, optional description (reserved, not displayed yet), command/morale effect | v1.29.0 data-driven definitions and exact-Command automatic rules; names are keys (no locale layer), max 64 and free of commas/pipes/control characters, duplicate references rejected; effects command/morale only, no acquisition during play. |
+| Name pool | `name_pools.male` / `name_pools.female` | given names for newborns; surname comes from the father | v1.29.0 data; entries max 64 and free of pipes/control (commas allowed); character names max 96; pools do not rename existing characters; family topology remains code. |
 | Event | `...` | trigger, conditions, effects, text | Later phase |
 | Localisation | keys | per-language strings | Later phase; ASCII fallback keys |
 
@@ -141,7 +141,7 @@ Proposed deterministic order:
 ## 9. Saves and compatibility
 
 - Use stable string ids in data; runtime numeric indices are an internal representation. Save conversion maps old keys.
-- Current v1.29.0: saves keep trait/ancillary **names** and character/army fields; definitions, rules and name pools are scenario data and are not stored. Effects resolve from the loaded scenario, and unknown names add nothing at runtime. Save v8 is unchanged.
+- Current v1.29.0: saves keep trait/ancillary **names** and whether those fields were present, so explicit empty and one-sided lists survive load; older saves without the fields still get the automatic rules. Definitions, rules and name pools are scenario data and are not stored. Effects resolve from the loaded scenario, and unknown names add nothing at runtime. Save v8 is unchanged.
 - Target (not yet implemented): mods should carry a `save_id`/version and saves should record it in a future save header; a save with mod-added content loaded without the mod should fail with a clear "missing content" message rather than silently use unknown names. Adding that metadata is a format change (bump save version).
 - Base-game saves should continue to load without mods; engine tests should include a mod fixture loaded/unloaded to prove the base tests still pass.
 

@@ -97,7 +97,7 @@ Proposed content domains, in dependency order:
 | 4 | Buildings | id, name, description, max level, cost/turns per level, effects (income, defence, recruitment, etc.) | v1.29.0: three fixed lines (Market/Walls/Barracks), max level 3; names/costs/turns/effects are data. Adding lines/levels is next. |
 | 5 | Units / companies | id, name, category, men per point, stats, cost, battle behaviour, model/icon assets | v1.29.0: four fixed types/order and fixed battle arrays; names/costs/shares/stats/matchups are data. Adding a type is future. |
 | 6 | Characters | id, name, gender, age/birth year, command, traits, ancillaries, family links, portrait, biography | v1.29.0: `characters` data (45 base records) plus trait/ancillary definitions, automatic rules, name pools and explicit lists; family-template fallback remains code. |
-| 6a | Character content | trait/ancillary definitions, starting rules, name pools, explicit lists | v1.29.0 data slice; command/morale effects only; no locale layer or acquisition during play. |
+| 6a | Character content | trait/ancillary definitions (description reserved/not displayed), starting rules, name pools, explicit lists | v1.29.0 data slice; save-delimiter/length and duplicate validation; explicit empty/one-sided lists survive save/load while old saves missing fields get rules; command/morale effects only; no locale layer or acquisition during play. |
 | 7 | Diplomacy / relations | initial relations, casus belli, alliance/truce rules, AI weights | New feature; schema drafted in MODDING_PLAN |
 | 8 | Events / scripts | triggers, conditions, effects, text, choices | Needed for scenarios and narrative content |
 | 9 | Localisation | key → translated text; culture/region names | Keep text out of code and data records |

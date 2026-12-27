@@ -234,7 +234,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | MOD-06 | Save inspector/validator and save editor | modder tools | partial | P0/P1 | CLI inspect-save; save editor later |
 | MOD-07 | Content editor GUI | M2/REX | planned | P2 | Power/province/building/unit/character editing |
 | MOD-08 | Asset/provenance/licence auditor | clean-room goal | partial | P1 | Share-audit process exists; tools plan adds manifest auditor |
-| MOD-09 | Character content data (traits, ancillaries, starting rules, name pools, explicit lists) | REX/M2EX | done | — | v1.29.0 first content slice; command/morale effects only, no locale or acquisition; buildings/units/campaigns next |
+| MOD-09 | Character content data (traits, ancillaries, starting rules, name pools, explicit lists) | REX/M2EX | done | — | v1.29.0 first content slice; description reserved/not displayed; command/morale effects only, no locale or acquisition; explicit empty lists survive save; buildings/units/campaigns next |
 | MOD-09 | Mod packer and deterministic `.iwmod` archives | modding workflow | planned | P2 | After loader |
 | MOD-10 | Import framework for open formats (JSON/CSV/glTF/PNG/OGG) | tooling | planned | P2 | Phase 7 |
 | MOD-11 | Total War/REX/Rome Remastered mod converters | user request | gated | P3 | Conflicts with no-reverse-engineering/no-Total-War-assets constraints; requires explicit decision + legal review |
