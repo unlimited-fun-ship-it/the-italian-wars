@@ -1450,6 +1450,7 @@ std::string resolve_field_battle(World& world, int attacker_index, int defender_
                                 (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(defender), 0, 5)));
     attacker.movement = 0;
     attacker.moves_left = 0;
+    attacker.siege_target = -1;
     if (attack_value > defense_value) {
         const int attacker_losses = std::clamp(
             static_cast<int>(std::lround(static_cast<float>(defender_strength) * (0.30f + 0.20f * loss_roll))), 1,
@@ -1507,6 +1508,7 @@ std::string resolve_province_attack_tile(World& world, int attacker_index, int t
                                 (1.0f + 0.025f * static_cast<float>(std::clamp(defender_command, 0, 5)));
     attacker.movement = 0;
     attacker.moves_left = 0;
+    attacker.siege_target = -1;
     if (attack_value > defense_value) {
         const int attacker_losses = std::clamp(
             static_cast<int>(std::lround(static_cast<float>(defender_strength) * (0.30f + 0.20f * loss_roll))), 1,
@@ -1569,6 +1571,7 @@ std::string apply_field_battle_result(World& world, int attacker_index, int defe
     const int target_z = defender.tile_z;
     attacker.movement = 0;
     attacker.moves_left = 0;
+    attacker.siege_target = -1;
     if (attacker_won) {
         settle_companies(world, defender, 0);
         settle_companies(world, attacker, std::max(1, static_cast<int>(std::lround(
@@ -2963,6 +2966,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         // A siege investment needs the army's tile, so validate it only after
         // the tile has been established.
         if (save.has_siege_target && save.siege_target >= 0 && save.siege_target < kProvinceCount &&
+            world.provinces[static_cast<std::size_t>(save.siege_target)].owner != army.faction &&
             army_adjacent_to_settlement(world, army, save.siege_target)) {
             army.siege_target = save.siege_target;
         }

@@ -1556,8 +1556,8 @@ int main() {
         int away_x = 0;
         int away_z = 0;
         CHECK(find_free_tile_in_province(leaving, own_neighbour, away_x, away_z));
-        place_army_on_tile(leaving, leaving.armies[0], away_x, away_z);
-        advance_sieges(leaving);
+        leaving.armies[0].movement = 1000;  // a test-only long season: exercise the real move order
+        CHECK(!order_army_move_to_tile(leaving, 0, away_x, away_z).empty());
         CHECK(leaving.armies[0].siege_target == -1);
         CHECK(leaving.armies[0].province == own_neighbour);
 
@@ -1614,6 +1614,97 @@ int main() {
         saved_world.armies[0].moves_left = 1;
         saved_world.armies[0].siege_target = -1;
         CHECK(begin_siege(saved_world, 0, saved_target).find("invested") != std::string::npos);
+    }
+
+    // Attacking ends the attacker's existing siege (fought field, auto field and
+    // auto province); a defender attacked in the field keeps its own siege if
+    // it survives. A save whose siege target is now owned by the besieger does
+    // not restore the investment.
+    {
+        World w = make_world();
+        int target = -1;
+        for (int neighbour : w.adjacency[1]) {
+            if (w.provinces[static_cast<std::size_t>(neighbour)].owner == 1) {
+                target = neighbour;
+                break;
+            }
+        }
+        CHECK(target >= 0);
+        int ai = -1;
+        for (int i = 0; i < static_cast<int>(w.armies.size()); ++i) {
+            if (w.armies[static_cast<std::size_t>(i)].faction == 1) {
+                ai = i;
+                break;
+            }
+        }
+        CHECK(ai >= 0);
+        int fx = -1;
+        int fz = -1;
+        for (int z = 0; z < kMapH && fx < 0; ++z) {
+            for (int x = 0; x < kMapW && fx < 0; ++x) {
+                const int np = province_at_tile(w, x, z);
+                if (np >= 0 && tile_is_land(w, x, z) && !tile_occupied(w, x, z) &&
+                    !(x == settlement_tile_x(w, np) && z == settlement_tile_z(w, np))) {
+                    fx = x;
+                    fz = z;
+                }
+            }
+        }
+        CHECK(fx >= 0);
+        w.provinces[static_cast<std::size_t>(target)].walls = 2;
+        CHECK(place_army_adjacent_to_settlement(w, 0, target));
+        w.armies[0].strength = kMaxArmyStrength;
+        w.armies[0].companies = default_composition(kMaxArmyStrength, w.company_defs);
+        place_army_on_tile(w, w.armies[static_cast<std::size_t>(ai)], fx, fz);
+        w.armies[static_cast<std::size_t>(ai)].strength = 1;
+        w.armies[static_cast<std::size_t>(ai)].companies = default_composition(1, w.company_defs);
+        w.armies[static_cast<std::size_t>(ai)].movement = 12;
+        CHECK(begin_siege(w, 0, target).find("invested") != std::string::npos);
+        CHECK(w.armies[0].siege_target == target);
+        // The field battle is auto-resolved for the AI attacker; the player is
+        // the defender and must keep the siege if the army survives.
+        const int siege_target_before = w.armies[0].siege_target;
+        resolve_field_battle(w, ai, 0);
+        if (w.armies[0].strength > 0) {
+            CHECK(w.armies[0].siege_target == siege_target_before);
+        }
+    }
+    {
+        World w = make_world();
+        int target = -1;
+        for (int neighbour : w.adjacency[1]) {
+            if (w.provinces[static_cast<std::size_t>(neighbour)].owner == 1) {
+                target = neighbour;
+                break;
+            }
+        }
+        CHECK(target >= 0);
+        w.provinces[static_cast<std::size_t>(target)].walls = 2;
+        CHECK(place_army_adjacent_to_settlement(w, 0, target));
+        CHECK(begin_siege(w, 0, target).find("invested") != std::string::npos);
+        CHECK(w.armies[0].siege_target == target);
+        resolve_province_attack_tile(w, 0, target);
+        CHECK(w.armies[0].siege_target == -1);
+    }
+    {
+        World w = make_world();
+        int target = -1;
+        for (int neighbour : w.adjacency[1]) {
+            if (w.provinces[static_cast<std::size_t>(neighbour)].owner == 1) {
+                target = neighbour;
+                break;
+            }
+        }
+        CHECK(target >= 0);
+        w.provinces[static_cast<std::size_t>(target)].walls = 2;
+        CHECK(place_army_adjacent_to_settlement(w, 0, target));
+        CHECK(begin_siege(w, 0, target).find("invested") != std::string::npos);
+        w.provinces[static_cast<std::size_t>(target)].owner = 0;  // a friendly army took it before End Turn
+        World loaded;
+        std::string error;
+        CHECK(deserialize_world(serialize_world(w), loaded, error));
+        CHECK(error.empty());
+        CHECK(loaded.armies[0].siege_target == -1);
     }
 
     // 3D-battle results are applied back to the campaign without using the
