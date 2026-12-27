@@ -2680,6 +2680,88 @@ int main() {
         std::string fog_error;
         CHECK(deserialize_world(serialize_world(fog_world), fog_loaded, fog_error));
         CHECK(fog_visibility_state_key(fog_loaded, 0) == fog_visibility_state_key(fog_world, 0));
+
+        // v1.36 explored memory: a tile seen once stays dimly known after the
+        // army leaves; the overlay mask has 2 live / 1 remembered / 0 unseen.
+        World memory = make_world();
+        const int memory_start_x = memory.armies[0].tile_x;
+        const int memory_start_z = memory.armies[0].tile_z;
+        CHECK(!tile_explored(memory, spanish_x, spanish_z));
+        CHECK(fog_overlay_mask(memory, 0)[static_cast<std::size_t>(spanish_z * kMapW + spanish_x)] == 0);
+        int memory_near_x = -1;
+        int memory_near_z = -1;
+        for (int radius = 1; radius <= 3 && memory_near_x < 0; ++radius) {
+            for (int dx = -radius; dx <= radius && memory_near_x < 0; ++dx) {
+                for (int dz = -radius; dz <= radius && memory_near_x < 0; ++dz) {
+                    const int nx = spanish_x + dx;
+                    const int nz = spanish_z + dz;
+                    if (tile_is_land(memory, nx, nz) && !tile_occupied(memory, nx, nz)) {
+                        memory_near_x = nx;
+                        memory_near_z = nz;
+                    }
+                }
+            }
+        }
+        CHECK(memory_near_x >= 0 && memory_near_z >= 0);
+        place_army_on_tile(memory, memory.armies[0], memory_near_x, memory_near_z);
+        refresh_explored(memory);
+        CHECK(tile_explored(memory, spanish_x, spanish_z));
+        CHECK(fog_overlay_mask(memory, 0)[static_cast<std::size_t>(spanish_z * kMapW + spanish_x)] == 2);
+        place_army_on_tile(memory, memory.armies[0], memory_start_x, memory_start_z);
+        refresh_explored(memory);
+        CHECK(tile_explored(memory, spanish_x, spanish_z));
+        CHECK(!tile_visible_to_faction(memory, 0, spanish_x, spanish_z));
+        CHECK(fog_overlay_mask(memory, 0)[static_cast<std::size_t>(spanish_z * kMapW + spanish_x)] == 1);
+        const std::string memory_save = serialize_world(memory);
+        CHECK(memory_save.find("explored ") != std::string::npos);
+        World memory_loaded;
+        CHECK(deserialize_world(memory_save, memory_loaded, fog_error));
+        CHECK(tile_explored(memory_loaded, spanish_x, spanish_z));
+        CHECK(fog_overlay_mask(memory_loaded, 0)[static_cast<std::size_t>(spanish_z * kMapW + spanish_x)] == 1);
+        CHECK(fog_visibility_state_key(memory_loaded, 0) == fog_visibility_state_key(memory, 0));
+        // An old save without the explored line derives memory from live vision.
+        const std::size_t explored_line = memory_save.find("explored ");
+        const std::size_t explored_end = memory_save.find('\n', explored_line);
+        if (explored_line != std::string::npos && explored_end != std::string::npos) {
+            std::string old_save = memory_save;
+            old_save.erase(explored_line, explored_end - explored_line + 1);
+            World old_loaded;
+            CHECK(deserialize_world(old_save, old_loaded, fog_error));
+            CHECK(!tile_explored(old_loaded, spanish_x, spanish_z));
+            // Old saves still remember what is live for the loaded army/capital.
+            const int old_own = old_loaded.factions[0].capital_province;
+            CHECK(tile_explored(old_loaded, settlement_tile_x(old_loaded, old_own),
+                                settlement_tile_z(old_loaded, old_own)));
+
+            // Malformed explored fields are explicit errors, not silently absent.
+            auto replace_line = [&](const std::string& from, const std::string& to) {
+                std::string text = memory_save;
+                const std::size_t at = text.find(from);
+                if (at != std::string::npos) {
+                    text.replace(at, from.size(), to);
+                }
+                return text;
+            };
+            const std::string explored_line_now = memory_save.substr(explored_line, explored_end - explored_line);
+            World bad_explored;
+            CHECK(!deserialize_world(replace_line(explored_line_now, "explored"), bad_explored, fog_error));
+            CHECK(fog_error.find("malformed explored-memory") != std::string::npos);
+            CHECK(!deserialize_world(replace_line(explored_line_now, "explored ab"), bad_explored, fog_error));
+            CHECK(fog_error.find("malformed explored-memory") != std::string::npos);
+            {
+                std::string bad_hex = memory_save;
+                const std::size_t hex_at = explored_line + std::string("explored ").size();
+                bad_hex[hex_at] = 'z';
+                CHECK(!deserialize_world(bad_hex, bad_explored, fog_error));
+                CHECK(fog_error.find("malformed explored-memory") != std::string::npos);
+            }
+            CHECK(!deserialize_world(replace_line(explored_line_now, explored_line_now + " junk"), bad_explored, fog_error));
+            CHECK(fog_error.find("malformed explored-memory") != std::string::npos);
+            const std::string duplicate = memory_save.substr(0, explored_end + 1) + explored_line_now + "\n" +
+                                          memory_save.substr(explored_end + 1);
+            CHECK(!deserialize_world(duplicate, bad_explored, fog_error));
+            CHECK(fog_error.find("duplicate explored-memory") != std::string::npos);
+        }
     }
 
     // Muster still reinforces a depleted army at the capital when the power

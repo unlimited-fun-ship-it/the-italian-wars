@@ -206,7 +206,7 @@ Verification for v1.31.0: **C++ 3/3**, **tools 12/12** (new `test_campaign_files
 - Older saves have no campaign identity and load under the active campaign (best-effort). Mismatched newer saves are rejected explicitly.
 - Other modal/interface branding remains fixed/Italy-branded; only the start-screen title/subtitle and window title are campaign-driven.
 - Additive content patches are supported (v1.33.0; content sections only, no deletion/reorder, character family links index-sensitive; see [ADDONS.md](ADDONS.md)). Full-scenario mods remain supported and still use last-scenario-wins.
-- **Next:** explored memory or multi-army battles, and variable provinces/map geometry (the v1.35.0 live terrain fog overlay and hidden town models are in). See [ROADMAP.md](ROADMAP.md) and [FOG_OF_WAR.md](FOG_OF_WAR.md).
+- **Next:** multi-army battles, and variable provinces/map geometry (the v1.36.0 explored-memory fog overlay is in). See [ROADMAP.md](ROADMAP.md) and [FOG_OF_WAR.md](FOG_OF_WAR.md).
 
 ## 10. Index
 

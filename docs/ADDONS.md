@@ -246,7 +246,7 @@ The C++ test uses this shape (with the Pikes matchup override), checks the merge
 - Full-scenario mods still use last-scenario-wins; patches layer on top. `--scenario` remains a no-mods direct-file route.
 - `--check-scenario` is the headless merge validator (no window/DISPLAY); `--check-scripts` loads the scenario first and `--check-scenario --check-scripts` validates both; `iwmod validate-scenario` remains one complete file and `validate-mod` checks the manifest minimums/JSON syntax. There is no GUI patch editor or merge preview, and no tools unit test for the merge itself.
 - Powers are data from v1.34.0 within 2–8 (the base 1508/1512 campaigns have four; 1521 has five); provinces remain twelve and the Italy map is fixed; the base game has four company types. Company/matchup limits, 16-type/14-strength caps, four engine archetypes/art and patch array/object rules still apply. The C++ tests are **3/3**, tools **16/16**, GUI self-test; base/1512/sample validate. There is no save-version bump.
-- **Next:** explored memory or multi-army battles, and variable provinces/map geometry (the v1.35.0 live terrain overlay and hidden towns are in; explored memory/AI fogging remain). See [ROADMAP.md](ROADMAP.md), [FOG_OF_WAR.md](FOG_OF_WAR.md), [CONTENT_MODDING.md](CONTENT_MODDING.md), [UNITS.md](UNITS.md) and [CAMPAIGNS.md](CAMPAIGNS.md).
+- **Next:** multi-army battles, and variable provinces/map geometry (the v1.36.0 explored-memory fog overlay is in; AI fogging remains). See [ROADMAP.md](ROADMAP.md), [FOG_OF_WAR.md](FOG_OF_WAR.md), [CONTENT_MODDING.md](CONTENT_MODDING.md), [UNITS.md](UNITS.md) and [CAMPAIGNS.md](CAMPAIGNS.md).
 
 ## 12. Index
 

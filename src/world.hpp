@@ -192,6 +192,8 @@ struct World {
 
     int player_faction = 0;
     std::string campaign_id;  // scenario id; saved and checked on load
+    // v1.36: player explored-memory bitmap (kMapW*kMapH bytes; 0/1).
+    std::vector<unsigned char> explored;
     int turn = 1;
     int season = 0;  // 0 Spring, 1 Summer, 2 Autumn, 3 Winter
     int year = 1508;
@@ -226,6 +228,12 @@ bool army_visible_to_faction(const World& world, int faction, const Army& army);
 // (1 = visible land or sea, 0 = unseen land) sampled by the terrain shader.
 unsigned long long fog_visibility_state_key(const World& world, int faction);
 std::vector<unsigned char> fog_visibility_mask(const World& world, int faction);
+// v1.36: explored memory for the player. refresh_explored marks land tiles
+// currently visible; tile_explored/tile-level overlay: 2 live, 1 remembered,
+// 0 unseen (sea 2). Explored memory survives save/load.
+void refresh_explored(World& world);
+bool tile_explored(const World& world, int x, int z);
+std::vector<unsigned char> fog_overlay_mask(const World& world, int faction);
 MapPos tile_center(int x, int z);
 int army_at_tile(const World& world, int x, int z, int ignore_army = -1);
 bool tile_occupied(const World& world, int x, int z, int ignore_army = -1);

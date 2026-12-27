@@ -1043,17 +1043,23 @@ void update_shader_common(const CameraRig& rig, const Color& fog, bool fog_of_wa
 // v1.35: build/refresh the terrain visibility mask only when the player's
 // vision state key changes. The key is cheap (owners + own living armies);
 // the 160x160 tile mask and texture are rebuilt only on a change.
-void update_fog_mask(const World& world) {
+void update_fog_mask(World& world) {
     const unsigned long long hash = fog_visibility_state_key(world, world.player_faction);
     if (hash == g_scene.fog_hash && IsTextureValid(g_scene.fog_mask)) {
         return;
     }
-    const std::vector<unsigned char> mask = fog_visibility_mask(world, world.player_faction);
+    // Live vision may add new cells to remembered geography before the mask
+    // is built (the state key changes whenever live vision changes).
+    refresh_explored(world);
+    const std::vector<unsigned char> mask = fog_overlay_mask(world, world.player_faction);
     Image image = GenImageColor(kMapW, kMapH, Color{255, 255, 255, 255});
     for (int z = 0; z < kMapH; ++z) {
         for (int x = 0; x < kMapW; ++x) {
-            if (mask[static_cast<std::size_t>(z * kMapW + x)] == 0) {
+            const unsigned char state = mask[static_cast<std::size_t>(z * kMapW + x)];
+            if (state == 0) {
                 ImageDrawPixel(&image, x, z, Color{0, 0, 0, 255});
+            } else if (state == 1) {
+                ImageDrawPixel(&image, x, z, Color{130, 130, 130, 255});
             }
         }
     }
@@ -1298,6 +1304,7 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
         bool selected = false;
         bool capital = false;
         bool reachable = false;
+        bool live = true;
         int priority = 0;
     };
 
@@ -1307,9 +1314,11 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
     candidates.reserve(world.provinces.size());
 
     for (const Province& province : world.provinces) {
-        if (!tile_visible_to_faction(world, world.player_faction, settlement_tile_x(world, province.id),
-                                     settlement_tile_z(world, province.id))) {
-            continue;  // label marks the settlement itself; hide it until the settlement tile is seen
+        const bool live = tile_visible_to_faction(world, world.player_faction, settlement_tile_x(world, province.id),
+                                                  settlement_tile_z(world, province.id));
+        if (!live && !tile_explored(world, settlement_tile_x(world, province.id),
+                                    settlement_tile_z(world, province.id))) {
+            continue;  // label marks the settlement itself; hide it until seen or remembered
         }
         const float ground = terrain_height_at(world, province.seed.x, province.seed.z);
         const Vector2 anchor = GetWorldToScreen(Vector3{province.seed.x, ground + 7.4f, province.seed.z}, rig.camera);
@@ -1328,7 +1337,12 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
         label.selected = is_selected;
         label.capital = is_capital;
         label.reachable = is_reachable;
-        label.priority = is_selected ? 1000 : (is_capital ? 500 : (is_reachable ? 300 : 100)) - province.id;
+        label.live = live;
+        // Liveness dominates: every live label (including an ordinary one)
+        // outranks every remembered label (including a remembered capital or a
+        // selected remembered province), so memory never pushes live labels out.
+        label.priority = (live ? 100000 : 0) +
+                         (is_selected ? 1000 : (is_capital ? 500 : (is_reachable ? 300 : 100))) - province.id;
         label.rect.width = label_size.x + marker_width + 20.0f;
         label.rect.height = label_size.y + 12.0f;
         candidates.push_back(label);
@@ -1388,23 +1402,28 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
 
     for (const Label& label : placed) {
         const Province& province = world.provinces[static_cast<std::size_t>(label.province)];
+        const bool remembered_only = !label.live && !label.selected;
         const float connection_x = label.rect.x + label.rect.width * 0.5f;
         const float connection_y = label.rect.y + label.rect.height;
         if (std::abs(connection_y - label.anchor.y) > 28.0f) {
-            DrawLineEx(Vector2{connection_x, connection_y - 2.0f}, label.anchor, 1.0f, Fade(kAmber, 0.42f));
+            DrawLineEx(Vector2{connection_x, connection_y - 2.0f}, label.anchor, 1.0f,
+                       remembered_only ? Fade(kAmber, 0.20f) : Fade(kAmber, 0.42f));
         }
-        const Color border = label.selected ? kAmberBright
-                             : (label.reachable ? kAmberBright
-                                                : (label.capital ? Fade(kAmber, 0.50f) : kPanelBorder));
-        const Color fill = label.selected ? kAmber
-                           : (label.reachable ? Color{37, 28, 18, 242} : Color{25, 18, 13, 232});
+        const Color border = remembered_only ? Fade(kPanelBorder, 0.65f)
+                             : (label.selected ? kAmberBright
+                                               : (label.reachable ? kAmberBright
+                                                                  : (label.capital ? Fade(kAmber, 0.50f) : kPanelBorder)));
+        const Color fill = remembered_only ? Color{20, 16, 12, 170}
+                           : (label.selected ? kAmber
+                                             : (label.reachable ? Color{37, 28, 18, 242} : Color{25, 18, 13, 232}));
         draw_panel(label.rect, fill, border, 0.28f);
         if (label.capital) {
             DrawPoly(Vector2{label.rect.x + 15.0f, label.rect.y + label.rect.height * 0.5f}, 4, 4.2f, 45.0f,
-                     label.selected ? kInkText : kAmber);
+                     remembered_only ? Fade(kAmber, 0.45f) : (label.selected ? kInkText : kAmber));
         }
-        const Color text_color = label.selected ? kInkText
-                                : (label.capital || label.reachable ? kAmberBright : kSand);
+        const Color text_color = remembered_only ? Fade(kSand, 0.55f)
+                                : (label.selected ? kInkText
+                                                  : (label.capital || label.reachable ? kAmberBright : kSand));
         const float font_size = (label.capital || label.selected) ? 20.0f : 18.5f;
         draw_text(g_fonts.serif, province.settlement,
                   Vector2{label.rect.x + 10.0f + (label.capital ? 14.0f : 0.0f), label.rect.y + 5.0f},
@@ -4583,6 +4602,7 @@ int main(int argc, char** argv) {
                 World loaded;
                 if (load_world_file(loaded, save_path, load_error, &scenario)) {
                     world = std::move(loaded);
+                    g_scene.fog_hash = 0;
                     selected = world.factions[static_cast<std::size_t>(world.player_faction)].capital_province;
                     selected_army = -1;
                     pending.active = false;
@@ -4867,11 +4887,15 @@ int main(int argc, char** argv) {
         draw_rivers_3d(world);
         draw_borders(world, selected);
         for (const Province& province : world.provinces) {
-            if (fog_active && !tile_visible_to_faction(world, world.player_faction, settlement_tile_x(world, province.id),
-                                                       settlement_tile_z(world, province.id))) {
-                continue;  // sight unseen: no town model until its tile is scouted
+            const bool live = tile_visible_to_faction(world, world.player_faction, settlement_tile_x(world, province.id),
+                                                      settlement_tile_z(world, province.id));
+            const bool known = live || tile_explored(world, settlement_tile_x(world, province.id),
+                                                     settlement_tile_z(world, province.id));
+            if (fog_active && !known) {
+                continue;  // unseen: no town model until its tile is seen or remembered
             }
-            draw_town(world, province, to_color(world.factions[static_cast<std::size_t>(province.owner)].color));
+            const Color owner_color = to_color(world.factions[static_cast<std::size_t>(province.owner)].color);
+            draw_town(world, province, live ? owner_color : shade(owner_color, 0.62f));
         }
         for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
             const Army& army = world.armies[static_cast<std::size_t>(i)];

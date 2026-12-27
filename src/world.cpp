@@ -185,6 +185,45 @@ std::vector<unsigned char> fog_visibility_mask(const World& world, int faction) 
     return mask;
 }
 
+void refresh_explored(World& world) {
+    if (world.explored.size() != static_cast<std::size_t>(kMapW * kMapH)) {
+        world.explored.assign(static_cast<std::size_t>(kMapW * kMapH), 0);
+    }
+    for (int z = 0; z < kMapH; ++z) {
+        for (int x = 0; x < kMapW; ++x) {
+            const std::size_t index = static_cast<std::size_t>(z * kMapW + x);
+            if (world.province[index] < 0) {
+                world.explored[index] = 1;
+            } else if (tile_visible_to_faction(world, world.player_faction, x, z)) {
+                world.explored[index] = 1;
+            }
+        }
+    }
+}
+
+bool tile_explored(const World& world, int x, int z) {
+    if (x < 0 || x >= kMapW || z < 0 || z >= kMapH ||
+        world.explored.size() != static_cast<std::size_t>(kMapW * kMapH)) {
+        return false;
+    }
+    return world.explored[static_cast<std::size_t>(z * kMapW + x)] != 0;
+}
+
+std::vector<unsigned char> fog_overlay_mask(const World& world, int faction) {
+    std::vector<unsigned char> mask(static_cast<std::size_t>(kMapW * kMapH), 0);
+    for (int z = 0; z < kMapH; ++z) {
+        for (int x = 0; x < kMapW; ++x) {
+            const std::size_t index = static_cast<std::size_t>(z * kMapW + x);
+            if (world.province[index] < 0 || tile_visible_to_faction(world, faction, x, z)) {
+                mask[index] = 2;  // live (sea stays fully visible)
+            } else if (tile_explored(world, x, z)) {
+                mask[index] = 1;  // remembered geography
+            }
+        }
+    }
+    return mask;
+}
+
 bool province_visible_to_faction(const World& world, int faction, int province) {
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return false;
@@ -305,6 +344,12 @@ void refresh_faction_totals(World& world) {
             world.factions[static_cast<std::size_t>(province.owner)].income += province_income(world, province.id);
             world.factions[static_cast<std::size_t>(province.owner)].province_count += 1;
         }
+    }
+    // Any action that changes ownership/armies calls this; keep remembered
+    // geography current for headless callers and saves too. (make_world calls
+    // this before explored memory is allocated, hence the size guard.)
+    if (world.explored.size() == static_cast<std::size_t>(kMapW * kMapH)) {
+        refresh_explored(world);
     }
 }
 
@@ -662,6 +707,8 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     world.season = scenario.season;
     world.year = scenario.year;
     world.result = GameResult::Ongoing;
+    world.explored.assign(static_cast<std::size_t>(kMapW * kMapH), 0);
+    refresh_explored(world);
     return world;
 }
 
@@ -1643,6 +1690,7 @@ std::string order_army_move_to_tile(World& world, int army_index, int target_x, 
     place_army_on_tile(world, army, target_x, target_z);
     army.movement = std::max(0, army.movement - steps);
     army.moves_left = army.movement > 0 ? 1 : 0;
+    refresh_explored(world);
     evaluate_result(world);
     return army.name + " marched to " + target.name + ".";
 }
@@ -2636,6 +2684,28 @@ std::string serialize_world(const World& world) {
     out << "ITALIAN_WARS_SAVE 8\n";
     out << "campaign " << (world.campaign_id.empty() ? "italy_1508" : world.campaign_id) << "\n";
     out << "player " << world.player_faction << "\n";
+    if (world.explored.size() == static_cast<std::size_t>(kMapW * kMapH)) {
+        // Save remembered geography plus anything currently live, so a save
+        // written between actions (or by a headless caller) never loses cells
+        // the player can see right now.
+        out << "explored ";
+        for (int byte = 0; byte < kMapW * kMapH / 8; ++byte) {
+            unsigned int value = 0;
+            for (int bit = 0; bit < 8; ++bit) {
+                const std::size_t cell = static_cast<std::size_t>(byte * 8 + bit);
+                bool explored = world.explored[cell] != 0;
+                if (!explored) {
+                    const int x = static_cast<int>(cell % static_cast<std::size_t>(kMapW));
+                    const int z = static_cast<int>(cell / static_cast<std::size_t>(kMapW));
+                    explored = world.province[cell] < 0 || tile_visible_to_faction(world, world.player_faction, x, z);
+                }
+                value |= (explored ? 1u : 0u) << bit;
+            }
+            static const char* hex = "0123456789abcdef";
+            out << hex[(value >> 4) & 0x0f] << hex[value & 0x0f];
+        }
+        out << "\n";
+    }
     out << "turn " << world.turn << "\n";
     out << "season " << world.season << "\n";
     out << "year " << world.year << "\n";
@@ -2763,6 +2833,8 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
 
     int player = 0;
     std::string campaign;
+    std::string explored_hex;
+    bool has_explored = false;
     int turn = 1;
     int season = 0;
     int year = 1508;
@@ -2841,6 +2913,17 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
             row >> player;
         } else if (key == "campaign") {
             row >> campaign;
+        } else if (key == "explored") {
+            if (has_explored) {
+                error = "Save file has a duplicate explored-memory field.";
+                return false;
+            }
+            std::string extra;
+            if (!(row >> explored_hex) || (row >> extra)) {
+                error = "Save file has a malformed explored-memory field.";
+                return false;
+            }
+            has_explored = true;
         } else if (key == "turn") {
             row >> turn;
         } else if (key == "season") {
@@ -3148,6 +3231,33 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
     }
 
     World world = make_world(player, active_scenario);
+    if (has_explored) {
+        const std::size_t cells = static_cast<std::size_t>(kMapW * kMapH);
+        if (explored_hex.size() != (cells / 8) * 2) {
+            error = "Save file has a malformed explored-memory field.";
+            return false;
+        }
+        std::vector<unsigned char> explored(cells, 0);
+        auto hex_value = [](char c) -> int {
+            if (c >= '0' && c <= '9') return c - '0';
+            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+            return -1;
+        };
+        for (std::size_t byte = 0; byte < cells / 8; ++byte) {
+            const int high = hex_value(explored_hex[byte * 2]);
+            const int low = hex_value(explored_hex[byte * 2 + 1]);
+            if (high < 0 || low < 0) {
+                error = "Save file has a malformed explored-memory field.";
+                return false;
+            }
+            const unsigned int value = static_cast<unsigned int>((high << 4) | low);
+            for (int bit = 0; bit < 8; ++bit) {
+                explored[byte * 8 + static_cast<std::size_t>(bit)] = (value >> bit) & 1u;
+            }
+        }
+        world.explored = std::move(explored);
+    }
     for (std::size_t i = 0; i < treasuries.size(); ++i) {
         world.factions[i].treasury = std::max(0, treasuries[i]);
     }
@@ -3398,8 +3508,9 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         }
         world.armies.push_back(std::move(army));
     }
-    refresh_faction_totals(world);
     world.player_faction = player;
+    refresh_faction_totals(world);
+    refresh_explored(world);
     world.turn = turn;
     world.season = season;
     world.year = year;

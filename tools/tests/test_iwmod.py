@@ -45,6 +45,7 @@ army 0 9 1 1
         text = """ITALIAN_WARS_SAVE 8
 campaign italy_1508
 player 0
+explored abcd
 turn 2
 season 1
 year 1508
@@ -58,6 +59,7 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
         parsed = iwmod.parse_save_text(text)
         self.assertEqual(parsed["format_version"], 8)
         self.assertEqual(parsed["campaign"], "italy_1508")
+        self.assertIn("explored", parsed.get("unknown_keys", []))  # v1.36 memory line tolerated by inspect-save
         army = parsed["armies"][0]
         self.assertEqual(army["companies"], [3, 2, 2, 2])
         self.assertEqual(army["general_id"], 0)
