@@ -1342,7 +1342,7 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
                 if (i != 0) {
                     companies += ", ";
                 }
-                companies += std::string(company_name(i)) + " " +
+                companies += std::string(company_name(world, i)) + " " +
                              std::to_string(army->companies[static_cast<std::size_t>(i)]);
             }
             draw_text(g_fonts.sans, companies, Vector2{x, ui.province_panel.y + 207.0f}, 13.0f, kSepiaDim, 0.2f);
@@ -1359,7 +1359,7 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
     draw_text(g_fonts.sans, buildings, Vector2{x, ui.province_panel.y + 225.0f}, 13.0f, kSepiaDim, 0.2f);
 }
 
-void draw_province_actions(const UiState& ui, Vector2 mouse) {
+void draw_province_actions(const World& world, const UiState& ui, Vector2 mouse) {
     if (ui.show_army_button) {
         draw_action_button(ui.army_button, "SELECT ARMY", point_in(ui.army_button, mouse), false);
     }
@@ -1367,10 +1367,10 @@ void draw_province_actions(const UiState& ui, Vector2 mouse) {
         draw_action_button(ui.muster_button, "MUSTER  -" + std::to_string(kMusterCost), point_in(ui.muster_button, mouse), true);
     }
     if (ui.show_recruit_row) {
-        static const char* labels[4] = {"PIKE", "SWORD", "CROSSBOW", "HORSE"};
         for (int i = 0; i < kCompanyCount; ++i) {
             draw_action_button(ui.recruit_buttons[i],
-                               std::string(labels[i]) + " " + std::to_string(ui.recruit_costs[i]),
+                               world.company_defs[static_cast<std::size_t>(i)].short_name + " " +
+                                   std::to_string(ui.recruit_costs[i]),
                                point_in(ui.recruit_buttons[i], mouse), false);
         }
     }
@@ -2111,7 +2111,7 @@ void draw_battle_selected_panel(const Battle& battle, int selected, int height) 
     }
     draw_text(g_fonts.sans_bold, unit.side == BattleSide::Player ? "YOUR COMPANY" : "ENEMY COMPANY", Vector2{x, y}, 12.0f, side, 1.2f);
     draw_text(g_fonts.serif, unit.name, Vector2{x, y + 16.0f}, 29.0f, kSepiaInk, 0.3f);
-    const std::string line = std::string(battle_unit_type_name(unit.type)) + "   -   " +
+    const std::string line = std::string(battle_unit_type_name(battle, unit.type)) + "   -   " +
                              std::to_string(static_cast<int>(std::lround(unit.men))) + " / " +
                              std::to_string(static_cast<int>(std::lround(unit.initial_men))) + " men";
     draw_text(g_fonts.sans, line, Vector2{x, y + 57.0f}, 16.0f, kSepiaDim, 0.2f);
@@ -2384,6 +2384,7 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     info.defender_faction_id = target.owner;
 
     BattleSetup setup;
+    setup.company_defs = world.company_defs;
     setup.attacker_strength = army.strength;
     setup.defender_strength = defense_strength(world, target_province);
     setup.attacker_command = effective_command(army);
@@ -2394,11 +2395,11 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     setup.attacker_companies = army.companies;
     setup.defender_companies = defender_army >= 0
         ? world.armies[static_cast<std::size_t>(defender_army)].companies : std::array<int, 4>{0, 0, 0, 0};
-    const std::array<int, 4> garrison_companies = default_composition(target.garrison);
+    const std::array<int, 4> garrison_companies = default_composition(target.garrison, world.company_defs);
     for (int i = 0; i < kCompanyCount; ++i) {
         setup.defender_companies[static_cast<std::size_t>(i)] += garrison_companies[static_cast<std::size_t>(i)];
     }
-    const std::array<int, 4> wall_companies = default_composition(walls_bonus(world, target));
+    const std::array<int, 4> wall_companies = default_composition(walls_bonus(world, target), world.company_defs);
     for (int i = 0; i < kCompanyCount; ++i) {
         setup.defender_companies[static_cast<std::size_t>(i)] += wall_companies[static_cast<std::size_t>(i)];
     }
@@ -3250,7 +3251,7 @@ int main(int argc, char** argv) {
             draw_action_button(ui.build_button, "BUILD", point_in(ui.build_button, mouse), false);
         }
         draw_province_panel(world, ui, selected, selected_army);
-        draw_province_actions(ui, mouse);
+        draw_province_actions(world, ui, mouse);
         draw_controls_hint(static_cast<float>(width), static_cast<float>(height));
 
         if (!game_over && !pending.active) {

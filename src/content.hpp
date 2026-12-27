@@ -46,6 +46,27 @@ struct ProvinceDef {
     std::array<int, 3> buildings{0, 0, 0};
 };
 
+// Phase 2D: the four company types stay in their runtime order (pikes, swords,
+// crossbows, cavalry). A scenario can set their names/costs, default roster
+// shares, battle stats and the 4x4 attacker-vs-target matchup matrix.
+struct CompanyDef {
+    std::string id;
+    std::string name;       // e.g. Pikes (panel/recruit tooltip)
+    std::string short_name; // e.g. PIKE (recruit button)
+    std::string unit_name;  // e.g. Pike Block (battlefield)
+    int recruit_cost = 0;
+    float default_share = 0.0f;
+    float speed = 2.5f;
+    float melee_dps = 2.0f;
+    float ranged_dps = 0.0f;
+    float range = 0.0f;
+    float reload = 0.0f;
+    float morale = 82.0f;
+    float charge = 1.0f;
+    // This company's multiplier against each target company.
+    std::array<float, 4> matchup{1.0f, 1.0f, 1.0f, 1.0f};
+};
+
 // Phase 2B: the three building lines stay in their existing runtime order
 // (0 market, 1 walls, 2 barracks); a scenario can rename them, rebalance their
 // three levels' costs/turns and change per-level effects. The max level and the
@@ -89,11 +110,16 @@ struct ScenarioDef {
     std::array<ProvinceDef, 12> provinces{};
     std::array<BuildingDef, 3> building_types{};
     std::vector<CharacterDef> characters;
+    std::array<CompanyDef, 4> companies{};
 };
 
 constexpr int kScenarioPowerCount = 4;
 constexpr int kScenarioProvinceCount = 12;
 constexpr int kScenarioBuildingCount = 3;
+constexpr int kScenarioCompanyCount = 4;
+
+// Built-in/base company definitions (also the fallback for old scenario files).
+std::array<CompanyDef, 4> default_company_defs();
 
 // Phase 3A: a data-only mod pack. A mod is a directory with mod.json and
 // data/scenario.json. The manifest's assets/scripts are accepted but not

@@ -356,6 +356,7 @@ float World::elevation_at_vertex(int ix, int iz) const {
 World make_world(int player_faction, const ScenarioDef& scenario) {
     World world;
     world.building_defs = scenario.building_types;
+    world.company_defs = scenario.companies;
 
     world.elevation.resize(static_cast<std::size_t>((kMapW + 1) * (kMapH + 1)));
     for (int i = 0; i < static_cast<int>(world.elevation.size()); ++i) {
@@ -442,7 +443,7 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
         army.province = capital.id;
         army.name = power.army_name;
         army.strength = power.starting_strength;
-        army.companies = default_composition(army.strength);
+        army.companies = default_composition(army.strength, world.company_defs);
         army.moves_left = 1;
         army.pos = army_spot(world, capital.id);
         assign_general(world, army);
@@ -550,31 +551,49 @@ int battle_morale_bonus(const Army& army) {
 
 const char* company_name(int type) {
     static const char* names[4] = {"Pikes", "Swords", "Crossbows", "Cavalry"};
-    return (type >= 0 && type < 4) ? names[type] : "Companies";
+    return (type >= 0 && type < kCompanyCount) ? names[type] : "Companies";
+}
+
+const char* company_name(const World& world, int type) {
+    return (type >= 0 && type < kCompanyCount) ? world.company_defs[static_cast<std::size_t>(type)].name.c_str()
+                                              : "Companies";
 }
 
 int recruit_cost(int type) {
     return (type >= 0 && type < kCompanyCount) ? kRecruitCosts[static_cast<std::size_t>(type)] : 0;
 }
 
-std::array<int, 4> default_composition(int strength) {
+int recruit_cost(const World& world, int type) {
+    return (type >= 0 && type < kCompanyCount) ? world.company_defs[static_cast<std::size_t>(type)].recruit_cost : 0;
+}
+
+std::array<int, 4> default_composition(int strength, const std::array<CompanyDef, kCompanyCount>& defs) {
     const int total = std::clamp(strength, 0, kMaxArmyStrength);
     std::array<int, 4> counts = {0, 0, 0, 0};
     if (total <= 0) {
         return counts;
     }
     // Every full-strength field army starts with at least one company of each
-    // arm; smaller remnants are distributed proportionally.
+    // arm; smaller remnants are distributed proportionally by data shares.
     const int base = total >= kCompanyCount ? 1 : 0;
     for (int& count : counts) {
         count = base;
     }
     int remaining = total - base * kCompanyCount;
-    const float shares[4] = {0.32f, 0.28f, 0.20f, 0.20f};
+    float shares[4] = {0.32f, 0.28f, 0.20f, 0.20f};
+    float share_sum = 0.0f;
+    for (int i = 0; i < kCompanyCount; ++i) {
+        shares[i] = std::max(0.0f, defs[static_cast<std::size_t>(i)].default_share);
+        share_sum += shares[i];
+    }
+    if (share_sum <= 0.0f) {
+        shares[0] = shares[1] = shares[2] = shares[3] = 1.0f;
+        share_sum = 4.0f;
+    }
     std::array<float, 4> fractional = {0.0f, 0.0f, 0.0f, 0.0f};
     int allocated = 0;
     for (int i = 0; i < 4; ++i) {
-        const float raw = static_cast<float>(remaining) * shares[i];
+        const float raw = static_cast<float>(remaining) * shares[i] / share_sum;
         const int whole = static_cast<int>(raw);
         counts[static_cast<std::size_t>(i)] += whole;
         fractional[static_cast<std::size_t>(i)] = raw - static_cast<float>(whole);
@@ -592,6 +611,10 @@ std::array<int, 4> default_composition(int strength) {
         ++allocated;
     }
     return counts;
+}
+
+std::array<int, 4> default_composition(int strength) {
+    return default_composition(strength, default_company_defs());
 }
 
 int province_income(const World& world, int province) {
@@ -626,7 +649,7 @@ int building_turns(const World& world, int type, int target_level) {
 }
 
 int recruit_cost_at(const World& world, int province, int type) {
-    int cost = recruit_cost(type);
+    int cost = recruit_cost(world, type);
     if (cost == 0 || province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return cost;
     }
@@ -767,7 +790,7 @@ std::string recruit_company_at(World& world, int province, int faction, int type
     f.treasury -= cost;
     army.companies[static_cast<std::size_t>(type)] += 1;
     army.strength += 1;
-    return f.name + " recruited " + company_name(type) + " at " + p.name + ".";
+    return f.name + " recruited " + company_name(world, type) + " at " + p.name + ".";
 }
 
 int defense_strength(const World& world, int province) {
@@ -826,7 +849,7 @@ std::string muster_army(World& world, int faction) {
         Army& army = world.armies[static_cast<std::size_t>(at_capital)];
         f.treasury -= kMusterCost;
         const int added = std::min(kMusterGain, kMaxArmyStrength - army.strength);
-        const std::array<int, 4> extra = default_composition(added);
+        const std::array<int, 4> extra = default_composition(added, world.company_defs);
         for (int i = 0; i < 4; ++i) {
             army.companies[static_cast<std::size_t>(i)] += extra[static_cast<std::size_t>(i)];
         }
@@ -839,7 +862,7 @@ std::string muster_army(World& world, int faction) {
     army.province = capital.id;
     army.name = next_army_name(world, faction);
     army.strength = kMusterGain;
-    army.companies = default_composition(kMusterGain);
+    army.companies = default_composition(kMusterGain, world.company_defs);
     army.moves_left = 0;
     army.pos = army_spot(world, capital.id);
     assign_general(world, army);
@@ -854,7 +877,7 @@ namespace {
 
 // Keep a company roster proportional when an army loses men. The new counts
 // always sum to new_strength so the roster and strength stay in step.
-void settle_companies(Army& army, int new_strength) {
+void settle_companies(const World& world, Army& army, int new_strength) {
     new_strength = std::clamp(new_strength, 0, kMaxArmyStrength);
     if (new_strength <= 0) {
         army.companies = {0, 0, 0, 0};
@@ -866,7 +889,7 @@ void settle_companies(Army& army, int new_strength) {
         total += std::max(0, count);
     }
     if (total <= 0) {
-        army.companies = default_composition(new_strength);
+        army.companies = default_composition(new_strength, world.company_defs);
         army.strength = new_strength;
         return;
     }
@@ -935,9 +958,9 @@ std::string resolve_attack(World& world, int attacker_index, int target_province
         const int attacker_losses = std::clamp(
             static_cast<int>(std::lround(static_cast<float>(defender_strength) * (0.30f + 0.20f * loss_roll))),
             1, maximum_loss);
-        settle_companies(attacker, attacker_strength - attacker_losses);
+        settle_companies(world, attacker, attacker_strength - attacker_losses);
         if (defender_index >= 0) {
-            settle_companies(world.armies[static_cast<std::size_t>(defender_index)], 0);
+            settle_companies(world, world.armies[static_cast<std::size_t>(defender_index)], 0);
         }
         target.owner = attacker.faction;
         target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(defender_strength) * 0.14f)));
@@ -965,9 +988,9 @@ std::string resolve_attack(World& world, int attacker_index, int target_province
         remaining -= take;
     }
     target.garrison = std::max(1, target.garrison - remaining);
-    settle_companies(attacker, attacker_strength - attacker_losses);
+    settle_companies(world, attacker, attacker_strength - attacker_losses);
     if (defender_index >= 0) {
-        settle_companies(world.armies[static_cast<std::size_t>(defender_index)], new_defender_strength);
+        settle_companies(world, world.armies[static_cast<std::size_t>(defender_index)], new_defender_strength);
     }
     attacker.moves_left = 0;
     evaluate_result(world);
@@ -1199,9 +1222,9 @@ std::string apply_battle_result(World& world, int army_index, int target_provinc
         target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_garrison) *
                                                                  std::max(0.10f, defender_ratio))));
         if (defender_index >= 0) {
-            settle_companies(world.armies[static_cast<std::size_t>(defender_index)], 0);
+            settle_companies(world, world.armies[static_cast<std::size_t>(defender_index)], 0);
         }
-        settle_companies(army, std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_attackers) *
+        settle_companies(world, army, std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_attackers) *
                                                                          std::max(0.15f, attacker_ratio)))));
         army.province = target.id;
         army.pos = army_spot(world, target.id);
@@ -1213,12 +1236,12 @@ std::string apply_battle_result(World& world, int army_index, int target_provinc
 
     if (defender_index >= 0) {
         Army& defender = world.armies[static_cast<std::size_t>(defender_index)];
-        settle_companies(defender, std::max(1, static_cast<int>(std::lround(
+        settle_companies(world, defender, std::max(1, static_cast<int>(std::lround(
             static_cast<float>(initial_defender_army) * std::max(0.20f, defender_ratio)))));
     }
     target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_garrison) *
                                                                 std::max(0.20f, defender_ratio))));
-    settle_companies(army, std::max(0, static_cast<int>(std::lround(static_cast<float>(initial_attackers) *
+    settle_companies(world, army, std::max(0, static_cast<int>(std::lround(static_cast<float>(initial_attackers) *
                                                                     attacker_ratio))));
     evaluate_result(world);
     std::string message = world.factions[static_cast<std::size_t>(army.faction)].name + "'s attack on " +
@@ -2167,7 +2190,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
                 army.strength = std::clamp(company_total, 0, kMaxArmyStrength);
             }
         } else {
-            army.companies = default_composition(army.strength);
+            army.companies = default_composition(army.strength, world.company_defs);
         }
         army.pos = army_spot(world, save.province);
         world.armies.push_back(std::move(army));

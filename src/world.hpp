@@ -93,7 +93,7 @@ struct Army {
     MapPos pos;
 };
 
-constexpr int kCompanyCount = 4;
+constexpr int kCompanyCount = kScenarioCompanyCount;
 constexpr std::array<int, kCompanyCount> kRecruitCosts = {8, 9, 9, 12};
 
 struct World;
@@ -149,6 +149,8 @@ struct World {
     // Phase 2B: building names/costs/turns/effects from the scenario. The
     // province storage fields and the three types stay fixed for now.
     std::array<BuildingDef, kBuildingCount> building_defs{};
+    // Phase 2D: company names/costs/roster shares/battle stats from the scenario.
+    std::array<CompanyDef, kCompanyCount> company_defs{};
 
     // Land-border neighbours of each province, sorted and unique.
     std::vector<std::vector<int>> adjacency;
@@ -197,9 +199,12 @@ std::string muster_army(World& world, int faction);
 // Recruitment / unit rosters. Company types are indices 0-3:
 // Pikes, Swords, Crossbows, Cavalry.
 std::array<int, 4> default_composition(int strength);
+std::array<int, 4> default_composition(int strength, const std::array<CompanyDef, kCompanyCount>& defs);
 int recruit_cost(int type);
+int recruit_cost(const World& world, int type);
 int recruit_cost_at(const World& world, int province, int type);
 const char* company_name(int type);
+const char* company_name(const World& world, int type);
 std::string recruit_company(World& world, int faction, int type);
 std::string recruit_company_at(World& world, int province, int faction, int type);
 

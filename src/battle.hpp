@@ -1,5 +1,7 @@
 #pragma once
 
+#include "content.hpp"
+
 #include <array>
 #include <cstdint>
 #include <string>
@@ -75,11 +77,15 @@ struct BattleSetup {
     // company is ten men and the array sums to the side's strength.
     std::array<int, 4> attacker_companies = {0, 0, 0, 0};
     std::array<int, 4> defender_companies = {0, 0, 0, 0};
+    // Phase 2D: company names/stats/matchups. Defaults to the built-in base
+    // companies; the campaign copies them from the scenario-loaded World.
+    std::array<CompanyDef, 4> company_defs = default_company_defs();
 };
 
 struct Battle {
     Battlefield field;
     std::vector<BattleUnit> units;
+    std::array<CompanyDef, 4> company_defs{};
     std::uint32_t seed = 1;
     float elapsed = 0.0f;
     float time_limit = 180.0f;
@@ -107,7 +113,7 @@ float battle_side_survival(const Battle& battle, BattleSide side);
 
 bool battle_side_is_broken(const Battle& battle, BattleSide side);
 
-const char* battle_unit_type_name(BattleUnitType type);
+const char* battle_unit_type_name(const Battle& battle, BattleUnitType type);
 const char* battle_outcome_name(BattleOutcome outcome);
 
 }  // namespace italianwars

@@ -986,13 +986,51 @@ def validate_scenario(path: Path) -> dict:
             children = character.get("children")
             if not isinstance(children, list) or not all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c < len(characters) and c != index for c in children):
                 errors.append(f"{where}.children must be a list of character indexes")
-    warnings.append("Phase 2C scenarios support 4 powers, 12 provinces, 3 building lines and initial characters; map geometry and company rosters are still in code.")
+    companies = data.get("companies")
+    if companies is None:
+        warnings.append("companies is absent; the built-in base company stats will be used")
+    elif not isinstance(companies, list) or len(companies) != 4:
+        errors.append("companies must be an array of exactly 4 companies")
+    else:
+        expected_company_ids = ["pikes", "swords", "crossbows", "cavalry"]
+        share_sum = 0.0
+        for index, company in enumerate(companies):
+            where = f"companies[{index}]"
+            if not isinstance(company, dict):
+                errors.append(f"{where} must be an object")
+                continue
+            for key in ("id", "name", "short_name", "unit_name"):
+                if not isinstance(company.get(key), str) or not company.get(key, "").strip():
+                    errors.append(f"{where}.{key} must be a non-empty string")
+            if index < len(expected_company_ids) and company.get("id") != expected_company_ids[index]:
+                errors.append(f"{where}.id must be {expected_company_ids[index]!r} in this phase")
+            cost = company.get("recruit_cost")
+            if not isinstance(cost, int) or isinstance(cost, bool) or not 0 <= cost <= 1000:
+                errors.append(f"{where}.recruit_cost must be an integer 0-1000")
+            share = company.get("default_share")
+            if not isinstance(share, (int, float)) or isinstance(share, bool) or not 0 <= share <= 1:
+                errors.append(f"{where}.default_share must be a number 0-1")
+            else:
+                share_sum += float(share)
+            for key, lo, hi in (("speed", 0, 20), ("melee_dps", 0, 20), ("ranged_dps", 0, 20),
+                                ("range", 0, 100), ("reload", 0, 20), ("morale", 0, 100), ("charge", 0, 5)):
+                value = company.get(key)
+                if not isinstance(value, (int, float)) or isinstance(value, bool) or not lo <= value <= hi:
+                    errors.append(f"{where}.{key} must be a number {lo}-{hi}")
+            matchup = company.get("matchup")
+            if (not isinstance(matchup, list) or len(matchup) != 4 or
+                    not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 10 for v in matchup)):
+                errors.append(f"{where}.matchup must be an array of four numbers 0-10")
+        if share_sum <= 0:
+            errors.append("companies default_share values must sum to more than 0")
+    warnings.append("Phase 2D scenarios support 4 powers, 12 provinces, 3 building lines, initial characters and 4 company types; map geometry is still code.")
     return {"ok": not errors, "errors": errors, "warnings": warnings, "path": str(path),
             "id": data.get("id"), "year": data.get("year"),
             "powers": [p.get("id") for p in powers if isinstance(p, dict)],
             "provinces": [p.get("id") for p in provinces if isinstance(p, dict)],
             "building_types": [b.get("id") for b in building_types if isinstance(b, dict)],
-            "characters": len(characters) if isinstance(characters, list) else None}
+            "characters": len(characters) if isinstance(characters, list) else None,
+            "companies": [c.get("id") for c in companies if isinstance(c, dict)] if isinstance(companies, list) else None}
 
 
 def cmd_validate_scenario(args) -> int:

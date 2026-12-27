@@ -69,6 +69,16 @@ bool read_string(const nlohmann::json& object, const char* key, std::string& out
     return true;
 }
 
+bool read_number(const nlohmann::json& object, const char* key, float& out, std::string& error,
+                 const std::string& where) {
+    if (!object.contains(key) || !object[key].is_number()) {
+        error = where + ": missing or non-number field '" + key + "'";
+        return false;
+    }
+    out = object[key].get<float>();
+    return true;
+}
+
 bool read_int(const nlohmann::json& object, const char* key, int& out, std::string& error, const std::string& where) {
     if (!object.contains(key) || !object[key].is_number_integer()) {
         error = where + ": missing or non-integer field '" + key + "'";
@@ -102,6 +112,39 @@ std::vector<int> parse_version(const std::string& text) {
 }
 
 } // namespace
+
+std::array<CompanyDef, 4> default_company_defs() {
+    std::array<CompanyDef, 4> companies{};
+    auto set = [&](int index, const char* id, const char* name, const char* short_name, const char* unit_name,
+                   int cost, float share, float speed, float melee, float ranged, float range, float reload,
+                   float morale, float charge, std::array<float, 4> row) {
+        CompanyDef company;
+        company.id = id;
+        company.name = name;
+        company.short_name = short_name;
+        company.unit_name = unit_name;
+        company.recruit_cost = cost;
+        company.default_share = share;
+        company.speed = speed;
+        company.melee_dps = melee;
+        company.ranged_dps = ranged;
+        company.range = range;
+        company.reload = reload;
+        company.morale = morale;
+        company.charge = charge;
+        company.matchup = row;
+        companies[static_cast<std::size_t>(index)] = company;
+    };
+    set(0, "pikes", "Pikes", "PIKE", "Pike Block", 8, 0.32f, 2.5f, 1.9f, 0.0f, 0.0f, 0.0f, 88.0f, 1.0f,
+        {1.0f, 0.92f, 1.0f, 1.75f});
+    set(1, "swords", "Swords", "SWORD", "Sword Company", 9, 0.28f, 3.2f, 2.2f, 0.0f, 0.0f, 0.0f, 83.0f, 1.05f,
+        {1.0f, 1.0f, 1.20f, 1.0f});
+    set(2, "crossbows", "Crossbows", "CROSSBOW", "Crossbow Company", 9, 0.20f, 2.6f, 0.55f, 2.1f, 17.0f, 2.8f, 70.0f, 0.95f,
+        {0.55f, 0.55f, 1.0f, 0.55f});
+    set(3, "cavalry", "Cavalry", "HORSE", "Horse", 12, 0.20f, 5.2f, 2.4f, 0.0f, 0.0f, 0.0f, 81.0f, 1.55f,
+        {0.72f, 1.0f, 1.35f, 1.0f});
+    return companies;
+}
 
 std::string engine_version() {
 #ifdef ITALIAN_WARS_VERSION
@@ -280,6 +323,7 @@ ScenarioDef default_scenario() {
         make_building("walls", "Walls", {50, 95, 160}, {2, 3, 4}, 0, 2, 0),
         make_building("barracks", "Barracks", {35, 75, 125}, {2, 3, 4}, 0, 0, 1),
     };
+    scenario.companies = default_company_defs();
     for (const FamilyMember& member : family_members()) {
         CharacterDef character;
         character.name = member.name;
@@ -683,6 +727,90 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
                 character.children.push_back(child_id);
             }
             scenario.characters.push_back(std::move(character));
+        }
+    }
+
+    // Phase 2D: optional company roster definitions. Absent = built-in base
+    // companies (compatibility with pre-2D scenario files).
+    if (!root.contains("companies")) {
+        scenario.companies = default_company_defs();
+    } else {
+        if (!root["companies"].is_array() || root["companies"].size() != static_cast<std::size_t>(kScenarioCompanyCount)) {
+            error = "scenario: companies must be an array of exactly " + std::to_string(kScenarioCompanyCount) + " companies";
+            return false;
+        }
+        const char* expected_ids[kScenarioCompanyCount] = {"pikes", "swords", "crossbows", "cavalry"};
+        float share_sum = 0.0f;
+        for (int i = 0; i < kScenarioCompanyCount; ++i) {
+            const nlohmann::json& node = root["companies"][static_cast<std::size_t>(i)];
+            const std::string cwhere = "companies[" + std::to_string(i) + "]";
+            if (!node.is_object()) {
+                error = cwhere + ": must be an object";
+                return false;
+            }
+            CompanyDef company;
+            if (!read_string(node, "id", company.id, error, cwhere) ||
+                !read_string(node, "name", company.name, error, cwhere) ||
+                !read_string(node, "short_name", company.short_name, error, cwhere) ||
+                !read_string(node, "unit_name", company.unit_name, error, cwhere)) {
+                return false;
+            }
+            if (company.id != expected_ids[i]) {
+                error = cwhere + ": id must be '" + expected_ids[i] + "' in this phase (found '" + company.id + "')";
+                return false;
+            }
+            if (!read_int(node, "recruit_cost", company.recruit_cost, error, cwhere)) {
+                return false;
+            }
+            if (company.recruit_cost < 0 || company.recruit_cost > 1000) {
+                error = cwhere + ": recruit_cost must be 0-1000";
+                return false;
+            }
+            if (!read_number(node, "default_share", company.default_share, error, cwhere)) {
+                return false;
+            }
+            if (company.default_share < 0.0f || company.default_share > 1.0f) {
+                error = cwhere + ": default_share must be 0-1";
+                return false;
+            }
+            share_sum += company.default_share;
+            struct StatField { const char* key; float* target; float low; float high; };
+            StatField stats[] = {
+                {"speed", &company.speed, 0.0f, 20.0f}, {"melee_dps", &company.melee_dps, 0.0f, 20.0f},
+                {"ranged_dps", &company.ranged_dps, 0.0f, 20.0f}, {"range", &company.range, 0.0f, 100.0f},
+                {"reload", &company.reload, 0.0f, 20.0f}, {"morale", &company.morale, 0.0f, 100.0f},
+                {"charge", &company.charge, 0.0f, 5.0f},
+            };
+            for (const StatField& field : stats) {
+                if (!read_number(node, field.key, *field.target, error, cwhere)) {
+                    return false;
+                }
+                if (*field.target < field.low || *field.target > field.high) {
+                    error = cwhere + ": " + field.key + " is outside its allowed range";
+                    return false;
+                }
+            }
+            if (!node.contains("matchup") || !node["matchup"].is_array() || node["matchup"].size() != 4) {
+                error = cwhere + ": matchup must be an array of four numbers";
+                return false;
+            }
+            for (int col = 0; col < 4; ++col) {
+                const nlohmann::json& value = node["matchup"][static_cast<std::size_t>(col)];
+                if (!value.is_number()) {
+                    error = cwhere + ": matchup entries must be numbers";
+                    return false;
+                }
+                company.matchup[static_cast<std::size_t>(col)] = value.get<float>();
+                if (company.matchup[static_cast<std::size_t>(col)] < 0.0f || company.matchup[static_cast<std::size_t>(col)] > 10.0f) {
+                    error = cwhere + ": matchup entries must be 0-10";
+                    return false;
+                }
+            }
+            scenario.companies[static_cast<std::size_t>(i)] = company;
+        }
+        if (share_sum <= 0.0f) {
+            error = "scenario: companies default_share values must sum to more than 0";
+            return false;
         }
     }
     out = std::move(scenario);

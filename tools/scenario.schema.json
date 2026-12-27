@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/unlimited-fun-ship-it/the-italian-wars/tools/scenario.schema.json",
-  "title": "The Italian Wars scenario data (Phase 2C, draft)",
-  "description": "Scenario data loaded by --scenario/--mod. Phase 2C supports four powers, twelve provinces, three building lines and optional initial characters; map geometry and company rosters remain in code.",
+  "title": "The Italian Wars scenario data (Phase 2D, draft)",
+  "description": "Scenario data loaded by --scenario/--mod. Phase 2D supports four powers, twelve provinces, three building lines, optional initial characters and optional company roster/battles stats; map geometry remains in code.",
   "type": "object",
   "required": [
     "schema_version",
@@ -326,6 +326,110 @@
             "items": {
               "type": "integer",
               "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "companies": {
+      "type": "array",
+      "description": "Optional company definitions. Fixed order: pikes, swords, crossbows, cavalry. Absent = built-in base companies.",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "short_name",
+          "unit_name",
+          "recruit_cost",
+          "default_share",
+          "speed",
+          "melee_dps",
+          "ranged_dps",
+          "range",
+          "reload",
+          "morale",
+          "charge",
+          "matchup"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "pikes",
+              "swords",
+              "crossbows",
+              "cavalry"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "short_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unit_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recruit_cost": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "default_share": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "melee_dps": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "ranged_dps": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "range": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "reload": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 20
+          },
+          "morale": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "charge": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5
+          },
+          "matchup": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10
             }
           }
         }

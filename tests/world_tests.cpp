@@ -1,4 +1,5 @@
 #include "world.hpp"
+#include "battle.hpp"
 #include "content.hpp"
 #include "family.hpp"
 
@@ -303,6 +304,25 @@ int main() {
             CHECK(a.spouse == b.spouse);
             CHECK(a.children == b.children);
         }
+        CHECK(loaded.companies.size() == 4);
+        for (int i = 0; i < kScenarioCompanyCount; ++i) {
+            const CompanyDef& a = loaded.companies[static_cast<std::size_t>(i)];
+            const CompanyDef& b = builtin.companies[static_cast<std::size_t>(i)];
+            CHECK(a.id == b.id);
+            CHECK(a.name == b.name);
+            CHECK(a.short_name == b.short_name);
+            CHECK(a.unit_name == b.unit_name);
+            CHECK(a.recruit_cost == b.recruit_cost);
+            CHECK(a.default_share == b.default_share);
+            CHECK(a.speed == b.speed);
+            CHECK(a.melee_dps == b.melee_dps);
+            CHECK(a.ranged_dps == b.ranged_dps);
+            CHECK(a.range == b.range);
+            CHECK(a.reload == b.reload);
+            CHECK(a.morale == b.morale);
+            CHECK(a.charge == b.charge);
+            CHECK(a.matchup == b.matchup);
+        }
         CHECK(serialize_world(make_world(0, loaded)) == serialize_world(make_world(0)));
 
         // A modded scenario can rename/re-colour a power and rename its army.
@@ -400,6 +420,39 @@ int main() {
         CHECK(character_loaded.armies[0].general == "Charles the Modded");
         CHECK(character_loaded.armies[0].general_id == 0);
 
+        // Phase 2D: company names/costs/roster shares/battle stats/matchups.
+        ScenarioDef roster_mod = loaded;
+        roster_mod.companies[0].name = "Landsknechts";
+        roster_mod.companies[0].short_name = "LANDSKNECHT";
+        roster_mod.companies[0].unit_name = "Pike Wall";
+        roster_mod.companies[0].recruit_cost = 20;
+        roster_mod.companies[0].default_share = 0.45f;
+        roster_mod.companies[1].default_share = 0.25f;
+        roster_mod.companies[2].default_share = 0.12f;
+        roster_mod.companies[3].default_share = 0.18f;
+        roster_mod.companies[0].morale = 95.0f;
+        roster_mod.companies[0].matchup[3] = 2.5f;
+        World roster_world = make_world(0, roster_mod);
+        CHECK(std::string(company_name(roster_world, 0)) == "Landsknechts");
+        CHECK(recruit_cost(roster_world, 0) == 20);
+        CHECK(recruit_cost_at(roster_world, 1, 0) == 20);
+        CHECK((default_composition(8, roster_world.company_defs) == std::array<int, 4>{3, 2, 1, 2}));
+        BattleSetup roster_setup;
+        roster_setup.company_defs = roster_world.company_defs;
+        roster_setup.attacker_companies = {1, 0, 0, 0};
+        roster_setup.defender_companies = {0, 0, 0, 1};
+        Battle roster_battle = make_battle(roster_setup);
+        CHECK(std::string(battle_unit_type_name(roster_battle, BattleUnitType::Pikes)) == "Landsknechts");
+        CHECK(roster_battle.units.size() == 2);
+        CHECK(roster_battle.units[0].name == "Pike Wall");
+        CHECK(roster_battle.units[0].morale == 95.0f);
+        CHECK(roster_battle.company_defs[0].matchup[3] == 2.5f);
+        std::string roster_save_error;
+        World roster_loaded;
+        CHECK(deserialize_world(serialize_world(roster_world), roster_loaded, roster_save_error, &roster_mod));
+        CHECK(std::string(company_name(roster_loaded, 0)) == "Landsknechts");
+        CHECK(recruit_cost(roster_loaded, 0) == 20);
+
         // Invalid scenarios are rejected with a field-related message.
         {
             const std::filesystem::path temp = std::filesystem::temp_directory_path() / "italian_wars_bad_scenario.json";
@@ -486,6 +539,28 @@ int main() {
             ScenarioDef bad;
             CHECK(!load_scenario_file(temp.string(), bad, error));
             CHECK(error.find("faction") != std::string::npos);
+            std::error_code remove_error;
+            std::filesystem::remove(temp, remove_error);
+        }
+        {
+            const std::filesystem::path temp = std::filesystem::temp_directory_path() / "italian_wars_bad_company.json";
+            std::ifstream input(scenario_path);
+            std::ostringstream buffer;
+            buffer << input.rdbuf();
+            std::string text = buffer.str();
+            const std::string needle = "\"id\": \"pikes\"";
+            const std::size_t at = text.find(needle, text.find("\"companies\""));
+            CHECK(at != std::string::npos);
+            if (at != std::string::npos) {
+                text.replace(at, needle.size(), "\"id\": \"infantry\"");
+            }
+            {
+                std::ofstream output(temp);
+                output << text;
+            }
+            ScenarioDef bad;
+            CHECK(!load_scenario_file(temp.string(), bad, error));
+            CHECK(error.find("id must be 'pikes'") != std::string::npos);
             std::error_code remove_error;
             std::filesystem::remove(temp, remove_error);
         }

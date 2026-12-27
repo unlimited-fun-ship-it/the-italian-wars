@@ -27,7 +27,9 @@ Three kinds of modification, in order of support:
 
 ## 2. Current mod route (v1.10.0)
 
-**Phase 1 (v1.12.0):** scenario metadata and the four powers' names, army names, seats, colours, capitals, starting strengths/province counts, taglines, year and starting treasury are now data in `assets/data/italy_1508.json`; run another file with `--scenario <path>`, and validate it with `iwmod validate-scenario`. **Phase 2C (v1.16.0):** the scenario's optional `characters` array seeds initial characters (45 base records); absent uses built-in family templates. Company rosters/battle stats remain code-side.
+**Phase 1 (v1.12.0):** scenario metadata and the four powers' names, army names, seats, colours, capitals, starting strengths/province counts, taglines, year and starting treasury are now data in `assets/data/italy_1508.json`; run another file with `--scenario <path>`, and validate it with `iwmod validate-scenario`. **Phase 2D (v1.17.0):** the scenario's `companies` array controls the four fixed company types' names, labels, costs, default shares, battle stats and matchup rows; absent falls back to base. Adding a fifth company type is not supported yet.
+
+**Phase 2C (v1.16.0):** the scenario's optional `characters` array seeds initial characters (45 base records); absent uses built-in family templates. Company rosters/battle stats remain code-side.
 
 **Phase 3A (v1.15.0):** `iwmod new-mod` scaffolds `mods/<id>/mod.json` + `data/scenario.json`; `--mod <mod-dir>` loads that single data-only mod (manifest + engine range validated); `iwmod run -- --mod mods/<id>` runs it. Dependencies, load order, asset overlays and scripts are not loaded yet.
 

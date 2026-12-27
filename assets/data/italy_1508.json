@@ -916,5 +916,91 @@
       "name": "Pedro Navarro II",
       "spouse": -1
     }
+  ],
+  "companies": [
+    {
+      "id": "pikes",
+      "name": "Pikes",
+      "short_name": "PIKE",
+      "unit_name": "Pike Block",
+      "recruit_cost": 8,
+      "default_share": 0.32,
+      "speed": 2.5,
+      "melee_dps": 1.9,
+      "ranged_dps": 0,
+      "range": 0,
+      "reload": 0,
+      "morale": 88,
+      "charge": 1.0,
+      "matchup": [
+        1,
+        0.92,
+        1,
+        1.75
+      ]
+    },
+    {
+      "id": "swords",
+      "name": "Swords",
+      "short_name": "SWORD",
+      "unit_name": "Sword Company",
+      "recruit_cost": 9,
+      "default_share": 0.28,
+      "speed": 3.2,
+      "melee_dps": 2.2,
+      "ranged_dps": 0,
+      "range": 0,
+      "reload": 0,
+      "morale": 83,
+      "charge": 1.05,
+      "matchup": [
+        1,
+        1,
+        1.2,
+        1
+      ]
+    },
+    {
+      "id": "crossbows",
+      "name": "Crossbows",
+      "short_name": "CROSSBOW",
+      "unit_name": "Crossbow Company",
+      "recruit_cost": 9,
+      "default_share": 0.2,
+      "speed": 2.6,
+      "melee_dps": 0.55,
+      "ranged_dps": 2.1,
+      "range": 17,
+      "reload": 2.8,
+      "morale": 70,
+      "charge": 0.95,
+      "matchup": [
+        0.55,
+        0.55,
+        1,
+        0.55
+      ]
+    },
+    {
+      "id": "cavalry",
+      "name": "Cavalry",
+      "short_name": "HORSE",
+      "unit_name": "Horse",
+      "recruit_cost": 12,
+      "default_share": 0.2,
+      "speed": 5.2,
+      "melee_dps": 2.4,
+      "ranged_dps": 0,
+      "range": 0,
+      "reload": 0,
+      "morale": 81,
+      "charge": 1.55,
+      "matchup": [
+        0.72,
+        1,
+        1.35,
+        1
+      ]
+    }
   ]
 }

@@ -2,6 +2,15 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — user note + Phase 2D company/roster data (v1.17.0, branch `night/phase-2d-roster-data`)
+
+- **User note:** the game is very WIP; previous saves need not always keep loading. Recorded in AGENTS and ENGINE_PLAN: save compatibility is best-effort, not a release gate; bump the save version when a cleaner format helps. v1.17.0 still uses save v8 (no format change needed).
+- Added `CompanyDef` to the scenario (`companies` array, fixed 4: pikes/swords/crossbows/cavalry): name, short_name, unit_name, recruit_cost, default_share, speed, melee_dps, ranged_dps, range, reload, morale, charge and a 4-value matchup row. Base data matches previous hard-coded stats; `default_company_defs()` is the built-in fallback; absent companies falls back to base.
+- `World.company_defs`; `recruit_cost(world,type)`, `company_name(world,type)`, `default_composition(strength, defs)`; campaign recruitment/starting/Muster/settlement use them. `BattleSetup`/`Battle` carry company defs; battle stats/matchups/unit names/type labels use them; main sets `setup.company_defs = world.company_defs`, uses data recruit labels/company names and passes battle to `battle_unit_type_name`.
+- Loader validation: exactly 4 companies in fixed order, labels, cost 0-1000, share 0-1 with positive sum, stats ranges, 4 matchup values 0-10. `iwmod validate-scenario` and `tools/scenario.schema.json` updated; sample mod data refreshed.
+- Tests: 3/3 C++ (base company equality; Landsknechts roster edit: cost 20, composition {3,2,1,2}, battle name/morale/matchup, save/load; invalid company id) + 10/10 tools + GUI self-test. Manual Xvfb: army panel "Landsknechts 3" and recruit button "LAND 20" (`docs/screenshots/roster-data.png`). CI/packaging updated.
+- Limits: fixed 4 company types/order; map geometry still code. Next: Phase 3B mod overlays/load order/asset loading, then feature depth.
+
 ## 2026-12-27 — Phase 2C initial-character data (v1.16.0, branch `night/phase-2c-character-data`)
 
 - Added `CharacterDef` to `ScenarioDef` (`std::vector<CharacterDef>`): optional `characters` array with name, faction id, birth year, command 0-5, can-command, female, father/mother/spouse indexes and children. Base data generated from the existing family templates (45 records); `default_scenario()` builds the same fallback from `family_members()`.

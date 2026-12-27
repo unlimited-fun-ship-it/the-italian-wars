@@ -81,38 +81,29 @@ struct UnitStats {
     float charge = 1.0f;
 };
 
-UnitStats stats_for(BattleUnitType type) {
-    switch (type) {
-        case BattleUnitType::Pikes:
-            return UnitStats{2.5f, 1.9f, 0.0f, 0.0f, 0.0f, 88.0f, 1.0f};
-        case BattleUnitType::Swords:
-            return UnitStats{3.2f, 2.2f, 0.0f, 0.0f, 0.0f, 83.0f, 1.05f};
-        case BattleUnitType::Crossbows:
-            return UnitStats{2.6f, 0.55f, 2.1f, 17.0f, 2.8f, 70.0f, 0.95f};
-        case BattleUnitType::Cavalry:
-            return UnitStats{5.2f, 2.4f, 0.0f, 0.0f, 0.0f, 81.0f, 1.55f};
+UnitStats stats_for(const std::array<CompanyDef, 4>& defs, BattleUnitType type) {
+    const int index = static_cast<int>(type);
+    if (index < 0 || index >= 4) {
+        return {};
     }
-    return {};
+    const CompanyDef& def = defs[static_cast<std::size_t>(index)];
+    return UnitStats{def.speed, def.melee_dps, def.ranged_dps, def.range, def.reload, def.morale, def.charge};
 }
 
-const char* unit_type_label(BattleUnitType type) {
-    switch (type) {
-        case BattleUnitType::Pikes: return "Pikes";
-        case BattleUnitType::Swords: return "Swords";
-        case BattleUnitType::Crossbows: return "Crossbows";
-        case BattleUnitType::Cavalry: return "Cavalry";
+const char* unit_type_label(const std::array<CompanyDef, 4>& defs, BattleUnitType type) {
+    const int index = static_cast<int>(type);
+    if (index < 0 || index >= 4 || defs[static_cast<std::size_t>(index)].name.empty()) {
+        return "Unit";
     }
-    return "Unit";
+    return defs[static_cast<std::size_t>(index)].name.c_str();
 }
 
-const char* unit_name(BattleUnitType type) {
-    switch (type) {
-        case BattleUnitType::Pikes: return "Pike Block";
-        case BattleUnitType::Swords: return "Sword Company";
-        case BattleUnitType::Crossbows: return "Crossbow Company";
-        case BattleUnitType::Cavalry: return "Horse";
+const char* unit_name(const std::array<CompanyDef, 4>& defs, BattleUnitType type) {
+    const int index = static_cast<int>(type);
+    if (index < 0 || index >= 4 || defs[static_cast<std::size_t>(index)].unit_name.empty()) {
+        return "Company";
     }
-    return "Company";
+    return defs[static_cast<std::size_t>(index)].unit_name.c_str();
 }
 
 float distance_between(const BattleUnit& a, const BattleUnit& b) {
@@ -157,26 +148,13 @@ float flank_factor(const BattleUnit& attacker, const BattleUnit& target) {
     return 1.18f;
 }
 
-float matchup_factor(BattleUnitType attacker, BattleUnitType target) {
-    if (attacker == BattleUnitType::Pikes && target == BattleUnitType::Cavalry) {
-        return 1.75f;
+float matchup_factor(const Battle& battle, BattleUnitType attacker, BattleUnitType target) {
+    const int a = static_cast<int>(attacker);
+    const int t = static_cast<int>(target);
+    if (a < 0 || a >= 4 || t < 0 || t >= 4) {
+        return 1.0f;
     }
-    if (attacker == BattleUnitType::Cavalry && target == BattleUnitType::Pikes) {
-        return 0.72f;
-    }
-    if (attacker == BattleUnitType::Cavalry && target == BattleUnitType::Crossbows) {
-        return 1.35f;
-    }
-    if (attacker == BattleUnitType::Swords && target == BattleUnitType::Crossbows) {
-        return 1.20f;
-    }
-    if (attacker == BattleUnitType::Pikes && target == BattleUnitType::Swords) {
-        return 0.92f;
-    }
-    if (attacker == BattleUnitType::Crossbows && target != BattleUnitType::Crossbows) {
-        return 0.55f;
-    }
-    return 1.0f;
+    return battle.company_defs[static_cast<std::size_t>(a)].matchup[static_cast<std::size_t>(t)];
 }
 
 void apply_damage(BattleUnit& target, float damage, bool flanked) {
@@ -268,6 +246,7 @@ float Battlefield::height_at(float x, float z) const {
 
 Battle make_battle(const BattleSetup& setup) {
     Battle battle;
+    battle.company_defs = setup.company_defs;
     battle.seed = setup.seed;
     battle.field = make_field(setup.seed);
 
@@ -316,13 +295,13 @@ Battle make_battle(const BattleSetup& setup) {
         unit.id = static_cast<int>(battle.units.size());
         unit.side = BattleSide::Player;
         unit.type = types[i];
-        unit.name = unit_name(types[i]);
+        unit.name = unit_name(battle.company_defs, types[i]);
         unit.x = player_x[i];
         unit.z = player_z;
         unit.facing = 3.14159265f;  // facing -z, towards the enemy
         unit.men = attacker_unit_men[static_cast<std::size_t>(i)];
         unit.initial_men = unit.men;
-        unit.morale = std::clamp(stats_for(types[i]).morale + attacker_morale_bonus, 0.0f, 100.0f);
+        unit.morale = std::clamp(stats_for(battle.company_defs, types[i]).morale + attacker_morale_bonus, 0.0f, 100.0f);
         unit.auto_engage = true;
         battle.units.push_back(unit);
     }
@@ -334,13 +313,13 @@ Battle make_battle(const BattleSetup& setup) {
         unit.id = static_cast<int>(battle.units.size());
         unit.side = BattleSide::Enemy;
         unit.type = types[i];
-        unit.name = unit_name(types[i]);
+        unit.name = unit_name(battle.company_defs, types[i]);
         unit.x = enemy_x[i];
         unit.z = enemy_z;
         unit.facing = 0.0f;  // facing +z, towards the player
         unit.men = defender_unit_men[static_cast<std::size_t>(i)];
         unit.initial_men = unit.men;
-        unit.morale = std::clamp(stats_for(types[i]).morale + defender_morale_bonus, 0.0f, 100.0f);
+        unit.morale = std::clamp(stats_for(battle.company_defs, types[i]).morale + defender_morale_bonus, 0.0f, 100.0f);
         unit.auto_engage = true;
         battle.units.push_back(unit);
     }
@@ -395,7 +374,7 @@ void update_battle(Battle& battle, float dt) {
         if (unit.destroyed) {
             continue;
         }
-        const UnitStats stats = stats_for(unit.type);
+        const UnitStats stats = stats_for(battle.company_defs, unit.type);
 
         if (unit.routing) {
             unit.rout_timer += dt;
@@ -440,7 +419,7 @@ void update_battle(Battle& battle, float dt) {
             const float contact = unit.type == BattleUnitType::Cavalry ? 2.4f : 2.1f;
             if (distance <= contact) {
                 const float flank = flank_factor(unit, target);
-                float damage = stats.melee_dps * matchup_factor(unit.type, target.type) * flank * dt;
+                float damage = stats.melee_dps * matchup_factor(battle, unit.type, target.type) * flank * dt;
                 if (unit.type == BattleUnitType::Cavalry && unit.charging) {
                     damage *= stats.charge;
                 }
@@ -653,8 +632,8 @@ bool battle_side_is_broken(const Battle& battle, BattleSide side) {
     return true;
 }
 
-const char* battle_unit_type_name(BattleUnitType type) {
-    return unit_type_label(type);
+const char* battle_unit_type_name(const Battle& battle, BattleUnitType type) {
+    return unit_type_label(battle.company_defs, type);
 }
 
 const char* battle_outcome_name(BattleOutcome outcome) {
