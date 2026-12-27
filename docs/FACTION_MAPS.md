@@ -21,7 +21,7 @@ Selecting a power:
 - lists Seat, Start settlements and Goal settlements in the panel;
 - shows the other powers dimmed, with a colour legend.
 
-The layout works at 1600×900, 1920×1080 and the 1024×640 compact fallback. The map is Italy only; a world/Europe locator can be added when there is a playable map beyond Italy, and should not imply playable scope that does not exist.
+The layout works at 1600×900, 1920×1080 and the 1024×640 compact fallback. The locator shows the **entire playable campaign map** (Italy in Release 1); when the campaign map expands, the locator expands with it. It is not a map of Earth.
 
 ## 2. Campaign faction map
 

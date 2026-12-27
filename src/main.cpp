@@ -59,9 +59,16 @@ struct Fonts {
     bool loaded = false;
 };
 
+constexpr int kMalePortraitCount = 32;
+constexpr int kFemalePortraitCount = 24;
+
 struct ArtState {
     Texture2D crests[4] = {};
     Texture2D icons[4] = {};
+    Texture2D portraits_male[kMalePortraitCount] = {};
+    Texture2D portraits_female[kFemalePortraitCount] = {};
+    Texture2D unit_cards[4] = {};
+    Texture2D building_cards[3] = {};
     Texture2D wood = {};
     Texture2D parchment = {};
     Texture2D title_background = {};
@@ -86,6 +93,8 @@ struct UiState {
     Rectangle family_button = {};
     Rectangle build_button = {};
     Rectangle map_button = {};
+    Rectangle roster_button = {};
+    bool show_roster_button = false;
     Rectangle restart_button = {};
     Rectangle recruit_buttons[4] = {};
     int recruit_costs[4] = {0, 0, 0, 0};
@@ -173,7 +182,10 @@ Font load_font_file(const std::string& path, int size) {
     if (!IsFontValid(font)) {
         return GetFontDefault();
     }
-    SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR);
+    // The UI draws the 64px atlases down to 11-24px; mipmaps keep the thin
+    // Garamond strokes from breaking up at small sizes.
+    GenTextureMipmaps(&font.texture);
+    SetTextureFilter(font.texture, TEXTURE_FILTER_TRILINEAR);
     return font;
 }
 
@@ -198,11 +210,11 @@ void load_fonts() {
     };
     g_fonts.display = load_with_fallback("CinzelDecorative-Bold.ttf", "DejaVuSerif-Bold.ttf", 96);
     g_fonts.serif = load_with_fallback("Cinzel.ttf", "DejaVuSerif-Bold.ttf", 64);
-    g_fonts.sans = load_with_fallback("EBGaramond.ttf", "DejaVuSans.ttf", 64);
+    g_fonts.sans = load_with_fallback("EBGaramond.ttf", "DejaVuSans.ttf", 36);
     // Labels, buttons and numbers use the Garamond face: at UI sizes Cinzel's
     // wide capitals became too small and airy for buttons; Cinzel stays for
     // headings, map labels and the big numbers that suit engraved capitals.
-    g_fonts.sans_bold = load_with_fallback("EBGaramond.ttf", "DejaVuSans-Bold.ttf", 64);
+    g_fonts.sans_bold = load_with_fallback("EBGaramond.ttf", "DejaVuSans-Bold.ttf", 36);
     g_fonts.loaded = true;
 }
 
@@ -227,6 +239,24 @@ void load_art() {
             SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
         }
     };
+    for (int i = 0; i < kMalePortraitCount; ++i) {
+        char name[48];
+        std::snprintf(name, sizeof(name), "portraits/male_%02d.png", i);
+        load_ui_texture(g_art.portraits_male[i], name);
+    }
+    for (int i = 0; i < kFemalePortraitCount; ++i) {
+        char name[48];
+        std::snprintf(name, sizeof(name), "portraits/female_%02d.png", i);
+        load_ui_texture(g_art.portraits_female[i], name);
+    }
+    const char* card_unit_names[4] = {"unit_pikes", "unit_swords", "unit_crossbows", "unit_cavalry"};
+    const char* card_building_names[3] = {"building_market", "building_walls", "building_barracks"};
+    for (int i = 0; i < 4; ++i) {
+        load_ui_texture(g_art.unit_cards[i], std::string("cards/") + card_unit_names[i] + ".png");
+    }
+    for (int i = 0; i < 3; ++i) {
+        load_ui_texture(g_art.building_cards[i], std::string("cards/") + card_building_names[i] + ".png");
+    }
     load_ui_texture(g_art.wood, "wood.jpg");
     load_ui_texture(g_art.parchment, "parchment.jpg");
     load_ui_texture(g_art.title_background, "title_background.jpg");
@@ -255,6 +285,22 @@ void unload_art() {
         if (IsTextureValid(g_art.icons[i])) UnloadTexture(g_art.icons[i]);
         g_art.crests[i] = Texture2D{};
         g_art.icons[i] = Texture2D{};
+    }
+    for (int i = 0; i < kMalePortraitCount; ++i) {
+        if (IsTextureValid(g_art.portraits_male[i])) UnloadTexture(g_art.portraits_male[i]);
+        g_art.portraits_male[i] = Texture2D{};
+    }
+    for (int i = 0; i < kFemalePortraitCount; ++i) {
+        if (IsTextureValid(g_art.portraits_female[i])) UnloadTexture(g_art.portraits_female[i]);
+        g_art.portraits_female[i] = Texture2D{};
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (IsTextureValid(g_art.unit_cards[i])) UnloadTexture(g_art.unit_cards[i]);
+        g_art.unit_cards[i] = Texture2D{};
+    }
+    for (int i = 0; i < 3; ++i) {
+        if (IsTextureValid(g_art.building_cards[i])) UnloadTexture(g_art.building_cards[i]);
+        g_art.building_cards[i] = Texture2D{};
     }
     for (Texture2D* texture : {&g_art.wood, &g_art.parchment, &g_art.title_background, &g_art.divider,
                                &g_art.corners[0], &g_art.corners[1], &g_art.corners[2], &g_art.corners[3]}) {
@@ -287,6 +333,47 @@ bool draw_unit_icon(int type, float center_x, float center_y, float size) {
                    Rectangle{center_x - size * 0.5f, center_y - size * 0.5f, size, size},
                    Vector2{0.0f, 0.0f}, 0.0f, WHITE);
     return true;
+}
+
+bool draw_unit_card(int type, Rectangle rect, Color border, float dim = 1.0f) {
+    if (type < 0 || type >= 4) {
+        return false;
+    }
+    if (IsTextureValid(g_art.unit_cards[type])) {
+        const Texture2D& texture = g_art.unit_cards[type];
+        const Color tint{255, 255, 255, static_cast<unsigned char>(std::clamp(dim, 0.0f, 1.0f) * 255.0f)};
+        DrawTexturePro(texture,
+                       Rectangle{0.0f, 0.0f, static_cast<float>(texture.width), static_cast<float>(texture.height)},
+                       rect, Vector2{0.0f, 0.0f}, 0.0f, tint);
+        DrawRectangleLinesEx(rect, 1.2f, border);
+        return true;
+    }
+    const float size = std::min(rect.width, rect.height);
+    draw_unit_icon(type, rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f, size);
+    if (dim < 1.0f) {
+        DrawRectangleRec(rect, Fade(Color{0, 0, 0, 255}, 1.0f - std::clamp(dim, 0.0f, 1.0f)));
+    }
+    DrawRectangleLinesEx(rect, 1.2f, border);
+    return false;
+}
+
+bool draw_building_card(int type, Rectangle rect, Color border) {
+    if (type < 0 || type >= 3) {
+        return false;
+    }
+    if (IsTextureValid(g_art.building_cards[type])) {
+        const Texture2D& texture = g_art.building_cards[type];
+        DrawTexturePro(texture,
+                       Rectangle{0.0f, 0.0f, static_cast<float>(texture.width), static_cast<float>(texture.height)},
+                       rect, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+        DrawRectangleLinesEx(rect, 1.2f, border);
+        return true;
+    }
+    DrawRectangleRec(rect, type == kBuildingMarket ? Color{178, 137, 74, 255}
+                                         : type == kBuildingWalls ? Color{120, 112, 98, 255}
+                                                                  : Color{142, 78, 55, 255});
+    DrawRectangleLinesEx(rect, 1.2f, border);
+    return false;
 }
 
 void init_audio() {
@@ -416,6 +503,17 @@ Vector2 measure(Font font, const std::string& text, float size, float spacing = 
     return MeasureTextEx(font, text.c_str(), size, spacing);
 }
 
+float fit_text_size(Font font, const std::string& text, float size, float max_width, float spacing = 0.4f,
+                    float min_size = 9.0f) {
+    if (max_width <= 0.0f) {
+        return min_size;
+    }
+    while (size > min_size && measure(font, text, size, spacing).x > max_width) {
+        size -= 0.5f;
+    }
+    return size;
+}
+
 void draw_text(Font font, const std::string& text, Vector2 position, float size, Color color, float spacing = 0.4f) {
     DrawTextEx(font, text.c_str(), position, size, spacing, color);
 }
@@ -434,6 +532,43 @@ void draw_text_centered_shadow(Font font, const std::string& text, float center_
                                float spacing = 0.4f, float offset = 2.0f) {
     draw_text_centered(font, text, center_x + offset, y + offset, size, Fade(Color{0, 0, 0, 255}, 0.72f), spacing);
     draw_text_centered(font, text, center_x, y, size, color, spacing);
+}
+
+std::uint32_t character_name_hash(const std::string& text) {
+    std::uint32_t hash = 2166136261u;
+    for (unsigned char c : text) {
+        hash ^= static_cast<std::uint32_t>(c);
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+const Texture2D* character_portrait_texture(const Character& member) {
+    const int count = member.female ? kFemalePortraitCount : kMalePortraitCount;
+    if (count <= 0) {
+        return nullptr;
+    }
+    const int index = static_cast<int>(character_name_hash(member.name) % static_cast<std::uint32_t>(count));
+    const Texture2D& texture = member.female ? g_art.portraits_female[index] : g_art.portraits_male[index];
+    return IsTextureValid(texture) ? &texture : nullptr;
+}
+
+bool draw_character_portrait(const Character& member, Rectangle rect, Color border) {
+    const Texture2D* texture = character_portrait_texture(member);
+    if (texture != nullptr) {
+        const Color tint = member.alive ? WHITE : Color{168, 158, 148, 255};
+        DrawTexturePro(*texture,
+                       Rectangle{0.0f, 0.0f, static_cast<float>(texture->width), static_cast<float>(texture->height)},
+                       rect, Vector2{0.0f, 0.0f}, 0.0f, tint);
+    } else {
+        DrawRectangleRec(rect, member.alive ? Color{176, 150, 108, 255} : Color{120, 112, 100, 255});
+        DrawCircleV(Vector2{rect.x + rect.width * 0.5f, rect.y + rect.height * 0.42f}, rect.width * 0.25f,
+                    Color{92, 70, 48, 255});
+        draw_text_centered(g_fonts.serif, member.name.substr(0, 1),
+                           rect.x + rect.width * 0.5f, rect.y + rect.height * 0.25f, rect.height * 0.38f, kSand);
+    }
+    DrawRectangleLinesEx(rect, 1.4f, border);
+    return texture != nullptr;
 }
 
 void draw_texture_rect(Rectangle rect, Texture2D texture, Color fallback, Color tint = WHITE) {
@@ -1152,6 +1287,7 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
         ui.family_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 122.0f, 184.0f, 40.0f};
         ui.build_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 170.0f, 184.0f, 40.0f};
         ui.map_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 218.0f, 184.0f, 40.0f};
+        ui.roster_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 266.0f, 184.0f, 40.0f};
     }
 
     if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
@@ -1160,6 +1296,9 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
         if (!ui.game_over) {
             const int player = world.player_faction;
             const int army_index = army_at(world, selected, player);
+            if (army_index >= 0) {
+                ui.show_roster_button = true;
+            }
             if (army_index >= 0 && selected_army != army_index) {
                 ui.show_army_button = true;
                 ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 246.0f, 170.0f, 32.0f};
@@ -1205,6 +1344,9 @@ bool pointer_over_ui(const UiState& ui, Vector2 mouse) {
         return true;
     }
     if (ui.map_button.width > 0.0f && point_in(ui.map_button, mouse)) {
+        return true;
+    }
+    if (ui.show_roster_button && point_in(ui.roster_button, mouse)) {
         return true;
     }
     if (ui.show_recruit_row) {
@@ -1393,7 +1535,7 @@ void draw_controls_hint(float width, float height) {
     if (width < 1280) {
         return;
     }
-    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click a province, then Select Army   |   B build   |   C family   |   V faction map   |   F5 save   |   F9 load   |   M mute";
+    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click a province, then Select Army   |   B build   |   C family   |   V faction map   |   R roster   |   F5 save   |   F9 load   |   M mute";
     const Vector2 size = measure(g_fonts.sans, hint, 12.0f, 0.4f);
     const float x = width * 0.5f - size.x * 0.5f;
     const float y = height - 28.0f;
@@ -1458,10 +1600,16 @@ void draw_family_node(Rectangle rect, const Character& member, int age, bool com
                              Fade(kSepiaGold, 0.65f));
     }
     const bool compact = rect.height < 70.0f;
-    const float name_size = compact ? 14.0f : 19.0f;
-    const float detail_size = compact ? 11.0f : 15.0f;
-    const float small_size = compact ? 9.5f : 13.0f;
-    draw_text(g_fonts.sans_bold, member.name, Vector2{rect.x + 9.0f, rect.y + (compact ? 4.0f : 6.0f)}, name_size,
+    const float portrait_w = compact ? 30.0f : 40.0f;
+    const float portrait_h = compact ? 38.0f : 51.0f;
+    draw_character_portrait(member, Rectangle{rect.x + 6.0f, rect.y + (compact ? 7.0f : 9.0f), portrait_w, portrait_h},
+                            commander ? kAmberBright : Fade(kSepiaGold, 0.9f));
+    const float text_x = rect.x + (compact ? 43.0f : 54.0f);
+    const float name_size = fit_text_size(g_fonts.sans_bold, member.name, compact ? 13.0f : 16.5f,
+                                          rect.width - (text_x - rect.x) - 6.0f, 0.2f, 8.5f);
+    const float detail_size = compact ? 10.0f : 13.0f;
+    const float small_size = compact ? 9.0f : 11.0f;
+    draw_text(g_fonts.sans_bold, member.name, Vector2{text_x, rect.y + (compact ? 5.0f : 6.0f)}, name_size,
               Fade(kSepiaInk, dim), 0.2f);
     std::string second;
     if (!member.alive) {
@@ -1472,14 +1620,14 @@ void draw_family_node(Rectangle rect, const Character& member, int age, bool com
             second += "  -  Command " + std::to_string(member.command);
         }
     }
-    draw_text(g_fonts.sans, second, Vector2{rect.x + 9.0f, rect.y + (compact ? 20.0f : 31.0f)}, detail_size,
+    draw_text(g_fonts.sans, second, Vector2{text_x, rect.y + (compact ? 21.0f : 28.0f)}, detail_size,
               Fade(kSepiaDim, dim), 0.2f);
     const bool eligible = member.alive && !member.female && member.can_command && age >= 18;
     if (commander) {
-        draw_text(g_fonts.sans, army_name, Vector2{rect.x + 9.0f, rect.y + (compact ? 35.0f : 53.0f)}, small_size,
+        draw_text(g_fonts.sans, army_name, Vector2{text_x, rect.y + (compact ? 36.0f : 50.0f)}, small_size,
                   kSepiaGold, 0.2f);
     } else if (eligible) {
-        draw_text(g_fonts.sans, "available", Vector2{rect.x + 9.0f, rect.y + (compact ? 35.0f : 53.0f)}, small_size,
+        draw_text(g_fonts.sans, "available", Vector2{text_x, rect.y + (compact ? 36.0f : 50.0f)}, small_size,
                   Fade(kSepiaDim, 0.8f), 0.2f);
     }
 }
@@ -1625,6 +1773,138 @@ void run_family_overlay(const World& world, int initial_faction) {
     }
 }
 
+void run_army_roster_overlay(const World& world, int army_index) {
+    if (army_index < 0 || army_index >= static_cast<int>(world.armies.size())) {
+        return;
+    }
+    const Army& army = world.armies[static_cast<std::size_t>(army_index)];
+    const Character* general = army.general_id >= 0 ? character_by_id(world, army.general_id) : nullptr;
+    const Faction& faction = world.factions[static_cast<std::size_t>(std::clamp(army.faction, 0, 3))];
+    bool first_frame = true;
+    while (!WindowShouldClose()) {
+        update_audio();
+        if (!first_frame && (IsKeyPressed(KEY_R) || IsKeyPressed(KEY_ESCAPE))) {
+            break;
+        }
+        first_frame = false;
+        const int width = GetScreenWidth();
+        const int height = GetScreenHeight();
+        BeginDrawing();
+        ClearBackground(Color{7, 13, 15, 255});
+        DrawRectangle(0, 0, width, height, Color{4, 7, 8, 214});
+        const float panel_w = std::min(static_cast<float>(width) - 80.0f, 1180.0f);
+        const float panel_h = std::min(static_cast<float>(height) - 90.0f, 720.0f);
+        const Rectangle panel{(static_cast<float>(width) - panel_w) * 0.5f,
+                              (static_cast<float>(height) - panel_h) * 0.5f, panel_w, panel_h};
+        draw_wood_panel(panel, kOldGold, true, 56.0f, 0.22f);
+        draw_text_centered_shadow(g_fonts.display, "THE ARMY ROSTER", static_cast<float>(width) * 0.5f,
+                                  panel.y + 18.0f, panel_h < 600.0f ? 30.0f : 38.0f, kSand, 2.0f, 2.0f);
+        const std::string subtitle = army.name + "   -   " + faction.name + "   -   " +
+                                     std::to_string(army.strength * 10) + " men   -   moves " +
+                                     std::to_string(army.moves_left);
+        draw_text_centered(g_fonts.sans, subtitle, static_cast<float>(width) * 0.5f, panel.y + 64.0f,
+                           panel_h < 600.0f ? 15.0f : 19.0f, kAmber, 0.7f);
+
+        const float content_y = panel.y + 100.0f;
+        const float content_h = panel.height - 152.0f;
+        const float left_w = std::clamp(panel.width * 0.27f, 230.0f, 310.0f);
+        const Rectangle left_rect{panel.x + 32.0f, content_y, left_w, content_h};
+        draw_parchment_panel(left_rect);
+        const float portrait_w = std::min(132.0f, left_rect.width - 36.0f);
+        const float portrait_h = portrait_w * 1.25f;
+        if (general != nullptr) {
+            draw_character_portrait(*general, Rectangle{left_rect.x + (left_rect.width - portrait_w) * 0.5f,
+                                                        left_rect.y + 16.0f, portrait_w, portrait_h},
+                                    Fade(to_color(faction.color), 0.9f));
+            const float general_name_size = fit_text_size(g_fonts.serif, general->name,
+                                                          left_rect.width < 270.0f ? 19.0f : 24.0f,
+                                                          left_rect.width - 32.0f, 0.2f, 9.5f);
+            draw_text(g_fonts.serif, general->name, Vector2{left_rect.x + 16.0f, left_rect.y + 24.0f + portrait_h},
+                      general_name_size, kSepiaInk, 0.2f);
+            draw_text(g_fonts.sans_bold, "General  -  Command " + std::to_string(effective_command(army)),
+                      Vector2{left_rect.x + 16.0f, left_rect.y + 44.0f + portrait_h},
+                      left_rect.width < 270.0f ? 12.5f : 14.5f, kSepiaGold, 0.3f);
+        } else {
+            DrawRectangleRec(Rectangle{left_rect.x + (left_rect.width - portrait_w) * 0.5f, left_rect.y + 16.0f,
+                                       portrait_w, portrait_h}, Color{176, 150, 108, 255});
+            draw_text_centered(g_fonts.serif, "?", left_rect.x + left_rect.width * 0.5f,
+                               left_rect.y + 16.0f + portrait_h * 0.32f, portrait_h * 0.35f, kSepiaInk);
+            draw_text(g_fonts.serif, "No commander", Vector2{left_rect.x + 16.0f, left_rect.y + 24.0f + portrait_h},
+                      fit_text_size(g_fonts.serif, "No commander", left_rect.width < 270.0f ? 19.0f : 24.0f,
+                                    left_rect.width - 32.0f, 0.2f, 9.5f), kSepiaInk, 0.2f);
+        }
+        float trait_y = left_rect.y + 70.0f + portrait_h;
+        draw_text(g_fonts.sans_bold, "TRAITS", Vector2{left_rect.x + 16.0f, trait_y}, 11.0f, kSepiaDim, 1.2f);
+        trait_y += 17.0f;
+        if (army.traits.empty()) {
+            draw_text(g_fonts.sans, "none", Vector2{left_rect.x + 16.0f, trait_y}, 13.0f, kSepiaDim, 0.2f);
+            trait_y += 17.0f;
+        } else {
+            for (const std::string& trait : army.traits) {
+                draw_text(g_fonts.sans, trait, Vector2{left_rect.x + 16.0f, trait_y}, 13.0f, kSepiaDim, 0.2f);
+                trait_y += 17.0f;
+            }
+        }
+        trait_y += 6.0f;
+        draw_text(g_fonts.sans_bold, "ANCILLARIES", Vector2{left_rect.x + 16.0f, trait_y}, 11.0f, kSepiaDim, 1.2f);
+        trait_y += 17.0f;
+        if (army.ancillaries.empty()) {
+            draw_text(g_fonts.sans, "none", Vector2{left_rect.x + 16.0f, trait_y}, 13.0f, kSepiaDim, 0.2f);
+        } else {
+            for (const std::string& ancillary : army.ancillaries) {
+                draw_text(g_fonts.sans, ancillary, Vector2{left_rect.x + 16.0f, trait_y}, 13.0f, kSepiaDim, 0.2f);
+                trait_y += 17.0f;
+            }
+        }
+
+        const float right_x = left_rect.x + left_w + 24.0f;
+        const float right_w = panel.x + panel.width - 32.0f - right_x;
+        const float gap = 12.0f;
+        const float card_w = (right_w - gap * 3.0f) / 4.0f;
+        const float card_h = content_h;
+        for (int type = 0; type < 4; ++type) {
+            const Rectangle card{right_x + static_cast<float>(type) * (card_w + gap), content_y, card_w, card_h};
+            const int count = army.companies[static_cast<std::size_t>(type)];
+            DrawRectangleRec(card, kVellum);
+            DrawRectangleLinesEx(card, 1.4f, kSepiaGold);
+            DrawRectangleRec(Rectangle{card.x, card.y, card.width, 4.0f}, count > 0 ? kSepiaGold : Fade(kSepiaDim, 0.45f));
+            const float art_pad = 9.0f;
+            const float art_w = card.width - art_pad * 2.0f;
+            const float art_h = art_w * 112.0f / 160.0f;
+            const float art_h_limited = std::min(art_h, card.height * 0.52f);
+            const float art_w_limited = art_h_limited * 160.0f / 112.0f;
+            draw_unit_card(type,
+                           Rectangle{card.x + (card.width - art_w_limited) * 0.5f, card.y + 14.0f, art_w_limited,
+                                     art_h_limited},
+                           Fade(kSepiaGold, 0.85f), count > 0 ? 1.0f : 0.55f);
+            float text_y = card.y + 22.0f + art_h_limited;
+            const char* name = world.company_defs[static_cast<std::size_t>(type)].name.c_str();
+            draw_text(g_fonts.serif, name, Vector2{card.x + 10.0f, text_y}, card.width < 165.0f ? 18.0f : 22.0f,
+                      count > 0 ? kSepiaInk : Fade(kSepiaDim, 0.7f), 0.2f);
+            text_y += card.width < 165.0f ? 24.0f : 29.0f;
+            draw_text(g_fonts.sans_bold, std::to_string(count) + " companies", Vector2{card.x + 10.0f, text_y},
+                      card.width < 165.0f ? 12.0f : 14.5f, count > 0 ? kSepiaGold : kSepiaDim, 0.2f);
+            text_y += card.width < 165.0f ? 17.0f : 21.0f;
+            draw_text(g_fonts.sans, std::to_string(count * 10) + " men", Vector2{card.x + 10.0f, text_y},
+                      card.width < 165.0f ? 11.5f : 13.5f, kSepiaDim, 0.2f);
+            text_y += card.width < 165.0f ? 20.0f : 24.0f;
+            const CompanyDef& def = world.company_defs[static_cast<std::size_t>(type)];
+            char stat_line[64];
+            std::snprintf(stat_line, sizeof(stat_line), "Melee %.1f  -  Range %.0f", def.melee_dps, def.range);
+            draw_text(g_fonts.sans, stat_line, Vector2{card.x + 10.0f, text_y}, card.width < 165.0f ? 10.5f : 12.5f,
+                      kSepiaDim, 0.2f);
+            text_y += card.width < 165.0f ? 16.0f : 19.0f;
+            std::snprintf(stat_line, sizeof(stat_line), "Morale %.0f  -  Charge %.1f", def.morale, def.charge);
+            draw_text(g_fonts.sans, stat_line, Vector2{card.x + 10.0f, text_y}, card.width < 165.0f ? 10.5f : 12.5f,
+                      kSepiaDim, 0.2f);
+        }
+        draw_text_centered(g_fonts.sans, "R or Esc close   |   unit cards show every company type in this army",
+                           static_cast<float>(width) * 0.5f, panel.y + panel.height - 26.0f,
+                           panel_h < 600.0f ? 13.0f : 15.0f, kSandDim, 0.3f);
+        EndDrawing();
+    }
+}
+
 struct BuildOverlayLayout {
     Rectangle panel = {};
     Rectangle cards[3] = {};
@@ -1701,10 +1981,15 @@ void run_build_overlay(World& world, int province, int faction) {
             DrawRectangleLinesEx(card, building_this ? 2.0f : 1.2f, building_this ? kAmberBright : kSepiaGold);
             DrawRectangleRec(Rectangle{card.x, card.y, 5.0f, card.height}, type == kBuildingMarket ? kSepiaGold
                                                                          : type == kBuildingWalls ? kSepiaInk : kAmber);
-            draw_text(g_fonts.display, building_name(world, type), Vector2{card.x + 22.0f, card.y + 6.0f},
+            const float art_h = std::min(card.height - 28.0f, 106.0f);
+            const float art_w = art_h * 160.0f / 112.0f;
+            const Rectangle art{card.x + 16.0f, card.y + (card.height - art_h) * 0.5f, art_w, art_h};
+            draw_building_card(type, art, Fade(kSepiaGold, 0.85f));
+            const float text_x = art.x + art_w + 16.0f;
+            draw_text(g_fonts.display, building_name(world, type), Vector2{text_x, card.y + 6.0f},
                       compact ? 26.0f : 35.0f, kSepiaInk, 0.4f);
             draw_text(g_fonts.sans_bold, "Level " + std::to_string(level) + " / " + std::to_string(kMaxBuildingLevel),
-                      Vector2{card.x + (compact ? 205.0f : 290.0f), card.y + (compact ? 18.0f : 24.0f)},
+                      Vector2{card.x + card.width - 460.0f, card.y + (compact ? 18.0f : 24.0f)},
                       compact ? 15.0f : 18.0f, kSepiaGold, 0.4f);
             std::string effect;
             std::string next;
@@ -1733,9 +2018,9 @@ void run_build_overlay(World& world, int province, int faction) {
                                                         std::to_string(building_cost(world, type, level + 1)) + " gold, " +
                                                         std::to_string(building_turns(world, type, level + 1)) + " turns";
             }
-            draw_text(g_fonts.sans, effect, Vector2{card.x + 22.0f, card.y + (compact ? 44.0f : 56.0f)},
+            draw_text(g_fonts.sans, effect, Vector2{text_x, card.y + (compact ? 44.0f : 56.0f)},
                       compact ? 14.5f : 18.0f, kSepiaDim, 0.2f);
-            draw_text(g_fonts.sans, next, Vector2{card.x + 22.0f, card.y + (compact ? 68.0f : 84.0f)},
+            draw_text(g_fonts.sans, next, Vector2{text_x, card.y + (compact ? 68.0f : 84.0f)},
                       compact ? 14.0f : 17.0f, kSepiaDim, 0.2f);
             std::string button_label;
             if (building_this) {
@@ -2123,11 +2408,12 @@ void draw_battle_selected_panel(const Battle& battle, int selected, int height) 
     }
     const BattleUnit& unit = battle.units[static_cast<std::size_t>(selected)];
     const Color side = unit.side == BattleSide::Player ? Color{42, 65, 104, 255} : Color{112, 42, 34, 255};
-    if (!draw_unit_icon(static_cast<int>(unit.type), panel.x + panel.width - 58.0f, panel.y + 60.0f, 78.0f)) {
-        // The text alone remains readable when the optional icon asset is missing.
-    }
+    const Rectangle unit_card_rect{panel.x + panel.width - 110.0f, panel.y + 22.0f, 96.0f, 67.0f};
+    draw_unit_card(static_cast<int>(unit.type), unit_card_rect, Fade(side, 0.9f));
     draw_text(g_fonts.sans_bold, unit.side == BattleSide::Player ? "YOUR COMPANY" : "ENEMY COMPANY", Vector2{x, y}, 12.0f, side, 1.2f);
-    draw_text(g_fonts.serif, unit.name, Vector2{x, y + 16.0f}, 29.0f, kSepiaInk, 0.3f);
+    draw_text(g_fonts.serif, unit.name, Vector2{x, y + 16.0f},
+              fit_text_size(g_fonts.serif, unit.name, 29.0f, unit_card_rect.x - x - 8.0f, 0.3f, 16.0f),
+              kSepiaInk, 0.3f);
     const std::string line = std::string(battle_unit_type_name(battle, unit.type)) + "   -   " +
                              std::to_string(static_cast<int>(std::lround(unit.men))) + " / " +
                              std::to_string(static_cast<int>(std::lround(unit.initial_men))) + " men";
@@ -2467,8 +2753,23 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
         : std::string("no commander (Command 0)");
     const std::string generals_line = "General " + army.general + " (Command " +
                                       std::to_string(effective_command(army)) + ")   vs   " + defender_general;
-    draw_text_centered(g_fonts.sans, generals_line, static_cast<float>(width) * 0.5f, panel.y + 148.0f, 15.0f,
+    draw_text_centered(g_fonts.sans, generals_line, static_cast<float>(width) * 0.5f, panel.y + 148.0f,
+                       fit_text_size(g_fonts.sans, generals_line, 15.0f, panel.width - 260.0f, 0.3f, 10.0f),
                        kAmber, 0.3f);
+    const Character* attacker_character = character_by_id(world, army.general_id);
+    const Character* defender_character =
+        defender_army >= 0 ? character_by_id(world, world.armies[static_cast<std::size_t>(defender_army)].general_id)
+                           : nullptr;
+    if (attacker_character != nullptr) {
+        draw_character_portrait(*attacker_character,
+                                Rectangle{panel.x + 42.0f, panel.y + 108.0f, 66.0f, 84.0f},
+                                Fade(to_color(world.factions[static_cast<std::size_t>(army.faction)].color), 0.85f));
+    }
+    if (defender_character != nullptr) {
+        draw_character_portrait(*defender_character,
+                                Rectangle{panel.x + panel.width - 108.0f, panel.y + 108.0f, 66.0f, 84.0f},
+                                Fade(to_color(world.factions[static_cast<std::size_t>(target.owner)].color), 0.85f));
+    }
     if (can_bombard) {
         const std::string walls_line = "Walls level " + std::to_string(target.walls) + "  (+" +
                                        std::to_string(walls_bonus(world, target)) +
@@ -3425,6 +3726,15 @@ int main(int argc, char** argv) {
                 if (IsKeyPressed(KEY_V)) {
                     run_faction_map_overlay(world, scenario);
                 }
+                if (IsKeyPressed(KEY_R)) {
+                    const int roster_army = army_at(world, selected, world.player_faction);
+                    if (roster_army >= 0) {
+                        run_army_roster_overlay(world, roster_army);
+                    } else {
+                        toast_text = "Select one of your provinces with an army to inspect its roster.";
+                        toast_timer = 3.0f;
+                    }
+                }
                 if (IsKeyPressed(KEY_B)) {
                     if (selected >= 0 && selected < static_cast<int>(world.provinces.size()) &&
                         world.provinces[static_cast<std::size_t>(selected)].owner == world.player_faction) {
@@ -3482,6 +3792,12 @@ int main(int argc, char** argv) {
                 } else if (point_in(ui.map_button, mouse)) {
                     play_click();
                     run_faction_map_overlay(world, scenario);
+                } else if (ui.show_roster_button && point_in(ui.roster_button, mouse)) {
+                    play_click();
+                    const int roster_army = army_at(world, selected, world.player_faction);
+                    if (roster_army >= 0) {
+                        run_army_roster_overlay(world, roster_army);
+                    }
                 } else if (point_in(ui.end_turn, mouse)) {
                     play_click();
                     const int income = world.factions[static_cast<std::size_t>(world.player_faction)].income;
@@ -3615,6 +3931,9 @@ int main(int argc, char** argv) {
             draw_action_button(ui.family_button, "FAMILY TREE", point_in(ui.family_button, mouse), false);
             draw_action_button(ui.build_button, "BUILD", point_in(ui.build_button, mouse), false);
             draw_action_button(ui.map_button, "FACTION MAP", point_in(ui.map_button, mouse), false);
+            if (ui.show_roster_button) {
+                draw_action_button(ui.roster_button, "ARMY ROSTER", point_in(ui.roster_button, mouse), false);
+            }
         }
         draw_province_panel(world, ui, selected, selected_army);
         draw_province_actions(world, ui, mouse);
