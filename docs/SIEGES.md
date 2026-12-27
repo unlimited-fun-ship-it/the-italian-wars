@@ -50,7 +50,7 @@ The AI uses the same investment path as the player, but only in a cautious case,
 - No multiple-besieger mechanics, shared/combined siege, per-tile fortifications, siege equipment, artillery, ammunition, encirclement markers, or 3D wall/gate assault; no player sortie/sally prompt, AI retreat or dedicated relief-battle rule; Walls and garrison are abstracted. Each army has one siege target, and each province has one settlement tile.
 - A province's buildings and base income are unchanged by a siege; only Walls and garrison change. Captured provinces keep their buildings.
 - Besieging armies do not consume extra gold or supply, and there is no attrition on the besieger.
-- Multi-army battles remain unimplemented; fog of war and the fixed-limit generalization remain future work; scripting stays frozen at API 1.
+- Multi-army battles remain unimplemented; at v1.27.0 fog of war and the fixed-limit generalization remained future work — v1.28.0 adds the fog first slice (see [FOG_OF_WAR.md](FOG_OF_WAR.md)) while the fixed-limit generalization remains future; scripting stays frozen at API 1.
 
 ## Saves
 

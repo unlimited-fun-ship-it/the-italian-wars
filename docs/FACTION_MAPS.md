@@ -57,7 +57,8 @@ The river rule effects and text lines come from the optional province `river` fi
 - Faction map ownership is current state, not a historical starting map.
 - At compact window widths the map is smaller and settlement labels are dense; the Start/Goal list carries the selected-power detail, and both maps omit their `Rivers:` lists (the river lines remain).
 - Rivers are fixed stylised lines, not data-driven paths; there are no river labels on the 2D maps and no bridges/ferries/crossing movement (see [RIVERS.md](RIVERS.md) for the campaign battle-site and river-band notes).
-- Future: world/Europe locator when the map expands; more map modes (goals, terrain, supply); fog of war.
+- The 2D faction map remains fully visible under the v1.28.0 fog-of-war first slice; fog hides campaign province labels, enemy field-army banners and hidden enemy army details, not this strategic overlay (see [FOG_OF_WAR.md](FOG_OF_WAR.md)).
+- Future: world/Europe locator when the map expands; more map modes (goals, terrain, supply); a fogged map mode or explored-history view.
 
 ## 6. Index
 

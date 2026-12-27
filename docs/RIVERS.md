@@ -66,7 +66,7 @@ Rivers are static scenario content: they load with the scenario, like province n
 - **API:** `BattleSetup` gains optional `site_elevation` (a full 65×65 grid), `site_river`, `defender_site_morale_bonus` and `attacker_site_morale_bonus`; `make_battle` uses the supplied grid when present and otherwise keeps the seeded rolling field. `Battlefield` stores the river band as `river`, `river_z` (0, the battle-local centre) and `river_half_width` (2.2).
 - **River in battle:** when the battle's province has a river, `site_river` is true and the client draws a blue river band across the centre of the battlefield (`battle_ground_color`). The river also gives the defending side one extra company (10 men via `default_composition`) and +4 starting morale — through `BattleSetup::defender_site_morale_bonus` when the opponent defends, or `attacker_site_morale_bonus` when the player defends in a settlement or field DEFENSE OF battle — applied outside the trait/ancillary morale clamp. The +1 defence is in `defense_strength_at_tile` for settlement prompts and settlement auto-resolve only; field battle/field defense prompts show only the fought-battle line. The band is visual only: it does not block or slow movement, add a crossing penalty or change the site heights, and it is a straight east-west strip at the centre, not the campaign-map course of that river.
 - **Who fights on the site:** player-fought field battles, player province attacks, player-defended settlement battles and player-defended field battles use the campaign site (a field defense uses the player's tile). AI-vs-AI and auto-resolved attacks do not create one; AI attacks on a player settlement or field army are queued for the **DEFENSE OF** prompt. The generic seeded rolling field remains the fallback for tests/API or any caller that does not supply a site.
-- **Still not there:** province-wide battlefields (the site is a local sample around the battle tile), towns, fortifications, objectives, artillery or a 3D wall/gate assault; multi-army battles.
+- **Still not there:** province-wide battlefields (the site is a local sample around the battle tile), towns, fortifications, objectives, artillery or a 3D wall/gate assault; multi-army battles. The v1.28.0 fog first slice hides campaign province labels, enemy field-army banners and hidden enemy army details, but not rivers or terrain; see [FOG_OF_WAR.md](FOG_OF_WAR.md).
 
 ## 7. Verification and screenshots
 
@@ -80,7 +80,9 @@ For v1.26.0, verification passed: **3/3 C++ tests**, **10/10 tool tests** and th
 
 For v1.27.0, verification passed: **3/3 C++ tests**, **10/10 tool tests** and the GUI self-test. The AI siege-use batch changes no river rule, adds no new visual capture and no new screenshot. See [SIEGES.md](SIEGES.md) and [TILE_CAMPAIGN.md](TILE_CAMPAIGN.md).
 
-Screenshots (v1.24.0 settlement visuals; unchanged in v1.25.0, v1.26.0 and v1.27.0):
+For v1.28.0, verification passed: **3/3 C++ tests**, **10/10 tool tests** and the GUI self-test. The fog-of-war first slice changes no river rule and hides only campaign province labels (until the settlement tile is visible), enemy field-army banners and hidden enemy army details, not rivers or terrain. It adds the fog screenshot in [FOG_OF_WAR.md](FOG_OF_WAR.md); the river screenshots below are unchanged. See [FOG_OF_WAR.md](FOG_OF_WAR.md) and [TILE_CAMPAIGN.md](TILE_CAMPAIGN.md).
+
+Screenshots (v1.24.0 settlement visuals; unchanged in v1.25.0–v1.28.0; the fog first slice's `fog-campaign.png` is documented in [FOG_OF_WAR.md](FOG_OF_WAR.md)):
 
 - [river-map.png](screenshots/river-map.png) — rivers on the 3D campaign map.
 - [river-faction-map.png](screenshots/river-faction-map.png) — rivers on the campaign faction map overlay.

@@ -53,7 +53,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | CMP-01 | 3D relief campaign map, camera orbit/pan/zoom | Rome, M2, REX | done | — | 12 provinces; 160x160 Italy map |
 | CMP-02 | Regions/provinces with named settlements, capitals, ownership | All | done | — | 12 provinces, 4 powers |
 | CMP-03 | Movement points per army/season, adjacency movement | Rome/M2 | done | — | one move per army per season |
-| CMP-04 | Fog of war and line of sight | Rome/M2, REX | planned | P2 | Needs map visibility layer |
+| CMP-04 | Fog of war and line of sight | Rome/M2, REX | partial | P2 | v1.28.0 first slice: player-only own-province plus living-army radius 6; labels wait for the settlement tile; hidden enemy banners and panel details; no map overlay, explored memory or AI fogging (see docs/FOG_OF_WAR.md) |
 | CMP-05 | Roads, ports, river crossings and trade routes on the map | Rome/M2 | planned | P2 | 3D markers/paths |
 | CMP-06 | Map resources and trade goods | Rome/M2, REX | planned | P2 | Needs data-driven economy |
 | CMP-07 | Seasons, year and weather on the campaign map | M2/REX | partial | P1 | Seasons/year exist; visuals and effects limited |
