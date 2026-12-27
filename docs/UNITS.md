@@ -56,7 +56,7 @@ Every entry is an object. All fields below are required except `battle_type`, wh
 | `charge` | number 0–5 | Cavalry-charge multiplier. |
 | `matchup` | array of up to N numbers 0–10, or object of target id → number 0–10 | Damage multiplier against each target company. An array is positional in catalogue order; shorter arrays pad missing positions with 1.0; longer than N is rejected. An object may omit targets (missing = 1.0). |
 
-Names are display text and may contain spaces and commas; `id` is the safe key. There is no description field for a company, no icon/model path and no per-unit battle script. The schema records the field shape and numeric ranges; the C++ parser and validator enforce the cross-field rules (count, uniqueness, N-length arrays, target ids, conditional `battle_type`, positive share sum).
+Names are display text and may contain spaces and commas; `id` is the safe key. There is no description field for a company, no icon/model path and no per-unit battle script. The schema records the field shape and numeric ranges; the C++ parser and validator enforce the cross-field rules (count, uniqueness, 1–N arrays with missing targets 1.0, target ids, conditional `battle_type`, positive share sum).
 
 ## 3. Battle types and the four engine archetypes
 
