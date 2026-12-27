@@ -2,6 +2,15 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — faction maps (v1.21.0, branch `night/feature-faction-maps`)
+
+- User clarified: faction maps = start-screen locator (selected faction's starting regions, starting settlements, goal settlements; world map optional later); campaign ownership map mode; cards for existing and more building/unit types; long-term scope similar to Rome: Total War (21 factions etc.). Scripting frozen at API 1 until more game features exist.
+- Added `build_faction_map_texture` from the 160x160 Italy province/elevation grid (faction colours, elevation shading, borders, sea); shared `draw_faction_map_panel` for start screen (selected faction dims others, starting settlements + goal capitals with rings) and campaign (all owner colours, all settlement labels, player capital). Start-screen layout rewritten to 2x2 cards left + locator panel right (works 1024/1600; tested). Campaign overlay via V or new FACTION MAP button; legend with province counts/treasury; read-only.
+- Added FACTION MAP button to action stack. Fixed C/B/V-open overlays closing immediately on the opening key by ignoring the exit key on the first frame (family/build/faction map).
+- Tested: start screen 1600x900 (France, Venice selected) and 1024x640; campaign faction map via button at 1600x900; C++ 3/3, tools 10/10, GUI self-test. Screenshots docs/screenshots/faction-select.png, faction-map.png. Note: one test accidentally used real display :0 (screenshot of desktop) — reran on fresh Xvfb; no project effect.
+- Limits: Italy-only map (world locator later when playable map expands), read-only mode, goal capitals hardcoded from current victory rule; no fog/rivers/map editor. Save v8.
+- Release steps: docs/version, audit, package, tag/release v1.21.0, installed update, CI, Discussion.
+
 ## 2026-12-27 — Phase 3C Squirrel scripting (v1.20.0, branch `night/phase-3c-squirrel`)
 
 - User decided on Squirrel (like REX) instead of declarative-only/Lua; no C ABI/DLL injection. Vendored Squirrel 3.2 core (MIT) under `third_party/squirrel` (core only; no sqstdlib). Local documented patch adds `_abortrequested`, `sq_abortvm`, `_steps_remaining`, `sq_setexecutionbudget`; Execute loop enforces instruction budget; line debug hook also abortable.
