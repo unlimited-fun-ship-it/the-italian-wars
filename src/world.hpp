@@ -132,6 +132,9 @@ constexpr int kMusterCost = 35;
 // moving across tiles. A province is a region of many tiles; several armies
 // (even from different factions) can be in it on different tiles.
 constexpr int kArmyMovementPoints = 12;
+// Player visibility: own provinces are fully visible; elsewhere a land tile is
+// visible when a living army of the faction is within this Chebyshev radius.
+constexpr int kArmyVisionRadius = 6;
 constexpr int kMusterGain = 4;
 constexpr int kMaxBuildingLevel = 3;
 constexpr int kBuildingMarket = 0;
@@ -204,6 +207,11 @@ int army_at(const World& world, int province, int faction);
 bool tile_in_bounds(int x, int z);
 bool tile_is_land(const World& world, int x, int z);
 int province_at_tile(const World& world, int x, int z);
+bool tile_visible_to_faction(const World& world, int faction, int tile_x, int tile_z);
+bool province_visible_to_faction(const World& world, int faction, int province);
+// True when a living army would be shown to the faction: its own armies and
+// enemy armies standing on a tile the faction can see.
+bool army_visible_to_faction(const World& world, int faction, const Army& army);
 MapPos tile_center(int x, int z);
 int army_at_tile(const World& world, int x, int z, int ignore_army = -1);
 bool tile_occupied(const World& world, int x, int z, int ignore_army = -1);

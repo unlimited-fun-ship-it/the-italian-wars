@@ -1051,7 +1051,9 @@ void pan_camera(CameraRig& rig, float dt) {
 }
 
 
-bool pick_tile(const World& world, const CameraRig& rig, Vector2 mouse, int& tile_x, int& tile_z, int& province) {
+bool pick_tile(const World& world, const CameraRig& rig, Vector2 mouse, int& tile_x, int& tile_z, int& province,
+               bool& hit_hidden) {
+    hit_hidden = false;
     const Ray ray = GetScreenToWorldRay(mouse, rig.camera);
     for (float distance = 0.0f; distance < 520.0f; distance += 0.35f) {
         const Vector3 point = Vector3Add(ray.position, Vector3Scale(ray.direction, distance));
@@ -1062,7 +1064,14 @@ bool pick_tile(const World& world, const CameraRig& rig, Vector2 mouse, int& til
             tile_x = std::clamp(static_cast<int>(std::floor(point.x + kMapW * 0.5f)), 0, kMapW - 1);
             tile_z = std::clamp(static_cast<int>(std::floor(point.z + kMapH * 0.5f)), 0, kMapH - 1);
             province = province_at_tile(world, tile_x, tile_z);
-            return province >= 0;
+            if (province < 0) {
+                return false;
+            }
+            if (!tile_visible_to_faction(world, world.player_faction, tile_x, tile_z)) {
+                hit_hidden = true;  // land, but unseen: the caller must not treat this as a miss
+                return false;
+            }
+            return true;
         }
         if (point.y < -18.0f) {
             break;
@@ -1227,6 +1236,10 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
     candidates.reserve(world.provinces.size());
 
     for (const Province& province : world.provinces) {
+        if (!tile_visible_to_faction(world, world.player_faction, settlement_tile_x(world, province.id),
+                                     settlement_tile_z(world, province.id))) {
+            continue;  // label marks the settlement itself; hide it until the settlement tile is seen
+        }
         const float ground = terrain_height_at(world, province.seed.x, province.seed.z);
         const Vector2 anchor = GetWorldToScreen(Vector3{province.seed.x, ground + 7.4f, province.seed.z}, rig.camera);
         if (anchor.x < -80.0f || anchor.x > screen_w + 80.0f || anchor.y < 74.0f || anchor.y > screen_h + 40.0f) {
@@ -1332,15 +1345,18 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
 }
 
 int army_in_province_for_ui(const World& world, int province, int selected_army, int faction = -1) {
+    auto eligible = [&world, province, faction](const Army& army) {
+        return army.strength > 0 && army.province == province && (faction < 0 || army.faction == faction) &&
+               army_visible_to_faction(world, world.player_faction, army);
+    };
     if (selected_army >= 0 && selected_army < static_cast<int>(world.armies.size())) {
         const Army& army = world.armies[static_cast<std::size_t>(selected_army)];
-        if (army.strength > 0 && army.province == province && (faction < 0 || army.faction == faction)) {
+        if (eligible(army)) {
             return selected_army;
         }
     }
     for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
-        const Army& army = world.armies[static_cast<std::size_t>(i)];
-        if (army.strength > 0 && army.province == province && (faction < 0 || army.faction == faction)) {
+        if (eligible(world.armies[static_cast<std::size_t>(i)])) {
             return i;
         }
     }
@@ -4096,6 +4112,11 @@ int main(int argc, char** argv) {
                 selected_army = -1;
             }
         }
+        if (selected >= 0 && selected < static_cast<int>(world.provinces.size()) &&
+            !province_visible_to_faction(world, world.player_faction, selected)) {
+            selected = -1;
+            selected_army = -1;
+        }
 
         std::vector<int> reachable;
         if (!game_over && selected_army >= 0) {
@@ -4406,7 +4427,8 @@ int main(int argc, char** argv) {
                     int clicked_x = 0;
                     int clicked_z = 0;
                     int clicked = -1;
-                    if (pick_tile(world, rig, mouse, clicked_x, clicked_z, clicked)) {
+                    bool hit_hidden = false;
+                    if (pick_tile(world, rig, mouse, clicked_x, clicked_z, clicked, hit_hidden)) {
                         if (selected_army >= 0) {
                             Army& army = world.armies[static_cast<std::size_t>(selected_army)];
                             if (army.tile_x == clicked_x && army.tile_z == clicked_z) {
@@ -4485,7 +4507,7 @@ int main(int argc, char** argv) {
                                 selected_army = -1;
                             }
                         }
-                    } else {
+                    } else if (!hit_hidden) {
                         selected = -1;
                         selected_army = -1;
                     }
@@ -4511,7 +4533,7 @@ int main(int argc, char** argv) {
         }
         for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
             const Army& army = world.armies[static_cast<std::size_t>(i)];
-            if (army.strength > 0) {
+            if (army_visible_to_faction(world, world.player_faction, army)) {
                 draw_army(world, army, i == selected_army, rig);
             }
         }

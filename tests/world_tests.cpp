@@ -2111,6 +2111,68 @@ int main() {
         CHECK(field_world.provinces[1].owner == old_owner);
     }
 
+    // Fog of war (first slice): own provinces are fully visible; enemy land
+    // and armies are hidden until a living player army is within six tiles.
+    {
+        World w = make_world();
+        const int own = w.factions[0].capital_province;
+        CHECK(tile_visible_to_faction(w, 0, settlement_tile_x(w, own), settlement_tile_z(w, own)));
+        CHECK(province_visible_to_faction(w, 0, own));
+        const int spain = w.factions[3].capital_province;
+        CHECK(!province_visible_to_faction(w, 0, spain));
+        int spain_army = -1;
+        for (int i = 0; i < static_cast<int>(w.armies.size()); ++i) {
+            if (w.armies[static_cast<std::size_t>(i)].faction == 3) {
+                spain_army = i;
+                break;
+            }
+        }
+        CHECK(spain_army >= 0);
+        CHECK(army_visible_to_faction(w, 0, w.armies[0]));  // own army always shown
+        CHECK(!army_visible_to_faction(w, 0, w.armies[static_cast<std::size_t>(spain_army)]));
+        CHECK(!tile_visible_to_faction(w, 0, w.armies[static_cast<std::size_t>(spain_army)].tile_x,
+                                       w.armies[static_cast<std::size_t>(spain_army)].tile_z));
+        const int sx = settlement_tile_x(w, spain);
+        const int sz = settlement_tile_z(w, spain);
+        int near_x = -1;
+        int near_z = -1;
+        for (int radius = 1; radius <= 3 && near_x < 0; ++radius) {
+            for (int dx = -radius; dx <= radius && near_x < 0; ++dx) {
+                for (int dz = -radius; dz <= radius && near_x < 0; ++dz) {
+                    const int nx = sx + dx;
+                    const int nz = sz + dz;
+                    if (tile_is_land(w, nx, nz) && !tile_occupied(w, nx, nz)) {
+                        near_x = nx;
+                        near_z = nz;
+                    }
+                }
+            }
+        }
+        CHECK(near_x >= 0 && near_z >= 0);
+        place_army_on_tile(w, w.armies[0], near_x, near_z);
+        CHECK(tile_visible_to_faction(w, 0, sx, sz));
+        CHECK(province_visible_to_faction(w, 0, spain));
+        CHECK(tile_visible_to_faction(w, 0, w.armies[static_cast<std::size_t>(spain_army)].tile_x,
+                                      w.armies[static_cast<std::size_t>(spain_army)].tile_z));
+        CHECK(tile_visible_to_faction(w, 0, near_x, near_z));  // an army sees its own tile
+        CHECK(army_visible_to_faction(w, 0, w.armies[static_cast<std::size_t>(spain_army)]));
+        for (int z = 0; z < kMapH; ++z) {
+            for (int x = 0; x < kMapW; ++x) {
+                if (!tile_is_land(w, x, z)) {
+                    CHECK(!tile_visible_to_faction(w, 0, x, z));  // sea is never visible
+                    z = kMapH;
+                    break;
+                }
+            }
+        }
+        w.armies[static_cast<std::size_t>(spain_army)].strength = 0;
+        CHECK(!army_visible_to_faction(w, 0, w.armies[static_cast<std::size_t>(spain_army)]));  // dead armies are not shown
+        // A far-away enemy province is still unseen: France's own army now sits
+        // in Spain, so pick another power's capital (Papal States) far from it.
+        const int papal = w.factions[2].capital_province;
+        CHECK(!province_visible_to_faction(w, 0, papal));
+    }
+
     // Muster still reinforces a depleted army at the capital when the power
     // already has its four field armies; only raising a new army is capped.
     {

@@ -137,6 +137,56 @@ int settlement_tile_z(const World& world, int province) {
                       0, kMapH - 1);
 }
 
+bool tile_visible_to_faction(const World& world, int faction, int tile_x, int tile_z) {
+    if (!tile_is_land(world, tile_x, tile_z)) {
+        return false;
+    }
+    const int province = province_at_tile(world, tile_x, tile_z);
+    if (province < 0) {
+        return false;
+    }
+    if (world.provinces[static_cast<std::size_t>(province)].owner == faction) {
+        return true;
+    }
+    for (const Army& army : world.armies) {
+        if (army.faction != faction || army.strength <= 0) {
+            continue;
+        }
+        if (std::abs(army.tile_x - tile_x) <= kArmyVisionRadius &&
+            std::abs(army.tile_z - tile_z) <= kArmyVisionRadius) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool army_visible_to_faction(const World& world, int faction, const Army& army) {
+    if (army.strength <= 0) {
+        return false;
+    }
+    if (army.faction == faction) {
+        return true;
+    }
+    return tile_visible_to_faction(world, faction, army.tile_x, army.tile_z);
+}
+
+bool province_visible_to_faction(const World& world, int faction, int province) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return false;
+    }
+    if (world.provinces[static_cast<std::size_t>(province)].owner == faction) {
+        return true;
+    }
+    for (int z = 0; z < kMapH; ++z) {
+        for (int x = 0; x < kMapW; ++x) {
+            if (province_at_tile(world, x, z) == province && tile_visible_to_faction(world, faction, x, z)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool find_free_tile_in_province(const World& world, int province, int& x, int& z) {
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return false;
