@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
@@ -74,6 +75,115 @@ float sample_elevation(const World& world, float wx, float wz) {
 MapPos cell_center(int cx, int cz) {
     return {static_cast<float>(cx) + 0.5f - kHalfW, static_cast<float>(cz) + 0.5f - kHalfH};
 }
+
+}  // namespace
+
+bool tile_in_bounds(int x, int z) {
+    return x >= 0 && z >= 0 && x < kMapW && z < kMapH;
+}
+
+bool tile_is_land(const World& world, int x, int z) {
+    return tile_in_bounds(x, z) && world.province[static_cast<std::size_t>(z * kMapW + x)] >= 0;
+}
+
+int province_at_tile(const World& world, int x, int z) {
+    if (!tile_in_bounds(x, z)) {
+        return -1;
+    }
+    return world.province[static_cast<std::size_t>(z * kMapW + x)];
+}
+
+MapPos tile_center(int x, int z) {
+    return cell_center(x, z);
+}
+
+int army_at_tile(const World& world, int x, int z, int ignore_army) {
+    for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
+        if (i == ignore_army) {
+            continue;
+        }
+        const Army& army = world.armies[static_cast<std::size_t>(i)];
+        if (army.strength > 0 && army.tile_x == x && army.tile_z == z) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool tile_occupied(const World& world, int x, int z, int ignore_army) {
+    return army_at_tile(world, x, z, ignore_army) >= 0;
+}
+
+void place_army_on_tile(World& world, Army& army, int x, int z) {
+    army.tile_x = x;
+    army.tile_z = z;
+    army.province = province_at_tile(world, x, z);
+    army.pos = tile_center(x, z);
+}
+
+int settlement_tile_x(const World& world, int province) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return -1;
+    }
+    return std::clamp(static_cast<int>(std::floor(world.provinces[static_cast<std::size_t>(province)].seed.x + kHalfW)),
+                      0, kMapW - 1);
+}
+
+int settlement_tile_z(const World& world, int province) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return -1;
+    }
+    return std::clamp(static_cast<int>(std::floor(world.provinces[static_cast<std::size_t>(province)].seed.z + kHalfH)),
+                      0, kMapH - 1);
+}
+
+bool find_free_tile_in_province(const World& world, int province, int& x, int& z) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return false;
+    }
+    int sx = settlement_tile_x(world, province);
+    int sz = settlement_tile_z(world, province);
+    if (sx < 0 || sz < 0 || province_at_tile(world, sx, sz) != province) {
+        return false;
+    }
+    std::vector<std::pair<int, int>> queue;
+    std::vector<unsigned char> seen(static_cast<std::size_t>(kMapW * kMapH), 0);
+    queue.push_back({sx, sz});
+    seen[static_cast<std::size_t>(sz * kMapW + sx)] = 1;
+    const int dx[4] = {1, -1, 0, 0};
+    const int dz[4] = {0, 0, 1, -1};
+    std::size_t head = 0;
+    while (head < queue.size()) {
+        const int cx = queue[head].first;
+        const int cz = queue[head].second;
+        ++head;
+        if (province_at_tile(world, cx, cz) == province && !tile_occupied(world, cx, cz)) {
+            x = cx;
+            z = cz;
+            return true;
+        }
+        for (int d = 0; d < 4; ++d) {
+            const int nx = cx + dx[d];
+            const int nz = cz + dz[d];
+            if (nx < 0 || nz < 0 || nx >= kMapW || nz >= kMapH) {
+                continue;
+            }
+            if (province_at_tile(world, nx, nz) != province) {
+                continue;
+            }
+            const std::size_t index = static_cast<std::size_t>(nz * kMapW + nx);
+            if (seen[index]) {
+                continue;
+            }
+            seen[index] = 1;
+            queue.push_back({nx, nz});
+        }
+    }
+    return false;
+}
+
+namespace {
+
 
 
 // A settlement label should sit on dry ground, not in a coastal cell whose
@@ -447,7 +557,11 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
         army.strength = power.starting_strength;
         army.companies = default_composition(army.strength, world.company_defs);
         army.moves_left = 1;
-        army.pos = army_spot(world, capital.id);
+        army.movement = kArmyMovementPoints;
+        int start_x = settlement_tile_x(world, capital.id);
+        int start_z = settlement_tile_z(world, capital.id);
+        find_free_tile_in_province(world, capital.id, start_x, start_z);
+        place_army_on_tile(world, army, start_x, start_z);
         assign_general(world, army);
         assign_character_traits(army);
         world.armies.push_back(std::move(army));
@@ -747,10 +861,10 @@ std::string recruit_company(World& world, int faction, int type) {
     if (faction < 0 || faction >= static_cast<int>(world.factions.size())) {
         return "There is no such power.";
     }
-    return recruit_company_at(world, world.factions[static_cast<std::size_t>(faction)].capital_province, faction, type);
+    return recruit_company_at(world, world.factions[static_cast<std::size_t>(faction)].capital_province, faction, type, -1);
 }
 
-std::string recruit_company_at(World& world, int province, int faction, int type) {
+std::string recruit_company_at(World& world, int province, int faction, int type, int army_index) {
     if (world.result != GameResult::Ongoing) {
         return "The campaign is over.";
     }
@@ -777,11 +891,17 @@ std::string recruit_company_at(World& world, int province, int faction, int type
     if (province != f.capital_province && p.barracks <= 0) {
         return "Recruitment needs a Barracks outside the capital.";
     }
-    const int army_index = find_army_in_province(world, province, faction);
-    if (army_index < 0) {
+    int target_army = army_index;
+    if (target_army < 0 || target_army >= static_cast<int>(world.armies.size()) ||
+        world.armies[static_cast<std::size_t>(target_army)].faction != faction ||
+        world.armies[static_cast<std::size_t>(target_army)].province != province ||
+        world.armies[static_cast<std::size_t>(target_army)].strength <= 0) {
+        target_army = find_army_in_province(world, province, faction);
+    }
+    if (target_army < 0) {
         return "No army is here to receive recruits.";
     }
-    Army& army = world.armies[static_cast<std::size_t>(army_index)];
+    Army& army = world.armies[static_cast<std::size_t>(target_army)];
     if (army.strength >= kMaxArmyStrength) {
         return "That army is at full strength.";
     }
@@ -847,6 +967,42 @@ std::vector<float> campaign_battle_site(const World& world, int province) {
     return heights;
 }
 
+std::vector<float> campaign_battle_site_tile(const World& world, int tile_x, int tile_z) {
+    std::vector<float> heights(static_cast<std::size_t>((kBattlefieldCells + 1) * (kBattlefieldCells + 1)), 1.15f);
+    const int province = province_at_tile(world, tile_x, tile_z);
+    if (province < 0) {
+        return heights;
+    }
+    const MapPos center = tile_center(tile_x, tile_z);
+    const float span = 10.0f;
+    float low = 1.0e9f;
+    float high = -1.0e9f;
+    for (int iz = 0; iz <= kBattlefieldCells; ++iz) {
+        for (int ix = 0; ix <= kBattlefieldCells; ++ix) {
+            const float nx = static_cast<float>(ix) / static_cast<float>(kBattlefieldCells) * 2.0f - 1.0f;
+            const float nz = static_cast<float>(iz) / static_cast<float>(kBattlefieldCells) * 2.0f - 1.0f;
+            float x = center.x + nx * span;
+            float z = center.z + nz * span;
+            int guard = 0;
+            while (province_at(world, x, z) != province && guard < 24) {
+                x = center.x + (x - center.x) * 0.84f;
+                z = center.z + (z - center.z) * 0.84f;
+                ++guard;
+            }
+            const float h = terrain_height_at(world, x, z);
+            heights[static_cast<std::size_t>(iz * (kBattlefieldCells + 1) + ix)] = h;
+            low = std::min(low, h);
+            high = std::max(high, h);
+        }
+    }
+    const float range = high - low;
+    for (float& h : heights) {
+        const float normalized = range > 0.15f ? (h - low) / range : 0.5f;
+        h = 1.15f + normalized * 1.95f;
+    }
+    return heights;
+}
+
 int river_defence_bonus(const World& world, int province) {
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return 0;
@@ -883,14 +1039,20 @@ bool can_muster(const World& world, int faction) {
     if (f.treasury < kMusterCost) {
         return false;
     }
-    const int at_capital = find_army_in_province(world, capital.id, faction);
-    if (at_capital >= 0) {
-        // Reinforce the army standing at the capital.
-        return world.armies[static_cast<std::size_t>(at_capital)].strength < kMaxArmyStrength;
+    // Reinforce a non-full army in the capital province if there is one;
+    // only raising a new army needs the field-army limit.
+    for (const Army& army : world.armies) {
+        if (army.faction == faction && army.province == capital.id && army.strength > 0 &&
+            army.strength < kMaxArmyStrength) {
+            return true;
+        }
     }
-    // The capital is free: raise a new army if the faction is under its
-    // field-army limit.
-    return living_armies(world, faction) < kMaxArmies;
+    if (living_armies(world, faction) >= kMaxArmies) {
+        return false;
+    }
+    int free_x = 0;
+    int free_z = 0;
+    return find_free_tile_in_province(world, capital.id, free_x, free_z);
 }
 
 std::string muster_army(World& world, int faction) {
@@ -899,27 +1061,33 @@ std::string muster_army(World& world, int faction) {
     }
     Faction& f = world.factions[static_cast<std::size_t>(faction)];
     const Province& capital = world.provinces[static_cast<std::size_t>(f.capital_province)];
-    const int at_capital = find_army_in_province(world, capital.id, faction);
-    if (at_capital >= 0) {
-        Army& army = world.armies[static_cast<std::size_t>(at_capital)];
-        f.treasury -= kMusterCost;
-        const int added = std::min(kMusterGain, kMaxArmyStrength - army.strength);
-        const std::array<int, 4> extra = default_composition(added, world.company_defs);
-        for (int i = 0; i < 4; ++i) {
-            army.companies[static_cast<std::size_t>(i)] += extra[static_cast<std::size_t>(i)];
+    for (Army& army : world.armies) {
+        if (army.faction == faction && army.province == capital.id && army.strength > 0 &&
+            army.strength < kMaxArmyStrength) {
+            f.treasury -= kMusterCost;
+            const int added = std::min(kMusterGain, kMaxArmyStrength - army.strength);
+            const std::array<int, 4> extra = default_composition(added, world.company_defs);
+            for (int i = 0; i < 4; ++i) {
+                army.companies[static_cast<std::size_t>(i)] += extra[static_cast<std::size_t>(i)];
+            }
+            army.strength += added;
+            evaluate_result(world);
+            return f.name + " mustered reinforcements at " + capital.name + ".";
         }
-        army.strength += added;
-        evaluate_result(world);
-        return f.name + " mustered reinforcements at " + capital.name + ".";
+    }
+    int free_x = 0;
+    int free_z = 0;
+    if (!find_free_tile_in_province(world, capital.id, free_x, free_z)) {
+        return "Muster is not available.";
     }
     Army army;
     army.faction = faction;
-    army.province = capital.id;
     army.name = next_army_name(world, faction);
     army.strength = kMusterGain;
     army.companies = default_composition(kMusterGain, world.company_defs);
     army.moves_left = 0;
-    army.pos = army_spot(world, capital.id);
+    army.movement = 0;
+    place_army_on_tile(world, army, free_x, free_z);
     assign_general(world, army);
     assign_character_traits(army);
     f.treasury -= kMusterCost;
@@ -1057,21 +1225,6 @@ std::string resolve_attack(World& world, int attacker_index, int target_province
     return message;
 }
 
-int choose_ai_target(const World& world, const Army& army) {
-    int target = -1;
-    int weakest = std::numeric_limits<int>::max();
-    for (int neighbour : adjacent_provinces(world, army.province)) {
-        if (world.provinces[static_cast<std::size_t>(neighbour)].owner == army.faction) {
-            continue;
-        }
-        const int defense = defense_strength(world, neighbour);
-        if (defense < weakest || (defense == weakest && neighbour < target)) {
-            weakest = defense;
-            target = neighbour;
-        }
-    }
-    return target;
-}
 
 }  // namespace
 
@@ -1116,6 +1269,410 @@ std::string order_army_move(World& world, int army_index, int target_province) {
     }
     army.moves_left = 0;
     return resolve_attack(world, army_index, target_province);
+}
+
+int defense_strength_at_tile(const World& world, int province, int tile_x, int tile_z) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return 0;
+    }
+    const Province& target = world.provinces[static_cast<std::size_t>(province)];
+    int strength = target.garrison;
+    const int defender = army_at_tile(world, tile_x, tile_z);
+    if (defender >= 0 && world.armies[static_cast<std::size_t>(defender)].faction == target.owner) {
+        strength += world.armies[static_cast<std::size_t>(defender)].strength;
+    }
+    return strength + walls_bonus(world, target) + river_defence_bonus(world, province);
+}
+
+std::vector<std::pair<int, int>> tile_path(const World& world, int from_x, int from_z, int to_x, int to_z,
+                                          int max_steps, int ignore_army) {
+    std::vector<std::pair<int, int>> other;
+    if (!tile_is_land(world, from_x, from_z) || !tile_is_land(world, to_x, to_z) || max_steps < 0) {
+        return other;
+    }
+    other.push_back({from_x, from_z});
+    if (from_x == to_x && from_z == to_z) {
+        return other;
+    }
+    if (max_steps == 0) {
+        return {};
+    }
+    const int cells = kMapW * kMapH;
+    std::vector<int> parent(static_cast<std::size_t>(cells), -1);
+    std::vector<int> distance(static_cast<std::size_t>(cells), -1);
+    std::vector<int> queue;
+    queue.reserve(static_cast<std::size_t>(cells));
+    const int start = from_z * kMapW + from_x;
+    const int goal = to_z * kMapW + to_x;
+    parent[static_cast<std::size_t>(start)] = start;
+    distance[static_cast<std::size_t>(start)] = 0;
+    queue.push_back(start);
+    const int dx[4] = {1, -1, 0, 0};
+    const int dz[4] = {0, 0, 1, -1};
+    std::size_t head = 0;
+    bool found = false;
+    while (head < queue.size()) {
+        const int current = queue[head++];
+        if (current == goal) {
+            found = true;
+            break;
+        }
+        const int cx = current % kMapW;
+        const int cz = current / kMapW;
+        if (distance[static_cast<std::size_t>(current)] >= max_steps) {
+            continue;
+        }
+        for (int d = 0; d < 4; ++d) {
+            const int nx = cx + dx[d];
+            const int nz = cz + dz[d];
+            if (!tile_is_land(world, nx, nz)) {
+                continue;
+            }
+            const int next = nz * kMapW + nx;
+            if (parent[static_cast<std::size_t>(next)] != -1) {
+                continue;
+            }
+            if (next != goal && army_at_tile(world, nx, nz, ignore_army) >= 0) {
+                continue;
+            }
+            // Do not route a march through an enemy settlement tile: entering
+            // it is an attack, not a free step. The destination itself may be
+            // an enemy settlement (that is how a province attack is ordered).
+            if (next != goal && ignore_army >= 0 && ignore_army < static_cast<int>(world.armies.size())) {
+                const int mover_faction = world.armies[static_cast<std::size_t>(ignore_army)].faction;
+                const int next_province = province_at_tile(world, nx, nz);
+                if (next_province >= 0 && nx == settlement_tile_x(world, next_province) &&
+                    nz == settlement_tile_z(world, next_province) &&
+                    world.provinces[static_cast<std::size_t>(next_province)].owner != mover_faction) {
+                    continue;
+                }
+            }
+            parent[static_cast<std::size_t>(next)] = current;
+            distance[static_cast<std::size_t>(next)] = distance[static_cast<std::size_t>(current)] + 1;
+            queue.push_back(next);
+        }
+    }
+    if (!found) {
+        return {};
+    }
+    std::vector<std::pair<int, int>> path;
+    int current = goal;
+    while (current != start) {
+        path.push_back({current % kMapW, current / kMapW});
+        current = parent[static_cast<std::size_t>(current)];
+    }
+    path.push_back({from_x, from_z});
+    std::reverse(path.begin(), path.end());
+    return path;
+}
+
+std::string order_army_move_to_tile(World& world, int army_index, int target_x, int target_z) {
+    if (world.result != GameResult::Ongoing) {
+        return "The campaign is over.";
+    }
+    if (army_index < 0 || army_index >= static_cast<int>(world.armies.size())) {
+        return "There is no such army.";
+    }
+    if (!tile_is_land(world, target_x, target_z)) {
+        return "Armies can only march on land tiles.";
+    }
+    Army& army = world.armies[static_cast<std::size_t>(army_index)];
+    if (army.strength <= 0) {
+        return "That army is gone.";
+    }
+    if (army.tile_x == target_x && army.tile_z == target_z) {
+        return "The army is already there.";
+    }
+    if (army.movement <= 0) {
+        return "That army has no movement left this season.";
+    }
+    const std::vector<std::pair<int, int>> path =
+        tile_path(world, army.tile_x, army.tile_z, target_x, target_z, army.movement, army_index);
+    if (path.empty()) {
+        return "That tile is out of reach this season.";
+    }
+    const int steps = static_cast<int>(path.size()) - 1;
+    const int target_province = province_at_tile(world, target_x, target_z);
+    Province& target = world.provinces[static_cast<std::size_t>(target_province)];
+    const bool enemy_settlement = target_x == settlement_tile_x(world, target_province) &&
+                                  target_z == settlement_tile_z(world, target_province) &&
+                                  target.owner != army.faction;
+    army.siege_target = -1;
+    if (enemy_settlement) {
+        army.movement = 0;
+        army.moves_left = 0;
+        return resolve_province_attack_tile(world, army_index, target_province);
+    }
+    const int other = army_at_tile(world, target_x, target_z, army_index);
+    if (other >= 0) {
+        if (world.armies[static_cast<std::size_t>(other)].faction == army.faction) {
+            return "Another army already holds that tile.";
+        }
+        army.movement = 0;
+        army.moves_left = 0;
+        return resolve_field_battle(world, army_index, other);
+    }
+    place_army_on_tile(world, army, target_x, target_z);
+    army.movement = std::max(0, army.movement - steps);
+    army.moves_left = army.movement > 0 ? 1 : 0;
+    evaluate_result(world);
+    return army.name + " marched to " + target.name + ".";
+}
+
+std::string resolve_field_battle(World& world, int attacker_index, int defender_index) {
+    if (attacker_index < 0 || attacker_index >= static_cast<int>(world.armies.size()) ||
+        defender_index < 0 || defender_index >= static_cast<int>(world.armies.size()) || attacker_index == defender_index) {
+        return "There is no such battle.";
+    }
+    Army& attacker = world.armies[static_cast<std::size_t>(attacker_index)];
+    Army& defender = world.armies[static_cast<std::size_t>(defender_index)];
+    if (attacker.strength <= 0 || defender.strength <= 0 || attacker.faction == defender.faction) {
+        return "There is no such battle.";
+    }
+    const int province_id = defender.province;
+    const int attacker_strength = attacker.strength;
+    const int defender_strength = defender.strength;
+    const float attack_roll = action_roll(world, attacker.faction * 11 + attacker.province, attacker_strength, 0xF1E1Du);
+    const float defense_roll = action_roll(world, defender.faction * 13 + defender.province, defender_strength, 0xF1E1Eu);
+    const float loss_roll = action_roll(world, attacker.faction * 3 + defender.faction, defender_strength, 0xC0FFEEu);
+    const float attack_value = static_cast<float>(attacker_strength) * (0.80f + 0.40f * attack_roll) *
+                               (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(attacker), 0, 5)));
+    const float defense_value = static_cast<float>(defender_strength) * (0.82f + 0.40f * defense_roll) *
+                                (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(defender), 0, 5)));
+    attacker.movement = 0;
+    attacker.moves_left = 0;
+    if (attack_value > defense_value) {
+        const int attacker_losses = std::clamp(
+            static_cast<int>(std::lround(static_cast<float>(defender_strength) * (0.30f + 0.20f * loss_roll))), 1,
+            std::max(1, attacker_strength - 1));
+        const int old_x = defender.tile_x;
+        const int old_z = defender.tile_z;
+        settle_companies(world, attacker, attacker_strength - attacker_losses);
+        settle_companies(world, defender, 0);
+        place_army_on_tile(world, attacker, old_x, old_z);
+        evaluate_result(world);
+        return world.factions[static_cast<std::size_t>(attacker.faction)].name + " defeated " +
+               world.factions[static_cast<std::size_t>(defender.faction)].name + "'s army at " +
+               world.provinces[static_cast<std::size_t>(province_id)].name + ".";
+    }
+    const int attacker_losses = std::clamp(
+        static_cast<int>(std::lround(static_cast<float>(attacker_strength) * (0.45f + 0.25f * loss_roll))), 1,
+        attacker_strength);
+    const int defender_losses = std::clamp(
+        static_cast<int>(std::lround(static_cast<float>(defender_strength) * (0.20f + 0.10f * loss_roll))), 0,
+        std::max(0, defender_strength - 1));
+    settle_companies(world, attacker, attacker_strength - attacker_losses);
+    settle_companies(world, defender, defender_strength - defender_losses);
+    evaluate_result(world);
+    return world.factions[static_cast<std::size_t>(attacker.faction)].name + "'s field attack on " +
+           world.factions[static_cast<std::size_t>(defender.faction)].name + "'s army was repelled.";
+}
+
+std::string resolve_province_attack_tile(World& world, int attacker_index, int target_province) {
+    if (attacker_index < 0 || attacker_index >= static_cast<int>(world.armies.size()) || target_province < 0 ||
+        target_province >= static_cast<int>(world.provinces.size())) {
+        return "There is no such attack.";
+    }
+    Army& attacker = world.armies[static_cast<std::size_t>(attacker_index)];
+    Province& target = world.provinces[static_cast<std::size_t>(target_province)];
+    if (attacker.strength <= 0 || target.owner == attacker.faction) {
+        return "There is no such attack.";
+    }
+    const int old_owner = target.owner;
+    const std::string old_owner_name =
+        world.factions[static_cast<std::size_t>(old_owner)].name;
+    const int tile_x = settlement_tile_x(world, target_province);
+    const int tile_z = settlement_tile_z(world, target_province);
+    const int defender_index = army_at_tile(world, tile_x, tile_z);
+    const int defender_army_strength = (defender_index >= 0 && world.armies[static_cast<std::size_t>(defender_index)].faction == old_owner)
+                                           ? world.armies[static_cast<std::size_t>(defender_index)].strength : 0;
+    const int defender_strength = defense_strength_at_tile(world, target_province, tile_x, tile_z);
+    const int attacker_strength = attacker.strength;
+    const int defender_command = defender_index >= 0 ? effective_command(world.armies[static_cast<std::size_t>(defender_index)]) : 0;
+    const float attack_roll = action_roll(world, attacker.faction * 7 + target_province, attacker_strength, 0xA11CEu);
+    const float defense_roll = action_roll(world, target_province * 5 + old_owner, defender_strength, 0xBEEFu);
+    const float loss_roll = action_roll(world, attacker.faction * 3 + target_province, old_owner, 0xC0FFEEu);
+    const float attack_value = static_cast<float>(attacker_strength) * (0.80f + 0.40f * attack_roll) *
+                               (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(attacker), 0, 5)));
+    const float defense_value = static_cast<float>(defender_strength) * (0.82f + 0.40f * defense_roll) *
+                                (1.0f + 0.025f * static_cast<float>(std::clamp(defender_command, 0, 5)));
+    attacker.movement = 0;
+    attacker.moves_left = 0;
+    if (attack_value > defense_value) {
+        const int attacker_losses = std::clamp(
+            static_cast<int>(std::lround(static_cast<float>(defender_strength) * (0.30f + 0.20f * loss_roll))), 1,
+            std::max(1, attacker_strength - 1));
+        settle_companies(world, attacker, attacker_strength - attacker_losses);
+        if (defender_index >= 0) {
+            settle_companies(world, world.armies[static_cast<std::size_t>(defender_index)], 0);
+        }
+        target.owner = attacker.faction;
+        target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(defender_strength) * 0.14f)));
+        place_army_on_tile(world, attacker, tile_x, tile_z);
+        refresh_faction_totals(world);
+        evaluate_result(world);
+        return world.factions[static_cast<std::size_t>(attacker.faction)].name + " took " + target.name +
+               " from " + old_owner_name + ".";
+    }
+    const int attacker_losses = std::clamp(
+        static_cast<int>(std::lround(static_cast<float>(attacker_strength) * (0.45f + 0.25f * loss_roll))), 1,
+        attacker_strength);
+    const int defender_losses = std::clamp(
+        static_cast<int>(std::lround(static_cast<float>(defender_strength) * (0.20f + 0.10f * loss_roll))), 0,
+        std::max(0, defender_strength - 1));
+    int remaining = defender_losses;
+    int new_defender_strength = -1;
+    if (defender_index >= 0) {
+        Army& defender = world.armies[static_cast<std::size_t>(defender_index)];
+        const int take = std::min(defender_army_strength, remaining);
+        new_defender_strength = defender.strength - take;
+        remaining -= take;
+    }
+    target.garrison = std::max(1, target.garrison - remaining);
+    settle_companies(world, attacker, attacker_strength - attacker_losses);
+    if (defender_index >= 0) {
+        settle_companies(world, world.armies[static_cast<std::size_t>(defender_index)], new_defender_strength);
+    }
+    evaluate_result(world);
+    std::string message = world.factions[static_cast<std::size_t>(attacker.faction)].name + "'s attack on " +
+                          target.name + " was repelled.";
+    if (attacker.strength <= 0) {
+        message += " The army was destroyed.";
+    }
+    return message;
+}
+
+std::string apply_field_battle_result(World& world, int attacker_index, int defender_index, bool attacker_won,
+                                      float attacker_survival, float defender_survival) {
+    if (attacker_index < 0 || attacker_index >= static_cast<int>(world.armies.size()) || defender_index < 0 ||
+        defender_index >= static_cast<int>(world.armies.size()) || attacker_index == defender_index) {
+        return "There is no such battle.";
+    }
+    Army& attacker = world.armies[static_cast<std::size_t>(attacker_index)];
+    Army& defender = world.armies[static_cast<std::size_t>(defender_index)];
+    if (attacker.strength <= 0 || defender.strength <= 0 || attacker.faction == defender.faction) {
+        return "There is no such battle.";
+    }
+    const int initial_attackers = attacker.strength;
+    const int initial_defenders = defender.strength;
+    const int province_id = defender.province;
+    const int target_x = defender.tile_x;
+    const int target_z = defender.tile_z;
+    attacker.movement = 0;
+    attacker.moves_left = 0;
+    if (attacker_won) {
+        settle_companies(world, defender, 0);
+        settle_companies(world, attacker, std::max(1, static_cast<int>(std::lround(
+            static_cast<float>(initial_attackers) * std::max(0.15f, attacker_survival)))));
+        place_army_on_tile(world, attacker, target_x, target_z);
+        evaluate_result(world);
+        return world.factions[static_cast<std::size_t>(attacker.faction)].name + " won the field at " +
+               world.provinces[static_cast<std::size_t>(province_id)].name + ".";
+    }
+    settle_companies(world, defender, std::max(1, static_cast<int>(std::lround(
+        static_cast<float>(initial_defenders) * std::max(0.20f, defender_survival)))));
+    settle_companies(world, attacker, std::max(0, static_cast<int>(std::lround(
+        static_cast<float>(initial_attackers) * attacker_survival))));
+    evaluate_result(world);
+    return "The field attack failed at " + world.provinces[static_cast<std::size_t>(province_id)].name + ".";
+}
+
+std::string apply_province_battle_result_tile(World& world, int army_index, int target_province, bool attacker_won,
+                                              float attacker_survival, float defender_survival) {
+    if (army_index < 0 || army_index >= static_cast<int>(world.armies.size()) || target_province < 0 ||
+        target_province >= static_cast<int>(world.provinces.size())) {
+        return "There is no such battle.";
+    }
+    Army& army = world.armies[static_cast<std::size_t>(army_index)];
+    Province& target = world.provinces[static_cast<std::size_t>(target_province)];
+    if (army.strength <= 0 || target.owner == army.faction) {
+        return "The province is already ours.";
+    }
+    const int tile_x = settlement_tile_x(world, target_province);
+    const int tile_z = settlement_tile_z(world, target_province);
+    const int defender_index = army_at_tile(world, tile_x, tile_z);
+    const int initial_attackers = army.strength;
+    const int initial_garrison = target.garrison;
+    const int old_owner = target.owner;
+    const int initial_defender_army = (defender_index >= 0 && world.armies[static_cast<std::size_t>(defender_index)].faction == old_owner)
+                                          ? world.armies[static_cast<std::size_t>(defender_index)].strength : 0;
+    army.movement = 0;
+    army.moves_left = 0;
+    army.siege_target = -1;
+    target.owner = attacker_won ? army.faction : old_owner;
+    if (attacker_won) {
+        target.owner = army.faction;
+        target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_garrison) *
+                                                                 std::max(0.10f, defender_survival))));
+        if (defender_index >= 0) {
+            settle_companies(world, world.armies[static_cast<std::size_t>(defender_index)], 0);
+        }
+        settle_companies(world, army, std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_attackers) *
+                                                                         std::max(0.15f, attacker_survival)))));
+        place_army_on_tile(world, army, tile_x, tile_z);
+        refresh_faction_totals(world);
+        evaluate_result(world);
+        return world.factions[static_cast<std::size_t>(army.faction)].name + " took " + target.name +
+               " in a hard-fought battle.";
+    }
+    if (defender_index >= 0) {
+        settle_companies(world, world.armies[static_cast<std::size_t>(defender_index)],
+                         std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_defender_army) *
+                                                                  std::max(0.20f, defender_survival)))));
+    }
+    target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_garrison) *
+                                                                std::max(0.20f, defender_survival))));
+    settle_companies(world, army, std::max(0, static_cast<int>(std::lround(static_cast<float>(initial_attackers) *
+                                                                    attacker_survival))));
+    evaluate_result(world);
+    return "The attack on " + target.name + " failed.";
+}
+
+std::string apply_defense_battle_result(World& world, int attacker_index, int target_province, bool player_won,
+                                        float attacker_survival, float defender_survival) {
+    if (attacker_index < 0 || attacker_index >= static_cast<int>(world.armies.size()) || target_province < 0 ||
+        target_province >= static_cast<int>(world.provinces.size())) {
+        return "There is no such battle.";
+    }
+    Army& attacker = world.armies[static_cast<std::size_t>(attacker_index)];
+    Province& target = world.provinces[static_cast<std::size_t>(target_province)];
+    if (attacker.strength <= 0) {
+        return "That attacking army is gone.";
+    }
+    const int tile_x = settlement_tile_x(world, target_province);
+    const int tile_z = settlement_tile_z(world, target_province);
+    const int defender_index = army_at_tile(world, tile_x, tile_z);
+    const int initial_attackers = attacker.strength;
+    const int initial_garrison = target.garrison;
+    const int initial_defender_army = (defender_index >= 0 && world.armies[static_cast<std::size_t>(defender_index)].faction == target.owner)
+                                          ? world.armies[static_cast<std::size_t>(defender_index)].strength : 0;
+    attacker.movement = 0;
+    attacker.moves_left = 0;
+    if (player_won) {
+        settle_companies(world, attacker, std::max(0, static_cast<int>(std::lround(static_cast<float>(initial_attackers) *
+                                                                             attacker_survival))));
+        if (defender_index >= 0) {
+            settle_companies(world, world.armies[static_cast<std::size_t>(defender_index)],
+                             std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_defender_army) *
+                                                                      std::max(0.20f, defender_survival)))));
+        }
+        target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_garrison) *
+                                                                    std::max(0.20f, defender_survival))));
+        evaluate_result(world);
+        return "The defense of " + target.name + " held.";
+    }
+    target.owner = attacker.faction;
+    target.garrison = std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_garrison) *
+                                                               std::max(0.10f, defender_survival))));
+    if (defender_index >= 0) {
+        settle_companies(world, world.armies[static_cast<std::size_t>(defender_index)], 0);
+    }
+    settle_companies(world, attacker, std::max(1, static_cast<int>(std::lround(static_cast<float>(initial_attackers) *
+                                                                         std::max(0.15f, attacker_survival)))));
+    place_army_on_tile(world, attacker, tile_x, tile_z);
+    refresh_faction_totals(world);
+    evaluate_result(world);
+    return target.name + " fell to " + world.factions[static_cast<std::size_t>(attacker.faction)].name + ".";
 }
 
 std::string bombard_walls(World& world, int army_index, int target_province) {
@@ -1541,8 +2098,9 @@ void advance_characters(World& world) {
     }
 }
 
-void run_ai_turn(World& world) {
+void run_ai_turn(World& world, bool defer_player_attacks) {
     world.last_events.clear();
+    world.pending_defenses.clear();
     if (world.result != GameResult::Ongoing) {
         return;
     }
@@ -1568,20 +2126,83 @@ void run_ai_turn(World& world) {
                 continue;
             }
             Army& army = world.armies[static_cast<std::size_t>(army_index)];
-            if (army.strength <= 0 || army.moves_left <= 0) {
+            if (army.strength <= 0 || army.movement <= 0) {
                 continue;
             }
-            const int target = choose_ai_target(world, army);
-            if (target < 0) {
+            // Tile AI: find the nearest enemy settlement reachable by land.
+            int target_province = -1;
+            std::vector<std::pair<int, int>> best_path;
+            for (const Province& province : world.provinces) {
+                if (province.owner == faction) {
+                    continue;
+                }
+                const int sx = settlement_tile_x(world, province.id);
+                const int sz = settlement_tile_z(world, province.id);
+                const std::vector<std::pair<int, int>> path =
+                    tile_path(world, army.tile_x, army.tile_z, sx, sz, 100000, army_index);
+                if (path.empty()) {
+                    continue;
+                }
+                if (target_province < 0 || path.size() < best_path.size()) {
+                    target_province = province.id;
+                    best_path = path;
+                }
+            }
+            if (target_province < 0 || best_path.size() < 2) {
                 continue;
             }
-            // A cautious AI: attack when the match-up is reasonable, otherwise
-            // hold its ground for a better season.
-            const int defense = defense_strength(world, target);
-            if (army.strength * 10 >= defense * 7) {
-                const std::string event = order_army_move(world, army_index, target);
-                if (!event.empty()) {
-                    world.last_events.push_back(event);
+            const int target_x = settlement_tile_x(world, target_province);
+            const int target_z = settlement_tile_z(world, target_province);
+            const int steps = static_cast<int>(best_path.size()) - 1;
+            const int defense = defense_strength_at_tile(world, target_province, target_x, target_z);
+            const bool strong_enough = army.strength * 10 >= defense * 7;
+            if (steps <= army.movement && strong_enough) {
+                if (world.provinces[static_cast<std::size_t>(target_province)].owner == world.player_faction &&
+                    defer_player_attacks) {
+                    PendingDefense pending;
+                    pending.attacker = army_index;
+                    pending.province = target_province;
+                    pending.tile_x = target_x;
+                    pending.tile_z = target_z;
+                    world.pending_defenses.push_back(pending);
+                    army.movement = 0;
+                    army.moves_left = 0;
+                    army.siege_target = -1;
+                } else {
+                    const std::string event = order_army_move_to_tile(world, army_index, target_x, target_z);
+                    if (!event.empty()) {
+                        world.last_events.push_back(event);
+                    }
+                }
+            } else {
+                int advance = std::min(army.movement, steps);
+                if (advance >= steps) {
+                    // Not strong enough to attack: stop on the approach, never
+                    // step onto the settlement tile and trigger an unintended
+                    // attack.
+                    advance = std::max(0, steps - 1);
+                }
+                // Do not stop on an enemy settlement tile while merely
+                // advancing: stepping there would trigger an unintended
+                // attack (and, against the player, bypass the defense prompt).
+                while (advance > 0) {
+                    const std::pair<int, int> candidate = best_path[static_cast<std::size_t>(advance)];
+                    const int candidate_province = province_at_tile(world, candidate.first, candidate.second);
+                    const bool enemy_settlement = candidate_province >= 0 &&
+                        candidate.first == settlement_tile_x(world, candidate_province) &&
+                        candidate.second == settlement_tile_z(world, candidate_province) &&
+                        world.provinces[static_cast<std::size_t>(candidate_province)].owner != faction;
+                    if (!enemy_settlement) {
+                        break;
+                    }
+                    --advance;
+                }
+                if (advance > 0) {
+                    const std::pair<int, int> step = best_path[static_cast<std::size_t>(advance)];
+                    const std::string event = order_army_move_to_tile(world, army_index, step.first, step.second);
+                    if (!event.empty()) {
+                        world.last_events.push_back(event);
+                    }
                 }
             }
         }
@@ -1653,6 +2274,7 @@ void end_turn(World& world) {
     advance_sieges(world);
     for (Army& army : world.armies) {
         army.moves_left = 1;
+        army.movement = kArmyMovementPoints;
     }
     world.turn += 1;
     world.season += 1;
@@ -1743,10 +2365,20 @@ std::string serialize_world(const World& world) {
             }
             companies += std::to_string(std::max(0, army.companies[static_cast<std::size_t>(i)]));
         }
+        // Keep old/legacy in-memory edits (province set directly without a
+        // tile) serialisable: if the tile no longer agrees with the province,
+        // store the province settlement tile instead.
+        int tile_x = army.tile_x;
+        int tile_z = army.tile_z;
+        if (!tile_is_land(world, tile_x, tile_z) || province_at_tile(world, tile_x, tile_z) != army.province) {
+            tile_x = settlement_tile_x(world, army.province);
+            tile_z = settlement_tile_z(world, army.province);
+        }
         out << "army " << army.faction << ' ' << army.strength << ' ' << army.province << ' ' << army.moves_left
             << ' ' << std::clamp(army.command, 1, 5) << ' ' << army.name << '|' << army.general << '|'
             << joined(army.traits) << '|' << joined(army.ancillaries) << '|' << companies << '|' << army.general_id
-            << '|' << army.siege_target << "\n";
+            << '|' << army.siege_target << '|' << tile_x << '|' << tile_z << '|' << army.movement
+            << "\n";
     }
     return out.str();
 }
@@ -1815,6 +2447,11 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         bool has_general_id = false;
         int siege_target = -1;
         bool has_siege_target = false;
+        int tile_x = -1;
+        int tile_z = -1;
+        int movement = -1;
+        bool has_tile = false;
+        bool has_movement = false;
     };
     std::vector<ArmySave> armies;
     struct CharacterSave {
@@ -2029,6 +2666,18 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
                             save.has_siege_target = save.siege_target >= 0;
                         } catch (...) {
                             save.siege_target = -1;
+                        }
+                    }
+                    if (fields.size() >= 10) {
+                        try {
+                            save.tile_x = std::stoi(fields[7]);
+                            save.tile_z = std::stoi(fields[8]);
+                            save.movement = std::stoi(fields[9]);
+                            save.has_tile = save.tile_x >= 0 && save.tile_z >= 0;
+                            save.has_movement = true;
+                        } catch (...) {
+                            save.has_tile = false;
+                            save.has_movement = false;
                         }
                     }
                 } else if (save_version == 3) {
@@ -2247,7 +2896,22 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         } else {
             army.companies = default_composition(army.strength, world.company_defs);
         }
-        army.pos = army_spot(world, save.province);
+        if (save.has_tile && tile_is_land(world, save.tile_x, save.tile_z)) {
+            if (tile_occupied(world, save.tile_x, save.tile_z)) {
+                error = "Army tile is occupied by another army.";
+                return false;
+            }
+            place_army_on_tile(world, army, save.tile_x, save.tile_z);
+        } else {
+            int init_x = settlement_tile_x(world, save.province);
+            int init_z = settlement_tile_z(world, save.province);
+            if (!find_free_tile_in_province(world, save.province, init_x, init_z)) {
+                error = "No free tile for an army in its province.";
+                return false;
+            }
+            place_army_on_tile(world, army, init_x, init_z);
+        }
+        army.movement = save.has_movement ? std::clamp(save.movement, 0, kArmyMovementPoints) : kArmyMovementPoints;
         world.armies.push_back(std::move(army));
     }
     refresh_faction_totals(world);

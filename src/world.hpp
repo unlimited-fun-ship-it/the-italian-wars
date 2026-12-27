@@ -69,10 +69,13 @@ struct Character {
 
 struct Army {
     int faction = -1;
-    int province = -1;
+    int province = -1;       // derived from tile_x/tile_z
+    int tile_x = -1;         // campaign land tile (0..kMapW-1)
+    int tile_z = -1;         // campaign land tile (0..kMapH-1)
     std::string name;
     int strength = 0;
-    int moves_left = 1;
+    int moves_left = 1;      // legacy one-province action (old API/tests)
+    int movement = 0;        // tile movement points for the tile campaign
     // A general commands the army. Command (1-5) is a morale bonus in a
     // fought battle and a small modifier in auto-resolve. Generals are army
     // commanders, not separate map pieces.
@@ -125,6 +128,10 @@ constexpr float kHeightScale = 30.0f;
 constexpr float kSeaLevel = 0.40f;
 
 constexpr int kMusterCost = 35;
+// Tile campaign: each army stands on one land tile and spends these points
+// moving across tiles. A province is a region of many tiles; several armies
+// (even from different factions) can be in it on different tiles.
+constexpr int kArmyMovementPoints = 12;
 constexpr int kMusterGain = 4;
 constexpr int kMaxBuildingLevel = 3;
 constexpr int kBuildingMarket = 0;
@@ -133,6 +140,13 @@ constexpr int kBuildingBarracks = 2;
 constexpr int kBuildingCount = kScenarioBuildingCount;
 constexpr int kMaxArmyStrength = 14;
 constexpr int kMaxArmies = 4;  // living field armies per faction
+
+struct PendingDefense {
+    int attacker = -1;
+    int province = -1;
+    int tile_x = -1;
+    int tile_z = -1;
+};
 
 enum class GameResult {
     Ongoing = 0,
@@ -157,6 +171,9 @@ struct World {
     std::vector<std::vector<int>> adjacency;
     // Messages produced by the last AI phase, for the client to display.
     std::vector<std::string> last_events;
+    // AI attacks on the player settlement queued for the player's defensive
+    // choice. Not part of the save; processed immediately after the AI phase.
+    std::vector<PendingDefense> pending_defenses;
     GameResult result = GameResult::Ongoing;
     std::string result_reason;
 
@@ -181,6 +198,35 @@ int province_at(const World& world, float x, float z);
 const std::vector<int>& adjacent_provinces(const World& world, int province);
 bool are_adjacent(const World& world, int a, int b);
 int army_at(const World& world, int province, int faction);
+// Tile campaign helpers. An army's province is derived from its tile.
+bool tile_in_bounds(int x, int z);
+bool tile_is_land(const World& world, int x, int z);
+int province_at_tile(const World& world, int x, int z);
+MapPos tile_center(int x, int z);
+int army_at_tile(const World& world, int x, int z, int ignore_army = -1);
+bool tile_occupied(const World& world, int x, int z, int ignore_army = -1);
+void place_army_on_tile(World& world, Army& army, int x, int z);
+bool find_free_tile_in_province(const World& world, int province, int& x, int& z);
+int settlement_tile_x(const World& world, int province);
+int settlement_tile_z(const World& world, int province);
+// Move across land tiles with movement points. A destination held by a
+// hostile army is a field battle; an enemy settlement tile is a province
+// attack; otherwise the army moves there (one army per tile).
+std::string order_army_move_to_tile(World& world, int army_index, int target_x, int target_z);
+// Auto-resolve a field battle between two armies on the same tile.
+std::string resolve_field_battle(World& world, int attacker_index, int defender_index);
+// Auto-resolve an AI/player province attack from the army's tile at the
+// settlement; the defender is the owner's army standing on the settlement tile.
+std::string resolve_province_attack_tile(World& world, int attacker_index, int target_province);
+int defense_strength_at_tile(const World& world, int province, int tile_x, int tile_z);
+std::string apply_field_battle_result(World& world, int attacker_index, int defender_index, bool attacker_won,
+                                      float attacker_survival, float defender_survival);
+std::string apply_province_battle_result_tile(World& world, int army_index, int target_province, bool attacker_won,
+                                              float attacker_survival, float defender_survival);
+std::string apply_defense_battle_result(World& world, int attacker_index, int target_province, bool player_won,
+                                        float attacker_survival, float defender_survival);
+std::vector<std::pair<int, int>> tile_path(const World& world, int from_x, int from_z, int to_x, int to_z,
+                                          int max_steps, int ignore_army = -1);
 int defense_strength(const World& world, int province);
 // River terrain: +1 defence in auto-resolve, +4 starting morale for the
 // defender in a fought battle. Both are 0 for a province without a river.
@@ -189,6 +235,9 @@ int river_morale_bonus(const World& world, int province);
 // 64x64 battle-site elevation grid sampled around the province's settlement
 // on target-province land only, normalised into the battle height range.
 std::vector<float> campaign_battle_site(const World& world, int province);
+// Same local site, but centred on a campaign tile (the tile where the
+// battle takes place) and kept on that province's land.
+std::vector<float> campaign_battle_site_tile(const World& world, int tile_x, int tile_z);
 
 int faction_income(const World& world, int faction);
 bool can_muster(const World& world, int faction);
@@ -214,7 +263,7 @@ int recruit_cost_at(const World& world, int province, int type);
 const char* company_name(int type);
 const char* company_name(const World& world, int type);
 std::string recruit_company(World& world, int faction, int type);
-std::string recruit_company_at(World& world, int province, int faction, int type);
+std::string recruit_company_at(World& world, int province, int faction, int type, int army_index = -1);
 
 // Move the army to an adjacent province. If the target is owned by another
 // faction, resolve an auto-battle. Returns a player-facing message; an empty
@@ -242,7 +291,7 @@ std::string apply_battle_result(World& world, int army_index, int target_provinc
 
 void evaluate_result(World& world);
 // Resolve the AI turn and collect its messages in world.last_events.
-void run_ai_turn(World& world);
+void run_ai_turn(World& world, bool defer_player_attacks = false);
 // AI phase followed by income, season advance and movement reset.
 void play_turn(World& world);
 // Income, season advance and movement reset without the AI phase.

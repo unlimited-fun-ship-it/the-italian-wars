@@ -95,6 +95,7 @@ struct BattleSetup {
     // River/battle-site morale is applied after the trait/ancillary clamp so
     // it always contributes its full value.
     int defender_site_morale_bonus = 0;
+    int attacker_site_morale_bonus = 0;
 };
 
 struct Battle {

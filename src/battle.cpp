@@ -291,7 +291,8 @@ Battle make_battle(const BattleSetup& setup) {
     const float enemy_z = -15.0f;
 
     const float attacker_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.attacker_command, 0, 5)) +
-                                        static_cast<float>(std::clamp(setup.attacker_morale_bonus, -10, 10));
+                                        static_cast<float>(std::clamp(setup.attacker_morale_bonus, -10, 10)) +
+                                        static_cast<float>(std::clamp(setup.attacker_site_morale_bonus, -10, 10));
     const float defender_morale_bonus = 3.0f * static_cast<float>(std::clamp(setup.defender_command, 0, 5)) +
                                         static_cast<float>(std::clamp(setup.defender_morale_bonus, -10, 10)) +
                                         static_cast<float>(std::clamp(setup.defender_site_morale_bonus, -10, 10));

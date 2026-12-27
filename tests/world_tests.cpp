@@ -1083,6 +1083,7 @@ int main() {
         World world = make_world(3);
         for (Army& army : world.armies) {
             army.moves_left = 0;
+            army.movement = 0;
         }
         world.factions[0].treasury = 200;
         const int france_strength = world.armies[0].strength;
@@ -1521,9 +1522,12 @@ int main() {
                     continue;
                 }
                 if (v7_line.rfind("army ", 0) == 0) {
-                    const std::size_t last_pipe = v7_line.rfind('|');
-                    if (last_pipe != std::string::npos) {
-                        v7_line.erase(last_pipe);
+                    // v7 has no tile/movement fields and no siege target.
+                    for (int extra = 0; extra < 4; ++extra) {
+                        const std::size_t last_pipe = v7_line.rfind('|');
+                        if (last_pipe != std::string::npos) {
+                            v7_line.erase(last_pipe);
+                        }
                     }
                 }
                 v7_text += v7_line + "\n";
@@ -1781,6 +1785,170 @@ int main() {
             CHECK(high <= 3.11f);
             CHECK(high - low > 0.5f);
         }
+    }
+
+    // Tile campaign: armies stand on land tiles, one per tile; a province can
+    // hold several armies (and multiple factions) on different tiles. A newly
+    // mustered army joins the capital province on a free tile.
+    {
+        World tile_world = make_world();
+        for (const Army& army : tile_world.armies) {
+            CHECK(tile_is_land(tile_world, army.tile_x, army.tile_z));
+            CHECK(province_at_tile(tile_world, army.tile_x, army.tile_z) == army.province);
+            CHECK(army.movement == kArmyMovementPoints);
+            CHECK(army_at_tile(tile_world, army.tile_x, army.tile_z) >= 0);
+        }
+        Army& first = tile_world.armies[0];
+        first.strength = kMaxArmyStrength;
+        first.companies = default_composition(kMaxArmyStrength, tile_world.company_defs);
+        tile_world.factions[0].treasury = 200;
+        CHECK(can_muster(tile_world, 0));
+        const int before = static_cast<int>(tile_world.armies.size());
+        const std::string muster_message = muster_army(tile_world, 0);
+        CHECK(!muster_message.empty());
+        CHECK(static_cast<int>(tile_world.armies.size()) == before + 1);
+        const Army& second = tile_world.armies.back();
+        CHECK(second.faction == 0);
+        CHECK(second.province == tile_world.factions[0].capital_province);
+        CHECK(second.tile_x != first.tile_x || second.tile_z != first.tile_z);
+        CHECK(tile_is_land(tile_world, second.tile_x, second.tile_z));
+
+        // A tile move spends movement points and leaves the army on the new
+        // tile; one army per tile means the occupied destination is refused.
+        Army& mover = tile_world.armies[0];
+        int target_x = -1;
+        int target_z = -1;
+        for (int dx = -1; dx <= 1 && target_x < 0; ++dx) {
+            for (int dz = -1; dz <= 1 && target_x < 0; ++dz) {
+                const int nx = mover.tile_x + dx;
+                const int nz = mover.tile_z + dz;
+                if ((dx != 0 || dz != 0) && tile_is_land(tile_world, nx, nz) &&
+                    province_at_tile(tile_world, nx, nz) == mover.province && !tile_occupied(tile_world, nx, nz)) {
+                    target_x = nx;
+                    target_z = nz;
+                }
+            }
+        }
+        CHECK(target_x >= 0 && target_z >= 0);
+        const int old_movement = mover.movement;
+        const std::string move_message = order_army_move_to_tile(tile_world, 0, target_x, target_z);
+        CHECK(!move_message.empty());
+        CHECK(mover.tile_x == target_x && mover.tile_z == target_z);
+        CHECK(mover.movement < old_movement);
+    }
+
+    // Field battle: two armies on tiles; the winner takes the defender's tile,
+    // and the province owner does not change.
+    {
+        World field_world = make_world();
+        const int victim_index = army_at(field_world, 1, field_world.provinces[1].owner);
+        Army challenger;
+        challenger.faction = 1;
+        challenger.strength = 9;
+        challenger.companies = default_composition(9, field_world.company_defs);
+        challenger.movement = 0;
+        int fx = field_world.armies[0].tile_x;
+        int fz = field_world.armies[0].tile_z;
+        bool placed = false;
+        for (int dx = -3; dx <= 3 && !placed; ++dx) {
+            for (int dz = -3; dz <= 3 && !placed; ++dz) {
+                const int nx = fx + dx;
+                const int nz = fz + dz;
+                if (tile_is_land(field_world, nx, nz) && !tile_occupied(field_world, nx, nz) &&
+                    province_at_tile(field_world, nx, nz) == field_world.armies[0].province) {
+                    place_army_on_tile(field_world, challenger, nx, nz);
+                    placed = true;
+                }
+            }
+        }
+        CHECK(placed);
+        field_world.armies.push_back(challenger);
+        const int challenger_index = static_cast<int>(field_world.armies.size()) - 1;
+        field_world.armies[static_cast<std::size_t>(challenger_index)].strength = 9;
+        field_world.armies[static_cast<std::size_t>(challenger_index)].companies =
+            default_composition(9, field_world.company_defs);
+        field_world.armies[static_cast<std::size_t>(victim_index)].strength = 1;
+        field_world.armies[static_cast<std::size_t>(victim_index)].companies =
+            default_composition(1, field_world.company_defs);
+        const int old_owner = field_world.provinces[1].owner;
+        const int victim_x = field_world.armies[static_cast<std::size_t>(victim_index)].tile_x;
+        const int victim_z = field_world.armies[static_cast<std::size_t>(victim_index)].tile_z;
+        const std::string battle_message = resolve_field_battle(field_world, challenger_index, victim_index);
+        CHECK(!battle_message.empty());
+        CHECK(field_world.armies[static_cast<std::size_t>(victim_index)].strength == 0);
+        CHECK(field_world.armies[static_cast<std::size_t>(challenger_index)].tile_x == victim_x);
+        CHECK(field_world.armies[static_cast<std::size_t>(challenger_index)].tile_z == victim_z);
+        CHECK(field_world.provinces[1].owner == old_owner);
+    }
+
+    // Muster still reinforces a depleted army at the capital when the power
+    // already has its four field armies; only raising a new army is capped.
+    {
+        World w = make_world();
+        auto living = [&w]() {
+            int count = 0;
+            for (const Army& army : w.armies) {
+                if (army.faction == 0 && army.strength > 0) {
+                    ++count;
+                }
+            }
+            return count;
+        };
+        w.armies[0].strength = 5;
+        w.armies[0].companies = default_composition(5, w.company_defs);
+        while (living() < kMaxArmies) {
+            Army extra;
+            extra.faction = 0;
+            extra.province = w.factions[0].capital_province;
+            extra.strength = kMaxArmyStrength;
+            extra.companies = default_composition(kMaxArmyStrength, w.company_defs);
+            w.armies.push_back(extra);
+        }
+        CHECK(living() == kMaxArmies);
+        CHECK(can_muster(w, 0));
+        w.factions[0].treasury = 200;
+        const std::string message = muster_army(w, 0);
+        CHECK(message.find("reinforcements") != std::string::npos);
+        CHECK(w.armies[0].strength > 5);
+    }
+
+    // Recruitment reinforces the selected army, not merely the first friendly
+    // army in the province, and the tile/movement state round-trips a save.
+    {
+        World w = make_world();
+        Army second;
+        second.faction = 0;
+        const int recruit_capital = w.factions[0].capital_province;
+        second.province = recruit_capital;
+        second.strength = 1;
+        second.companies = default_composition(1, w.company_defs);
+        int sx = 0;
+        int sz = 0;
+        CHECK(find_free_tile_in_province(w, recruit_capital, sx, sz));
+        second.movement = 7;
+        place_army_on_tile(w, second, sx, sz);
+        w.armies.push_back(second);
+        const int second_index = static_cast<int>(w.armies.size()) - 1;
+        w.armies[0].strength = kMaxArmyStrength;
+        w.armies[0].companies = default_composition(kMaxArmyStrength, w.company_defs);
+        w.factions[0].treasury = 200;
+        const std::string recruit_message = recruit_company_at(w, recruit_capital, 0, 0, second_index);
+        CHECK(recruit_message.find("recruited") != std::string::npos);
+        CHECK(w.armies[static_cast<std::size_t>(second_index)].strength == 2);
+        CHECK(w.armies[0].strength == kMaxArmyStrength);
+
+        World save_world = make_world();
+        save_world.armies[0].movement = 7;
+        const int saved_x = save_world.armies[0].tile_x;
+        const int saved_z = save_world.armies[0].tile_z;
+        World loaded;
+        std::string error;
+        CHECK(deserialize_world(serialize_world(save_world), loaded, error));
+        CHECK(error.empty());
+        CHECK(loaded.armies[0].tile_x == saved_x);
+        CHECK(loaded.armies[0].tile_z == saved_z);
+        CHECK(loaded.armies[0].movement == 7);
+        CHECK(loaded.armies[0].province == save_world.armies[0].province);
     }
 
     // Malformed saves are rejected rather than partially applied.

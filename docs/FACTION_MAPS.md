@@ -30,12 +30,15 @@ Open it with **V**, or the **FACTION MAP** button above BUILD. It shows a parchm
 
 Ownership is read when the overlay opens, so it reflects province captures after reopening.
 
+The map shows **province ownership**, not army positions. In the tile campaign (v1.24.0) armies stand on campaign land tiles, one army per tile, and several armies — even hostile ones — can be in one province on different tiles; those tiles and banners are shown on the 3D campaign map, not on this 2D faction map. See [TILE_CAMPAIGN.md](TILE_CAMPAIGN.md).
+
 ## 3. What the map reads
 
 - Province ownership comes from the scenario (start screen) or live `World.provinces` (campaign).
 - Province colours and names come from the power/province data; the settlement markers use the scenario seeds.
 - Goals use the current victory rule: hold every rival capital. If scenario-specific victory conditions are added later, the start-screen markers should read those conditions rather than hardcoded capitals.
 - The 2D map is generated from the same 160×160 Italy grid as the 3D terrain, so province shapes match the campaign.
+- Province ownership remains authoritative even when an army stands on an enemy-owned non-settlement tile; the tile campaign has no separate tile ownership.
 
 ## 4. Rivers on the 2D maps
 
@@ -50,6 +53,7 @@ The river rule effects and text lines come from the optional province `river` fi
 
 - The map is Italy, not a world map.
 - The campaign map mode is read-only: it is an overlay, not a map editor.
+- The faction map is a province-ownership view: individual army tiles, army stacks on adjacent tiles and tile-level control are not drawn on the 2D map (the 3D campaign map shows them).
 - Faction map ownership is current state, not a historical starting map.
 - At compact window widths the map is smaller and settlement labels are dense; the Start/Goal list carries the selected-power detail, and both maps omit their `Rivers:` lists (the river lines remain).
 - Rivers are fixed stylised lines, not data-driven paths; there are no river labels on the 2D maps and no bridges/ferries/crossing movement (see [RIVERS.md](RIVERS.md) for the campaign battle-site and river-band notes).

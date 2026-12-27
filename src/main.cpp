@@ -1050,21 +1050,25 @@ void pan_camera(CameraRig& rig, float dt) {
     }
 }
 
-int pick_province(const World& world, const CameraRig& rig, Vector2 mouse) {
+
+bool pick_tile(const World& world, const CameraRig& rig, Vector2 mouse, int& tile_x, int& tile_z, int& province) {
     const Ray ray = GetScreenToWorldRay(mouse, rig.camera);
     for (float distance = 0.0f; distance < 520.0f; distance += 0.35f) {
         const Vector3 point = Vector3Add(ray.position, Vector3Scale(ray.direction, distance));
         if (point.y <= terrain_height_at(world, point.x, point.z) + 0.25f) {
             if (point.x < -kMapW * 0.5f || point.x > kMapW * 0.5f || point.z < -kMapH * 0.5f || point.z > kMapH * 0.5f) {
-                return -1;
+                return false;
             }
-            return province_at(world, point.x, point.z);
+            tile_x = std::clamp(static_cast<int>(std::floor(point.x + kMapW * 0.5f)), 0, kMapW - 1);
+            tile_z = std::clamp(static_cast<int>(std::floor(point.z + kMapH * 0.5f)), 0, kMapH - 1);
+            province = province_at_tile(world, tile_x, tile_z);
+            return province >= 0;
         }
         if (point.y < -18.0f) {
             break;
         }
     }
-    return -1;
+    return false;
 }
 
 void draw_border_segment(const World& world, float x0, float z0, float x1, float z1, int province_a, int province_b, bool highlight, int selected) {
@@ -1327,6 +1331,22 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
     }
 }
 
+int army_in_province_for_ui(const World& world, int province, int selected_army, int faction = -1) {
+    if (selected_army >= 0 && selected_army < static_cast<int>(world.armies.size())) {
+        const Army& army = world.armies[static_cast<std::size_t>(selected_army)];
+        if (army.strength > 0 && army.province == province && (faction < 0 || army.faction == faction)) {
+            return selected_army;
+        }
+    }
+    for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
+        const Army& army = world.armies[static_cast<std::size_t>(i)];
+        if (army.strength > 0 && army.province == province && (faction < 0 || army.faction == faction)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 UiState layout_ui(int width, int height, int selected, const World& world, int selected_army) {
     UiState ui;
     ui.top_bar = Rectangle{0.0f, 0.0f, static_cast<float>(width), 76.0f};
@@ -1345,7 +1365,7 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
         ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 370.0f, 418.0f, 346.0f};
         if (!ui.game_over) {
             const int player = world.player_faction;
-            const int army_index = army_at(world, selected, player);
+            const int army_index = army_in_province_for_ui(world, selected, selected_army, player);
             if (army_index >= 0) {
                 ui.show_roster_button = true;
             }
@@ -1353,13 +1373,15 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
                 ui.show_army_button = true;
                 ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 246.0f, 170.0f, 32.0f};
             }
+            const bool owned_here = world.provinces[static_cast<std::size_t>(selected)].owner == player;
             const bool at_capital = selected == world.factions[static_cast<std::size_t>(player)].capital_province;
-            if (at_capital && can_muster(world, player)) {
+            if (at_capital && owned_here && can_muster(world, player)) {
                 ui.show_muster_button = true;
                 ui.muster_button = Rectangle{ui.province_panel.x + ui.province_panel.width - 20.0f - 184.0f,
                                              ui.province_panel.y + 246.0f, 184.0f, 32.0f};
             }
-            const bool can_recruit_here = at_capital || world.provinces[static_cast<std::size_t>(selected)].barracks > 0;
+            const bool can_recruit_here = owned_here &&
+                (at_capital || world.provinces[static_cast<std::size_t>(selected)].barracks > 0);
             if (can_recruit_here && army_index >= 0) {
                 ui.show_recruit_row = true;
                 const float width_each = (ui.province_panel.width - 44.0f - 18.0f) / 4.0f;
@@ -1514,19 +1536,14 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
     stat(x + 204.0f, "STATUS", province.capital ? "CAPITAL" : "PROVINCE", kSepiaGold);
 
     const Army* army = nullptr;
-    int army_index = -1;
-    for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
-        const Army& candidate = world.armies[static_cast<std::size_t>(i)];
-        if (candidate.province == province.id && candidate.strength > 0) {
-            army = &candidate;
-            army_index = i;
-            break;
-        }
+    const int army_index = army_in_province_for_ui(world, selected, selected_army);
+    if (army_index >= 0) {
+        army = &world.armies[static_cast<std::size_t>(army_index)];
     }
     if (army != nullptr) {
         const bool is_selected = army_index == selected_army;
         std::string line = (is_selected ? "Selected: " : "Army: ") + army->name + "  -  " +
-                           std::to_string(army->strength) + "  |  moves " + std::to_string(army->moves_left);
+                           std::to_string(army->strength) + "  |  moves " + std::to_string(army->movement);
         if (army->siege_target >= 0 && army->siege_target < static_cast<int>(world.provinces.size())) {
             line += "  |  Siege: " + world.provinces[static_cast<std::size_t>(army->siege_target)].name;
         }
@@ -1590,7 +1607,7 @@ void draw_controls_hint(float width, float height) {
     if (width < 1280) {
         return;
     }
-    const std::string hint = "RMB drag orbit   |   Wheel zoom   |   WASD pan   |   Click a province, then Select Army   |   B build   |   C family   |   V faction map   |   R roster   |   F5 save   |   F9 load   |   M mute";
+    const std::string hint = "Click your army tile   |   Click a destination to march / attack   |   RMB drag orbit   |   Wheel zoom   |   WASD pan   |   B build   |   C family   |   V map   |   R roster   |   F5 save   |   F9 load   |   M mute";
     const Vector2 size = measure(g_fonts.sans, hint, 12.0f, 0.4f);
     const float x = width * 0.5f - size.x * 0.5f;
     const float y = height - 28.0f;
@@ -1856,7 +1873,7 @@ void run_army_roster_overlay(const World& world, int army_index) {
                                   panel.y + 18.0f, panel_h < 600.0f ? 30.0f : 38.0f, kSand, 2.0f, 2.0f);
         const std::string subtitle = army.name + "   -   " + faction.name + "   -   " +
                                      std::to_string(army.strength * 10) + " men   -   moves " +
-                                     std::to_string(army.moves_left);
+                                     std::to_string(army.movement);
         draw_text_centered(g_fonts.sans, subtitle, static_cast<float>(width) * 0.5f, panel.y + 64.0f,
                            panel_h < 600.0f ? 15.0f : 19.0f, kAmber, 0.7f);
 
@@ -2690,8 +2707,12 @@ void run_battle_screen(Battle& battle, const BattleScreenInfo& info) {
 
 struct PendingAttack {
     bool active = false;
+    bool field = false;       // true = field battle against target_army on a tile
     int army = -1;
-    int target = -1;
+    int target = -1;          // target province (settlement attack or defender's province)
+    int target_army = -1;     // defender army (settlement defender or field defender)
+    int tile_x = -1;
+    int tile_z = -1;
 };
 
 struct AttackModalLayout {
@@ -2730,7 +2751,9 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     PlayerBattleResult result;
     Army& army = world.armies[static_cast<std::size_t>(army_index)];
     const Province& target = world.provinces[static_cast<std::size_t>(target_province)];
-    const int defender_army = army_at(world, target_province, target.owner);
+    const int target_tile_x = settlement_tile_x(world, target_province);
+    const int target_tile_z = settlement_tile_z(world, target_province);
+    const int defender_army = army_at_tile(world, target_tile_x, target_tile_z);
     BattleScreenInfo info;
     info.title = "BATTLE FOR " + target.name;
     info.attacker_name = army.name;
@@ -2749,7 +2772,7 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     BattleSetup setup;
     setup.company_defs = world.company_defs;
     setup.attacker_strength = army.strength;
-    setup.defender_strength = defense_strength(world, target_province);
+    setup.defender_strength = defense_strength_at_tile(world, target_province, target_tile_x, target_tile_z);
     setup.attacker_command = effective_command(army);
     setup.defender_command = defender_army >= 0 ? effective_command(world.armies[static_cast<std::size_t>(defender_army)]) : 0;
     setup.attacker_morale_bonus = battle_morale_bonus(army);
@@ -2757,7 +2780,7 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
         ? battle_morale_bonus(world.armies[static_cast<std::size_t>(defender_army)]) : 0;
     setup.defender_site_morale_bonus = river_morale_bonus(world, target_province);
     setup.attacker_companies = army.companies;
-    setup.site_elevation = campaign_battle_site(world, target_province);
+    setup.site_elevation = campaign_battle_site_tile(world, target_tile_x, target_tile_z);
     setup.site_river = !target.river.empty();
     setup.defender_companies = defender_army >= 0
         ? world.armies[static_cast<std::size_t>(defender_army)].companies : std::array<int, 4>{0, 0, 0, 0};
@@ -2783,10 +2806,272 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     }
     result.fought = true;
     result.won = battle.outcome == BattleOutcome::Victory;
-    result.message = apply_battle_result(world, army_index, target_province, result.won,
-                                         battle_side_survival(battle, BattleSide::Player),
-                                         battle_side_survival(battle, BattleSide::Enemy));
+    result.message = apply_province_battle_result_tile(world, army_index, target_province, result.won,
+                                                       battle_side_survival(battle, BattleSide::Player),
+                                                       battle_side_survival(battle, BattleSide::Enemy));
     return result;
+}
+
+PlayerBattleResult fight_player_field_battle(World& world, int army_index, int defender_army_index) {
+    PlayerBattleResult result;
+    if (army_index < 0 || defender_army_index < 0 || army_index >= static_cast<int>(world.armies.size()) ||
+        defender_army_index >= static_cast<int>(world.armies.size())) {
+        return result;
+    }
+    Army& army = world.armies[static_cast<std::size_t>(army_index)];
+    Army& enemy = world.armies[static_cast<std::size_t>(defender_army_index)];
+    if (army.strength <= 0 || enemy.strength <= 0) {
+        return result;
+    }
+    const Province& province = world.provinces[static_cast<std::size_t>(enemy.province)];
+    const int tile_x = enemy.tile_x;
+    const int tile_z = enemy.tile_z;
+    BattleScreenInfo info;
+    info.title = "FIELD BATTLE IN " + province.name;
+    info.attacker_name = army.name;
+    info.defender_name = enemy.name;
+    info.attacker_general = army.general;
+    info.defender_general = enemy.general;
+    info.attacker_faction = world.factions[static_cast<std::size_t>(army.faction)].name;
+    info.defender_faction = world.factions[static_cast<std::size_t>(enemy.faction)].name;
+    info.attacker_color = to_color(world.factions[static_cast<std::size_t>(army.faction)].color);
+    info.defender_color = to_color(world.factions[static_cast<std::size_t>(enemy.faction)].color);
+    info.attacker_faction_id = army.faction;
+    info.defender_faction_id = enemy.faction;
+
+    BattleSetup setup;
+    setup.company_defs = world.company_defs;
+    setup.attacker_strength = army.strength;
+    setup.defender_strength = enemy.strength;
+    setup.attacker_command = effective_command(army);
+    setup.defender_command = effective_command(enemy);
+    setup.attacker_morale_bonus = battle_morale_bonus(army);
+    setup.defender_morale_bonus = battle_morale_bonus(enemy);
+    setup.attacker_companies = army.companies;
+    setup.defender_companies = enemy.companies;
+    setup.site_elevation = campaign_battle_site_tile(world, tile_x, tile_z);
+    setup.site_river = !province.river.empty();
+    setup.defender_site_morale_bonus = river_morale_bonus(world, enemy.province);
+    const std::array<int, 4> river_companies =
+        default_composition(river_defence_bonus(world, enemy.province), world.company_defs);
+    for (int i = 0; i < kCompanyCount; ++i) {
+        setup.defender_companies[static_cast<std::size_t>(i)] += river_companies[static_cast<std::size_t>(i)];
+    }
+    setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
+                                           enemy.province * 101 + army_index * 7 + enemy.province * 3 + tile_x * 5 +
+                                           tile_z * 7);
+    Battle battle = make_battle(setup);
+    run_battle_screen(battle, info);
+    if (battle.outcome == BattleOutcome::Ongoing) {
+        return result;
+    }
+    result.fought = true;
+    result.won = battle.outcome == BattleOutcome::Victory;
+    result.message = apply_field_battle_result(world, army_index, defender_army_index, result.won,
+                                               battle_side_survival(battle, BattleSide::Player),
+                                               battle_side_survival(battle, BattleSide::Enemy));
+    return result;
+}
+
+PlayerBattleResult fight_defense_battle(World& world, int attacker_index, int target_province) {
+    PlayerBattleResult result;
+    if (attacker_index < 0 || attacker_index >= static_cast<int>(world.armies.size()) || target_province < 0 ||
+        target_province >= static_cast<int>(world.provinces.size())) {
+        return result;
+    }
+    Army& enemy = world.armies[static_cast<std::size_t>(attacker_index)];
+    Province& province = world.provinces[static_cast<std::size_t>(target_province)];
+    const int tile_x = settlement_tile_x(world, target_province);
+    const int tile_z = settlement_tile_z(world, target_province);
+    const int defender_index = army_at_tile(world, tile_x, tile_z);
+    if (enemy.strength <= 0 || province.owner != world.player_faction) {
+        return result;
+    }
+    const Army* defender = (defender_index >= 0 && world.armies[static_cast<std::size_t>(defender_index)].faction == province.owner)
+                               ? &world.armies[static_cast<std::size_t>(defender_index)] : nullptr;
+    BattleScreenInfo info;
+    info.title = "DEFENSE OF " + province.name;
+    info.attacker_name = defender != nullptr ? defender->name : "Garrison of " + province.settlement;
+    info.defender_name = enemy.name;
+    info.attacker_general = defender != nullptr ? defender->general : "the garrison";
+    info.defender_general = enemy.general;
+    info.attacker_faction = world.factions[static_cast<std::size_t>(province.owner)].name;
+    info.defender_faction = world.factions[static_cast<std::size_t>(enemy.faction)].name;
+    info.attacker_color = to_color(world.factions[static_cast<std::size_t>(province.owner)].color);
+    info.defender_color = to_color(world.factions[static_cast<std::size_t>(enemy.faction)].color);
+    info.attacker_faction_id = province.owner;
+    info.defender_faction_id = enemy.faction;
+
+    BattleSetup setup;
+    setup.company_defs = world.company_defs;
+    setup.attacker_strength = defense_strength_at_tile(world, target_province, tile_x, tile_z);
+    setup.attacker_companies = defender != nullptr ? defender->companies : std::array<int, 4>{0, 0, 0, 0};
+    const std::array<int, 4> garrison_companies = default_composition(province.garrison, world.company_defs);
+    const std::array<int, 4> wall_companies = default_composition(walls_bonus(world, province), world.company_defs);
+    const std::array<int, 4> river_companies =
+        default_composition(river_defence_bonus(world, target_province), world.company_defs);
+    for (int i = 0; i < kCompanyCount; ++i) {
+        setup.attacker_companies[static_cast<std::size_t>(i)] +=
+            garrison_companies[static_cast<std::size_t>(i)] + wall_companies[static_cast<std::size_t>(i)] +
+            river_companies[static_cast<std::size_t>(i)];
+    }
+    setup.defender_strength = enemy.strength;
+    setup.defender_companies = enemy.companies;
+    setup.attacker_command = defender != nullptr ? effective_command(*defender) : 0;
+    setup.defender_command = effective_command(enemy);
+    setup.attacker_morale_bonus = defender != nullptr ? battle_morale_bonus(*defender) : 0;
+    setup.defender_morale_bonus = battle_morale_bonus(enemy);
+    setup.attacker_site_morale_bonus = river_morale_bonus(world, target_province);
+    setup.site_elevation = campaign_battle_site_tile(world, tile_x, tile_z);
+    setup.site_river = !province.river.empty();
+    setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
+                                           target_province * 101 + attacker_index * 7 + enemy.strength * 13);
+    Battle battle = make_battle(setup);
+    run_battle_screen(battle, info);
+    if (battle.outcome == BattleOutcome::Ongoing) {
+        return result;
+    }
+    result.fought = true;
+    result.won = battle.outcome == BattleOutcome::Victory;
+    result.message = apply_defense_battle_result(world, attacker_index, target_province, result.won,
+                                                 battle_side_survival(battle, BattleSide::Enemy),
+                                                 battle_side_survival(battle, BattleSide::Player));
+    return result;
+}
+
+bool run_defense_prompt(const World& world, const PendingDefense& pending, bool& chose_fight) {
+    const Province& target = world.provinces[static_cast<std::size_t>(pending.province)];
+    const Army& enemy = world.armies[static_cast<std::size_t>(pending.attacker)];
+    const int tile_x = settlement_tile_x(world, pending.province);
+    const int tile_z = settlement_tile_z(world, pending.province);
+    const int defender_index = army_at_tile(world, tile_x, tile_z);
+    const Army* defender = (defender_index >= 0 && world.armies[static_cast<std::size_t>(defender_index)].faction == target.owner)
+                               ? &world.armies[static_cast<std::size_t>(defender_index)] : nullptr;
+    bool first_frame = true;
+    while (!WindowShouldClose()) {
+        update_audio();
+        if (!first_frame) {
+            if (IsKeyPressed(KEY_F)) {
+                chose_fight = true;
+                return true;
+            }
+            if (IsKeyPressed(KEY_A)) {
+                chose_fight = false;
+                return true;
+            }
+        }
+        const int width = GetScreenWidth();
+        const int height = GetScreenHeight();
+        const Vector2 mouse = GetMousePosition();
+        const AttackModalLayout layout = attack_modal_layout(width, height, false);
+        if (!first_frame && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+            if (point_in(layout.fight, mouse)) {
+                chose_fight = true;
+                play_click();
+                return true;
+            }
+            if (point_in(layout.auto_resolve, mouse)) {
+                chose_fight = false;
+                play_click();
+                return true;
+            }
+        }
+        BeginDrawing();
+        ClearBackground(Color{7, 13, 15, 255});
+        DrawRectangle(0, 0, width, height, Color{4, 7, 8, 190});
+        const Rectangle panel{static_cast<float>(width) * 0.5f - 410.0f, static_cast<float>(height) * 0.5f - 185.0f,
+                              820.0f, 370.0f};
+        draw_wood_panel(panel, kOldGold, true, 56.0f, 0.24f);
+        DrawRectangle(panel.x + 24.0f, panel.y + 3.0f, panel.width - 48.0f, 2.0f, kAmberBright);
+        draw_text_centered(g_fonts.sans_bold, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, panel.y + 23.0f,
+                           15.0f, kSandDim, 2.4f);
+        const std::string title = "DEFENSE OF " + target.name;
+        draw_text_centered_shadow(g_fonts.display, title, static_cast<float>(width) * 0.5f, panel.y + 52.0f, 42.0f,
+                                  kSand, 1.6f, 2.0f);
+        draw_ornamental_divider(static_cast<float>(width) * 0.5f, panel.y + 106.0f, 460.0f);
+        const std::string defender_name = defender != nullptr ? defender->name : "Garrison of " + target.settlement;
+        const std::string armies_line = enemy.name + "  (" + std::to_string(enemy.strength) + ")   vs   " +
+                                        defender_name + "  (" +
+                                        std::to_string(defense_strength_at_tile(world, pending.province, tile_x, tile_z)) +
+                                        ")";
+        draw_text_centered(g_fonts.sans, armies_line, static_cast<float>(width) * 0.5f, panel.y + 124.0f, 18.0f,
+                           kSand, 0.3f);
+        const std::string defender_general = defender != nullptr
+            ? defender->general + " (Command " + std::to_string(effective_command(*defender)) + ")"
+            : std::string("no commander (Command 0)");
+        const std::string generals_line = enemy.general + " (Command " + std::to_string(effective_command(enemy)) +
+                                          ")   attacks   " + defender_general;
+        draw_text_centered(g_fonts.sans, generals_line, static_cast<float>(width) * 0.5f, panel.y + 148.0f,
+                           fit_text_size(g_fonts.sans, generals_line, 15.0f, panel.width - 260.0f, 0.3f, 10.0f),
+                           kAmber, 0.3f);
+        const Character* enemy_character = character_by_id(world, enemy.general_id);
+        const Character* defender_character = defender != nullptr ? character_by_id(world, defender->general_id) : nullptr;
+        if (enemy_character != nullptr) {
+            draw_character_portrait(*enemy_character, Rectangle{panel.x + 42.0f, panel.y + 108.0f, 66.0f, 84.0f},
+                                    Fade(to_color(world.factions[static_cast<std::size_t>(enemy.faction)].color), 0.85f));
+        }
+        if (defender_character != nullptr) {
+            draw_character_portrait(*defender_character,
+                                    Rectangle{panel.x + panel.width - 108.0f, panel.y + 108.0f, 66.0f, 84.0f},
+                                    Fade(to_color(world.factions[static_cast<std::size_t>(target.owner)].color), 0.85f));
+        }
+        draw_text_centered(g_fonts.sans, "The enemy is attacking this settlement. Fight the field or let the captains settle it.",
+                           static_cast<float>(width) * 0.5f, panel.y + 168.0f, 14.0f, kSandDim, 0.2f);
+        draw_text_centered(g_fonts.sans_bold, "A 3D BATTLE TAKES A FEW MINUTES AND YOUR ORDERS MATTER.",
+                           static_cast<float>(width) * 0.5f, panel.y + 190.0f, 14.0f, kAmber, 1.0f);
+        if (!target.river.empty()) {
+            const std::string river_text = "River " + target.river +
+                                           ": +1 defence in auto-resolve; +1 defender company and +4 morale in battle";
+            draw_text_centered(g_fonts.sans_bold, river_text, static_cast<float>(width) * 0.5f, panel.y + 210.0f,
+                               fit_text_size(g_fonts.sans_bold, river_text, 13.0f, panel.width - 80.0f, 0.4f, 9.5f),
+                               Color{126, 188, 204, 255}, 0.4f);
+        }
+        draw_action_button(layout.fight, "FIGHT BATTLE", point_in(layout.fight, mouse), true);
+        draw_action_button(layout.auto_resolve, "AUTO-RESOLVE", point_in(layout.auto_resolve, mouse), false);
+        draw_text_centered(g_fonts.sans, "F  fight   |   A  auto-resolve", static_cast<float>(width) * 0.5f,
+                           panel.y + 370.0f - 28.0f, 14.0f, kSandDim, 0.3f);
+        EndDrawing();
+        first_frame = false;
+    }
+    return false;
+}
+
+std::string run_defense_phase(World& world) {
+    std::string last_message;
+    const std::vector<PendingDefense> pending = world.pending_defenses;
+    for (const PendingDefense& defense : pending) {
+        if (defense.attacker < 0 || defense.attacker >= static_cast<int>(world.armies.size()) ||
+            defense.province < 0 || defense.province >= static_cast<int>(world.provinces.size())) {
+            continue;
+        }
+        if (world.armies[static_cast<std::size_t>(defense.attacker)].strength <= 0 ||
+            world.provinces[static_cast<std::size_t>(defense.province)].owner != world.player_faction) {
+            continue;
+        }
+        bool fight = false;
+        if (!run_defense_prompt(world, defense, fight)) {
+            break;
+        }
+        std::string message;
+        if (fight) {
+            const PlayerBattleResult result = fight_defense_battle(world, defense.attacker, defense.province);
+            if (!result.fought) {
+                continue;
+            }
+            message = result.message;
+        } else {
+            message = resolve_province_attack_tile(world, defense.attacker, defense.province);
+        }
+        if (!message.empty()) {
+            world.last_events.push_back(message);
+            last_message = message;
+        }
+        if (world.result != GameResult::Ongoing) {
+            break;
+        }
+    }
+    world.pending_defenses.clear();
+    return last_message;
 }
 
 void draw_attack_modal(const World& world, const PendingAttack& pending, const AttackModalLayout& layout, Vector2 mouse) {
@@ -2797,10 +3082,16 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
     const int height = GetScreenHeight();
     const Army& army = world.armies[static_cast<std::size_t>(pending.army)];
     const Province& target = world.provinces[static_cast<std::size_t>(pending.target)];
-    const int defender_army = army_at(world, pending.target, target.owner);
+    int defender_army = pending.target_army;
+    if (defender_army < 0 || defender_army >= static_cast<int>(world.armies.size()) || world.armies[static_cast<std::size_t>(defender_army)].strength <= 0) {
+        defender_army = pending.field ? -1 : army_at_tile(world, pending.tile_x, pending.tile_z);
+    }
     const std::string defender_name = defender_army >= 0 ? world.armies[static_cast<std::size_t>(defender_army)].name
-                                                        : "Garrison of " + target.settlement;
-    const bool can_bombard = layout.can_bombard;
+                                                        : (pending.field ? std::string("No defender") : "Garrison of " + target.settlement);
+    const bool can_bombard = layout.can_bombard && !pending.field;
+    const int target_defence = pending.field
+        ? (defender_army >= 0 ? world.armies[static_cast<std::size_t>(defender_army)].strength : 0)
+        : defense_strength_at_tile(world, pending.target, pending.tile_x, pending.tile_z);
 
     DrawRectangle(0, 0, width, height, Color{4, 7, 8, 190});
     const float panel_h = can_bombard ? 480.0f : 370.0f;
@@ -2809,11 +3100,14 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
     draw_wood_panel(panel, kOldGold, true, 56.0f, 0.24f);
     DrawRectangle(panel.x + 24.0f, panel.y + 3.0f, panel.width - 48.0f, 2.0f, kAmberBright);
     draw_text_centered(g_fonts.sans_bold, "THE ITALIAN WARS", static_cast<float>(width) * 0.5f, panel.y + 23.0f, 15.0f, kSandDim, 2.4f);
-    draw_text_centered_shadow(g_fonts.display, (can_bombard ? "SIEGE OF " : "BATTLE FOR ") + target.name,
+    const std::string battle_title = (pending.field ? std::string("FIELD BATTLE IN ")
+                                                     : std::string(can_bombard ? "SIEGE OF " : "BATTLE FOR ")) +
+                                     target.name;
+    draw_text_centered_shadow(g_fonts.display, battle_title,
                               static_cast<float>(width) * 0.5f, panel.y + 52.0f, 42.0f, kSand, 1.6f, 2.0f);
     draw_ornamental_divider(static_cast<float>(width) * 0.5f, panel.y + 106.0f, 460.0f);
     const std::string armies_line = army.name + "  (" + std::to_string(army.strength) + ")   vs   " +
-                                    defender_name + "  (" + std::to_string(defense_strength(world, pending.target)) + ")";
+                                    defender_name + "  (" + std::to_string(target_defence) + ")";
     draw_text_centered(g_fonts.sans, armies_line, static_cast<float>(width) * 0.5f, panel.y + 124.0f, 18.0f, kSand, 0.3f);
     const std::string defender_general = defender_army >= 0
         ? world.armies[static_cast<std::size_t>(defender_army)].general + " (Command " +
@@ -2847,20 +3141,23 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
         draw_text_centered(g_fonts.sans, "Bombard: spend the move to lower the walls now.  Besiege: invest and reduce them each season.",
                            static_cast<float>(width) * 0.5f, panel.y + 210.0f, 13.0f, kSandDim, 0.2f);
     } else {
-        draw_text_centered(g_fonts.sans, "Fight the companies in real time, or let the captains settle it.",
+        draw_text_centered(g_fonts.sans,
+                           pending.field ? "Fight the companies on the field, or let the captains settle it."
+                                         : "Fight the companies in real time, or let the captains settle it.",
                            static_cast<float>(width) * 0.5f, panel.y + 168.0f, 14.0f, kSandDim, 0.2f);
         draw_text_centered(g_fonts.sans_bold, "A 3D BATTLE TAKES A FEW MINUTES AND YOUR ORDERS MATTER.",
                            static_cast<float>(width) * 0.5f, panel.y + 190.0f, 14.0f, kAmber, 1.0f);
     }
     if (!target.river.empty()) {
-        const std::string river_text = "River " + target.river +
-                                       ": +1 defence in auto-resolve; +1 defender company and +4 morale in battle";
+        const std::string river_text = pending.field
+            ? "River " + target.river + ": +1 defender company and +4 morale in a fought battle"
+            : "River " + target.river + ": +1 defence in auto-resolve; +1 defender company and +4 morale in battle";
         draw_text_centered(g_fonts.sans_bold, river_text, static_cast<float>(width) * 0.5f,
                            panel.y + (can_bombard ? 232.0f : 210.0f),
                            fit_text_size(g_fonts.sans_bold, river_text, 13.0f, panel.width - 80.0f, 0.4f, 9.5f),
                            Color{126, 188, 204, 255}, 0.4f);
     }
-    draw_action_button(layout.fight, "STORM / FIGHT", point_in(layout.fight, mouse), true);
+    draw_action_button(layout.fight, pending.field ? "FIGHT BATTLE" : "STORM / FIGHT", point_in(layout.fight, mouse), true);
     draw_action_button(layout.auto_resolve, "AUTO-RESOLVE", point_in(layout.auto_resolve, mouse), false);
     if (can_bombard) {
         draw_action_button(layout.bombard, "BOMBARD WALLS", point_in(layout.bombard, mouse), false);
@@ -3681,7 +3978,7 @@ int main(int argc, char** argv) {
         const UiState ui = layout_ui(width, height, selected, world, selected_army);
         const bool over_ui = pointer_over_ui(ui, mouse);
         const bool game_over = world.result != GameResult::Ongoing;
-        const bool can_bombard_target = pending.active && pending.target >= 0 &&
+        const bool can_bombard_target = pending.active && !pending.field && pending.target >= 0 &&
             pending.target < static_cast<int>(world.provinces.size()) &&
             world.provinces[static_cast<std::size_t>(pending.target)].walls > 0;
         const AttackModalLayout attack_layout = attack_modal_layout(width, height, can_bombard_target);
@@ -3706,9 +4003,9 @@ int main(int argc, char** argv) {
         std::vector<int> reachable;
         if (!game_over && selected_army >= 0) {
             const Army& army = world.armies[static_cast<std::size_t>(selected_army)];
-            if (army.moves_left > 0) {
-                reachable = world.adjacency[static_cast<std::size_t>(army.province)];
-            }
+            // Tile movement is not the legacy province adjacency; do not
+            // claim a province is reachable from the old graph.
+            reachable.clear();
         }
 
         update_camera(rig);
@@ -3718,12 +4015,16 @@ int main(int argc, char** argv) {
                 auto resolve_pending_attack = [&](bool fight_now) {
                     const int army_index = pending.army;
                     const int target = pending.target;
+                    const int target_army = pending.target_army;
+                    const bool field = pending.field;
                     pending.active = false;
                     if (army_index < 0 || target < 0) {
                         return;
                     }
                     if (fight_now) {
-                        const PlayerBattleResult result = fight_player_battle(world, army_index, target);
+                        const PlayerBattleResult result =
+                            field ? fight_player_field_battle(world, army_index, target_army)
+                                  : fight_player_battle(world, army_index, target);
                         if (!result.fought) {
                             toast_text = "The battle was not fought.";
                             toast_timer = 3.0f;
@@ -3740,17 +4041,15 @@ int main(int argc, char** argv) {
                         }
                     } else {
                         Army& army = world.armies[static_cast<std::size_t>(army_index)];
-                        const int moves_before = army.moves_left;
-                        const std::string message = order_army_move(world, army_index, target);
+                        const std::string message = field ? resolve_field_battle(world, army_index, target_army)
+                                                         : resolve_province_attack_tile(world, army_index, target);
                         if (!message.empty()) {
                             toast_text = message;
                             toast_timer = 4.0f;
                         }
-                        if (army.moves_left < moves_before) {
-                            selected = world.provinces[static_cast<std::size_t>(target)].owner == army.faction
-                                           ? target
-                                           : (army.strength > 0 ? army.province : target);
-                        }
+                        selected = world.provinces[static_cast<std::size_t>(target)].owner == army.faction
+                                       ? target
+                                       : (army.strength > 0 ? army.province : target);
                     }
                     selected_army = -1;
                     if (world.result != GameResult::Ongoing) {
@@ -3853,7 +4152,7 @@ int main(int argc, char** argv) {
                     run_faction_map_overlay(world, scenario);
                 }
                 if (IsKeyPressed(KEY_R)) {
-                    const int roster_army = army_at(world, selected, world.player_faction);
+                    const int roster_army = army_in_province_for_ui(world, selected, selected_army, world.player_faction);
                     if (roster_army >= 0) {
                         run_army_roster_overlay(world, roster_army);
                     } else {
@@ -3920,34 +4219,40 @@ int main(int argc, char** argv) {
                     run_faction_map_overlay(world, scenario);
                 } else if (ui.show_roster_button && point_in(ui.roster_button, mouse)) {
                     play_click();
-                    const int roster_army = army_at(world, selected, world.player_faction);
+                    const int roster_army = army_in_province_for_ui(world, selected, selected_army, world.player_faction);
                     if (roster_army >= 0) {
                         run_army_roster_overlay(world, roster_army);
                     }
                 } else if (point_in(ui.end_turn, mouse)) {
                     play_click();
                     const int income = world.factions[static_cast<std::size_t>(world.player_faction)].income;
-                    play_turn(world);
+                    run_ai_turn(world, true);
+                    const std::string defense_message = run_defense_phase(world);
+                    end_turn(world);
                     if (!script_engine.run_turn_end(world, script_error)) {
                         std::fprintf(stderr, "SCRIPT: %s\n", script_error.c_str());
                     }
                     selected_army = -1;
                     if (world.result == GameResult::Ongoing) {
-                        if (!world.last_events.empty()) {
+                        if (!defense_message.empty()) {
+                            toast_text = defense_message;
+                            toast_timer = 4.5f;
+                        } else if (!world.last_events.empty()) {
                             toast_text = world.last_events.back();
                             if (world.last_events.size() > 1) {
                                 toast_text += "  (+" + std::to_string(world.last_events.size() - 1) + " more)";
                             }
+                            toast_timer = 4.0f;
                         } else {
                             toast_text = "A quiet season  -  +" + std::to_string(income) + " gold";
+                            toast_timer = 4.0f;
                         }
-                        toast_timer = 4.0f;
                     } else {
                         toast_timer = 0.0f;
                     }
                 } else if (ui.show_army_button && point_in(ui.army_button, mouse)) {
                     play_click();
-                    const int index = army_at(world, selected, world.player_faction);
+                    const int index = army_in_province_for_ui(world, selected, selected_army, world.player_faction);
                     if (index >= 0) {
                         selected_army = index;
                         selected = world.armies[static_cast<std::size_t>(index)].province;
@@ -3972,7 +4277,8 @@ int main(int argc, char** argv) {
                     play_click();
                     for (int i = 0; i < kCompanyCount; ++i) {
                         if (point_in(ui.recruit_buttons[i], mouse)) {
-                            const std::string message = recruit_company_at(world, selected, world.player_faction, i);
+                            const std::string message =
+                                recruit_company_at(world, selected, world.player_faction, i, selected_army);
                             if (!message.empty()) {
                                 toast_text = message;
                                 toast_timer = 3.0f;
@@ -3983,39 +4289,90 @@ int main(int argc, char** argv) {
                 } else if (over_ui) {
                     // Consumed by the interface.
                 } else {
-                    const int clicked = pick_province(world, rig, mouse);
-                    if (selected_army >= 0) {
-                        if (clicked < 0) {
-                            selected_army = -1;
-                            selected = -1;
-                        } else {
+                    int clicked_x = 0;
+                    int clicked_z = 0;
+                    int clicked = -1;
+                    if (pick_tile(world, rig, mouse, clicked_x, clicked_z, clicked)) {
+                        if (selected_army >= 0) {
                             Army& army = world.armies[static_cast<std::size_t>(selected_army)];
-                            const Province& target = world.provinces[static_cast<std::size_t>(clicked)];
-                            const bool player_attack = target.owner != army.faction && army.moves_left > 0 &&
-                                                       are_adjacent(world, army.province, clicked);
-                            if (player_attack) {
-                                pending.active = true;
-                                pending.army = selected_army;
-                                pending.target = clicked;
-                                toast_timer = 0.0f;
+                            if (army.tile_x == clicked_x && army.tile_z == clicked_z) {
+                                selected_army = -1;
+                                selected = clicked;
                             } else {
-                                const int moves_before = army.moves_left;
-                                const std::string message = order_army_move(world, selected_army, clicked);
-                                if (!message.empty()) {
-                                    toast_text = message;
-                                    toast_timer = 3.4f;
-                                }
-                                if (army.moves_left < moves_before) {
+                                const int own_here = army_at_tile(world, clicked_x, clicked_z);
+                                if (own_here >= 0 && world.armies[static_cast<std::size_t>(own_here)].faction ==
+                                                         world.player_faction) {
+                                    selected_army = own_here;
                                     selected = clicked;
-                                    selected_army = -1;
+                                } else {
+                                    const std::vector<std::pair<int, int>> path =
+                                        tile_path(world, army.tile_x, army.tile_z, clicked_x, clicked_z, army.movement,
+                                                  selected_army);
+                                    if (path.empty()) {
+                                        toast_text = "That tile is out of reach this season.";
+                                        toast_timer = 3.0f;
+                                    } else {
+                                        const Province& target = world.provinces[static_cast<std::size_t>(clicked)];
+                                        const int other = army_at_tile(world, clicked_x, clicked_z, selected_army);
+                                        const bool enemy_settlement =
+                                            clicked_x == settlement_tile_x(world, clicked) &&
+                                            clicked_z == settlement_tile_z(world, clicked) &&
+                                            target.owner != army.faction;
+                                        if (enemy_settlement) {
+                                            pending.active = true;
+                                            pending.field = false;
+                                            pending.army = selected_army;
+                                            pending.target = clicked;
+                                            pending.target_army = other;
+                                            pending.tile_x = clicked_x;
+                                            pending.tile_z = clicked_z;
+                                            toast_timer = 0.0f;
+                                        } else if (other >= 0 &&
+                                                   world.armies[static_cast<std::size_t>(other)].faction !=
+                                                       army.faction) {
+                                            pending.active = true;
+                                            pending.field = true;
+                                            pending.army = selected_army;
+                                            pending.target = clicked;
+                                            pending.target_army = other;
+                                            pending.tile_x = clicked_x;
+                                            pending.tile_z = clicked_z;
+                                            toast_timer = 0.0f;
+                                        } else if (other >= 0) {
+                                            toast_text = "Another army already holds that tile.";
+                                            toast_timer = 3.0f;
+                                        } else {
+                                            const std::string message = order_army_move_to_tile(
+                                                world, selected_army, clicked_x, clicked_z);
+                                            if (!message.empty()) {
+                                                toast_text = message;
+                                                toast_timer = 3.4f;
+                                            }
+                                            const Army& moved = world.armies[static_cast<std::size_t>(selected_army)];
+                                            selected = moved.province;
+                                            if (moved.movement <= 0 || moved.strength <= 0) {
+                                                selected_army = -1;
+                                            }
+                                            if (world.result != GameResult::Ongoing) {
+                                                selected_army = -1;
+                                            }
+                                        }
+                                    }
                                 }
-                                if (world.result != GameResult::Ongoing) {
-                                    selected_army = -1;
-                                }
+                            }
+                        } else {
+                            const int own_here = army_at_tile(world, clicked_x, clicked_z);
+                            if (own_here >= 0 && world.armies[static_cast<std::size_t>(own_here)].faction ==
+                                                     world.player_faction) {
+                                selected_army = own_here;
+                                selected = clicked;
+                            } else {
+                                selected = clicked;
+                                selected_army = -1;
                             }
                         }
                     } else {
-                        selected = clicked;
+                        selected = -1;
                         selected_army = -1;
                     }
                 }
@@ -4071,8 +4428,8 @@ int main(int argc, char** argv) {
                 draw_toast(toast_text, std::clamp(toast_timer / 0.8f, 0.0f, 1.0f));
             } else if (selected_army >= 0) {
                 const Army& army = world.armies[static_cast<std::size_t>(selected_army)];
-                const std::string hint = army.moves_left > 0
-                    ? army.name + " selected  -  click an adjacent province to march"
+                const std::string hint = army.movement > 0
+                    ? army.name + " selected  -  click a tile to march or attack"
                     : army.name + " has already marched this season";
                 draw_toast(hint, 1.0f);
             }
