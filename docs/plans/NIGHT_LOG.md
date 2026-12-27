@@ -2,6 +2,16 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — AI siege use (v1.27.0, branch `night/ai-sieges`)
+
+- Continued autonomously. AI armies adjacent to a walled enemy settlement they cannot assault now invest it (`begin_siege`) instead of stopping, spending remaining movement and pushing the "invested" event. AI still never bombards.
+- **Blocking-defender fix (review):** first version invested even when the player's army stood on the settlement; with Walls/garrison gone the AI waited forever (review P1). Now the AI also requires either no blocking owner army on the settlement tile or `army.strength*10 >= (defense_strength_at_tile - walls_bonus)*7` (can beat it once Walls fall); otherwise it stops/waits without an active siege. AI field/attack targeting unchanged. AI-vs-AI sieges can surrender; AI investments do not prompt DEFENSE OF.
+- **Warning:** End Turn toast now prefers the latest siege event (" invested ", " surrendered ", " siege of ") over ordinary construction/character events and appends it to a defense summary if both occur (review P3).
+- **Tests:** AI siege success against a non-capital Papal province (Walls 2, garrison 2, no defender; Venetian strength 3 invests, "invested" event present; iterated `run_ai_turn`/`advance_sieges` reaches Venetian ownership within 10 turns); defended France capital (Walls 2, garrison 7, French army on tile, Venice strength 5) does NOT invest (`siege_target == -1`), France keeps province and Walls 2. Bounded loop added after first test masked a stall. 
+- **Review:** P1 fixed (blocking defender), P3 fixed (toast priority); tests reworked. No compile/save blocker. No new visual capture; previous settlement/field screenshots remain.
+- **Docs/release:** docs writer updated README/RELEASE_NOTES/SIEGES/TILE_CAMPAIGN/ROADMAP item 29/DESIGN/AGENTS/RIVERS/MODDING_PLAN/FEATURE_BACKLOG; final docs commit 537b8c7 (tag moved to it, release assets re-uploaded, installed auto-updated). Verification C++ 3/3, tools 10/10, GUI self-test; docs 310 local links/anchors. Share audit pre-existing findings only.
+- **Released v1.27.0** (tag 537b8c7): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.27.0 — source/Linux/Windows archives + SHA256SUMS; CI green on main, tag and branch; installed copy v1.27.0; Windows zip staged on Desktop; Discussion updated. Next: multi-army battles / fog of war / fixed-limit generalization; scripting API 1.
+
 ## 2026-12-27 — tile-aware sieges and bombardment (v1.26.0, branch `night/tile-sieges`)
 
 - Continued without stopping; next roadmap slice after field defenses. Branch `night/tile-sieges` from v1.25.0.
