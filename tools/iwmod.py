@@ -217,6 +217,7 @@ def summarize_save(parsed: dict) -> dict:
     season = parsed.get("season")
     return {
         "format_version": parsed.get("format_version"),
+        "campaign": parsed.get("campaign", ""),
         "player": parsed.get("player"),
         "year": parsed.get("year"),
         "season": SEASONS[season] if isinstance(season, int) and 0 <= season < 4 else season,
@@ -619,6 +620,7 @@ def cmd_inspect_save(args) -> int:
         return 0
     summary = summarize_save(parsed)
     print(f"Save: {path}")
+    print(f"  campaign: {summary.get('campaign') or '(none)'}")
     print(f"  format: v{summary['format_version']}  player: {summary['player']}  "
           f"calendar: {summary['year']} {summary['season']}  result: {summary['result']}")
     print(f"  treasuries: {summary['treasuries']}  provinces: {summary['provinces']}  "
@@ -847,6 +849,12 @@ def validate_scenario(path: Path) -> dict:
     for key in ("id", "title"):
         if not isinstance(data.get(key), str) or not data.get(key, "").strip():
             errors.append(f"{key} must be a non-empty string")
+        elif key == "id":
+            value = data[key]
+            if len(value) > 64 or any(not (ch.isascii() and (ch.isalnum() or ch in "_-.")) for ch in value):
+                errors.append("id must be 1-64 characters of letters, digits, '_', '-' or '.' (no spaces)")
+        elif len(data[key]) > 80 or any(ord(ch) < 32 or ch in "|\x7f" for ch in data[key]):
+            errors.append("title must be at most 80 characters and free of pipes/control characters")
     for key in ("year", "season", "starting_treasury"):
         if not isinstance(data.get(key), int) or isinstance(data.get(key), bool):
             errors.append(f"{key} must be an integer")
@@ -1152,6 +1160,10 @@ def validate_scenario(path: Path) -> dict:
                         errors.append(f"{where}.{key} duplicates reference {value!r}")
                     else:
                         seen_values.add(value)
+    if isinstance(characters, list) and isinstance(data.get("year"), int):
+        for index, character in enumerate(characters):
+            if isinstance(character, dict) and isinstance(character.get("birth_year"), int) and character["birth_year"] > data["year"]:
+                errors.append(f"characters[{index}].birth_year must not be after the campaign year {data['year']}")
     companies = data.get("companies")
     if companies is None:
         warnings.append("companies is absent; the built-in base company stats will be used")

@@ -101,6 +101,20 @@ bool read_int(const nlohmann::json& object, const char* key, int& out, std::stri
     return true;
 }
 
+bool safe_identifier(const std::string& text) {
+    if (text.empty() || text.size() > 64) {
+        return false;
+    }
+    for (unsigned char c : text) {
+        const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
+                        c == '-' || c == '.';
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool safe_save_name(const std::string& name, bool comma_unsafe) {
     for (unsigned char c : name) {
         if (c < 32 || c == '|' || c == 127) {
@@ -873,6 +887,14 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
         !read_int(root, "starting_treasury", scenario.starting_treasury, error, where)) {
         return false;
     }
+    if (!safe_identifier(scenario.id)) {
+        error = "scenario: id must be 1-64 characters of letters, digits, '_', '-' or '.' (no spaces)";
+        return false;
+    }
+    if (scenario.title.size() > 80 || !safe_save_name(scenario.title, false)) {
+        error = "scenario: title must be at most 80 characters and free of pipes or control characters";
+        return false;
+    }
     if (scenario.year < 1) {
         error = "scenario: year must be at least 1";
         return false;
@@ -1381,6 +1403,15 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
                 }
             }
             scenario.characters.push_back(std::move(character));
+        }
+    }
+
+    for (const CharacterDef& character : scenario.characters) {
+        if (character.birth_year > scenario.year) {
+            error = "scenario: character '" + character.name + "' was born in " +
+                    std::to_string(character.birth_year) + ", after the campaign year " +
+                    std::to_string(scenario.year);
+            return false;
         }
     }
 

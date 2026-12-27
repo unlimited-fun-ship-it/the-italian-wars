@@ -1393,7 +1393,7 @@ int main() {
             CHECK(load_scenario_file(campaign_path, campaign_1512, campaign_error));
             CHECK(campaign_1512.id == "italy_1512");
             CHECK(campaign_1512.year == 1512);
-            CHECK(campaign_1512.title == "The Italian Wars, 1512");
+            CHECK(campaign_1512.title == "The War of the League of Cambrai");
             World campaign_world = make_world(0, campaign_1512);
             CHECK(campaign_world.year == 1512);
             CHECK(campaign_world.campaign_id == "italy_1512");
@@ -1417,6 +1417,30 @@ int main() {
             World legacy_loaded;
             CHECK(deserialize_world(legacy_text, legacy_loaded, campaign_error, &base_scenario));
             CHECK(legacy_loaded.campaign_id == "italy_1508");
+
+            // A campaign start before a character's birth year is rejected at
+            // load time (otherwise its save could never be reloaded).
+            const std::filesystem::path bad_campaign =
+                std::filesystem::temp_directory_path() / "italian_wars_bad_campaign.json";
+            {
+                std::ifstream input(campaign_path);
+                std::ostringstream buffer;
+                buffer << input.rdbuf();
+                std::string text = buffer.str();
+                const std::string year_needle = "\"year\": 1512";
+                const std::size_t at = text.find(year_needle);
+                CHECK(at != std::string::npos);
+                if (at != std::string::npos) {
+                    text.replace(at, year_needle.size(), "\"year\": 1494");
+                }
+                std::ofstream output(bad_campaign);
+                output << text;
+            }
+            ScenarioDef bad_loaded;
+            CHECK(!load_scenario_file(bad_campaign.string(), bad_loaded, campaign_error));
+            CHECK(campaign_error.find("after the campaign year") != std::string::npos);
+            std::error_code remove_error;
+            std::filesystem::remove(bad_campaign, remove_error);
         }
 
         // A version-2 save (named armies, no general fields) still loads and

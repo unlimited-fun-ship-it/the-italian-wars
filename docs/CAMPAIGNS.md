@@ -2,7 +2,7 @@
 
 v1.31.0 is the **third content-moddability slice**: campaigns are now data, and saves carry campaign identity. The base game still starts in **spring 1508**; the new example campaign `italy_1512` starts four years later, with its own title, year, starting treasury and starting strengths. Both have the same four powers, twelve provinces, Italy map, characters, building catalogue and unit catalogues.
 
-![The Italian Wars, 1512 start screen: title "THE ITALIAN WARS, 1512", subtitle "ITALY, 1512", starting strengths 10 / 8 / 7 / 8](screenshots/campaign-1512.png)
+![The War of the League of Cambrai start screen: title "THE WAR OF THE LEAGUE OF CAMBRAI", subtitle "ITALY, 1512", starting strengths 10 / 8 / 7 / 8](screenshots/campaign-1512.png)
 
 ## Table of contents
 
@@ -42,7 +42,7 @@ There is **no registry or index file**: adding a campaign means adding a JSON fi
 
 **Duplicate ids: the later file wins.** Later means: after the base file come base campaign files in filename order, then each mod's campaign files in mod load order and filename order. A later file with the same `id` replaces the earlier entry and becomes the campaign that `--campaign` loads. The base campaign itself can therefore be replaced by a later file with id `italy_1508`, though doing that is a deliberate override; use a distinct id for a separate campaign.
 
-The **id** is the stable selection and save key. Use a single token with no spaces (the save line is whitespace-separated); it need not match the filename. The **title** is free display text. The **filename** only affects load order within a directory.
+The **id** is the stable selection and save key: **1–64 characters** of letters, digits, `_`, `-` or `.`, with no spaces or control characters. The **title** is display text, **1–80 characters**, with no pipes or control characters. The C++ parser, validator and schema enforce both rules, so the save `campaign <id>` token is always safe. The id need not match the filename; the filename only affects load order within a directory.
 
 A mod's campaigns are discovered only when that mod is active in the resolved `--mod` chain. Mods still need their required `data/scenario.json` because the manifest rule is unchanged — see [Mods and campaigns](#mods-and-campaigns).
 
@@ -56,9 +56,9 @@ Use **`--campaign <id>`** at start-up:
 ./build/italian-wars --campaign italy_1512 --screenshot out.png --faction 0
 ```
 
-- The id is looked up in the registry from section 2 (base plus active mods).
+- The id is looked up in the registry from section 2 (base plus active mods). `--campaign` requires a following non-flag value; a missing or flag-like value (for example `--campaign --mod x`) exits with `CAMPAIGN: --campaign requires a campaign id.`
 - `--campaign` and **`--scenario`** are mutually exclusive; using both exits with a `CAMPAIGN:` error.
-- `--campaign` may be combined with `--mod`: the mods' `data/campaigns/` files are discovered, and their assets/scripts remain active. Mods still need their required `data/scenario.json`; the selected campaign file, not the last mod scenario, supplies the world under `--campaign`.
+- `--campaign` may be combined with `--mod`: the mods' `data/campaigns/` files are discovered, and their assets/scripts remain active. Mods still need their required `data/scenario.json`; the selected campaign file, not the last mod scenario, supplies the world under `--campaign`. The mod log says `campaign selected by --campaign` instead of naming a mod scenario source in this case.
 - An **unknown or invalid** id prints `CAMPAIGN: unknown or invalid campaign '<id>'. Available: ...` and exits without opening the window. The list is the discovered ids in registry order (base first).
 - Without `--campaign`, behaviour is unchanged: the base `italy_1508.json` is used, or the last-loaded mod's `data/scenario.json` under `--mod`, or the direct `--scenario <path>` file.
 - `--scenario <path>` remains the direct-file escape hatch. It loads that file without discovery and can have any scenario `id`; the file's id becomes the campaign identity used by a save made from it. `--scenario` cannot be combined with `--mod` or `--campaign`.
@@ -87,21 +87,21 @@ There is **no in-game campaign chooser**. The registry is used only for `--campa
 | Field | Base 1508 | Example 1512 |
 |---|---|---|
 | `id` | `italy_1508` | `italy_1512` |
-| `title` | `The Italian Wars` | `The Italian Wars, 1512` |
+| `title` | `The Italian Wars` | `The War of the League of Cambrai` |
 | `year` | 1508 | 1512 |
 | `starting_treasury` | 160 | 170 |
 | Starting strengths (France / Venice / Papal States / Spain) | 9 / 8 / 8 / 9 | 10 / 8 / 7 / 8 |
 
-It keeps the same four powers, twelve provinces, map, characters, building catalogue and unit catalogues. The 1512 start screen in the screenshot shows the fitted title `THE ITALIAN WARS, 1512`, the `ITALY, 1512` subtitle and strengths 10 / 8 / 7 / 8 at 1600×900.
+It keeps the same four powers, twelve provinces, map, characters, building catalogue and unit catalogues. The 1512 start screen in the screenshot shows the fitted title `THE WAR OF THE LEAGUE OF CAMBRAI`, the `ITALY, 1512` subtitle and strengths 10 / 8 / 7 / 8 at 1600×900.
 
-**Why 1512?** The campaign start year must be at or after every character's birth year, because load validates a character's birth year against the active campaign year. The base cast's latest birth year is 1502, and 1512 clears it; a 1494 start would put later-born base characters before birth and fail that invariant on save/load. See the authoring rule below.
+**Why 1512?** A character born after the campaign year is rejected when the scenario loads: `character '<name>' was born in <year>, after the campaign year <campaign year>`. The base cast's latest birth year is 1502, so 1512 clears it; a copy of the 1512 file with `year` changed to 1494 fails to load (the headless test checks this). The validator reports the same birth-year error. Programmatic `make_world` calls clamp a future birth year to the start year so a save built that way remains loadable. See the authoring rule below.
 
 ## 5. Authoring a campaign
 
 1. Start from a complete existing scenario (for example the base file or `italy_1512`) and copy it.
 2. Put it in `assets/data/campaigns/<name>.json`, or in `data/campaigns/<name>.json` inside a mod that has its own required `data/scenario.json`.
-3. Set a unique, stable **`id`** (single token, no spaces), a display **`title`**, and the desired **`year`**, **`season`**, **`starting_treasury`**, starting strengths and content.
-4. Follow the **birth-year rule:** `year` must be at least every character's `birth_year`. With the base cast, that means a year of 1502 or later; the example uses 1512. If you use a custom cast, either move the year forward or adjust the characters. A year before a character's birth fails the character birth-year validation when a save is loaded.
+3. Set a unique, stable **`id`** (1–64 letters/digits/`_`/`-`/`.`; no spaces/control), a display **`title`** (1–80 chars, no pipes/control), and the desired **`year`**, **`season`**, **`starting_treasury`**, starting strengths and content.
+4. Follow the **birth-year rule:** `year` must be at least every character's `birth_year`. With the base cast, that means 1502 or later; the example uses 1512. If you use a custom cast, either move the year forward or adjust the characters. Scenario load rejects a future birth with `character '<name>' was born in <year>, after the campaign year <year>`; the validator also reports it. Programmatic `make_world` clamps a future birth to the start year to keep generated saves loadable.
 5. Validate the file with the normal scenario validator, then run it with `--campaign` (or test the exact file with `--scenario` first):
 
 ```sh
@@ -134,19 +134,19 @@ player 0
 - On load, a present campaign line must match the active scenario's id. Otherwise loading fails, leaves the current campaign untouched, and reports: `Save belongs to campaign 'italy_1512'; active campaign is 'italy_1508'.`
 - A save from `--campaign italy_1512` therefore needs that same id active when it is loaded. A save from a direct `--scenario` file uses that file's id; changing the id changes the save's identity.
 - **Older saves without the line load under whichever campaign is active** (best-effort, per the WIP save policy). They carry no identity and are not pinned to 1508. The old v1–v7 loaders and the campaign-less save path remain; the format version did not change.
-- `iwmod inspect-save` parses and reports the `campaign` field (empty for an older save without the line).
+- `iwmod inspect-save` prints the `campaign` field and includes it in the save summary (empty for an older save without the line).
 - The line stores only the id. A renamed title or moved file with the same id stays compatible; a changed id is a mismatch.
 
 Keep campaign ids stable once players have saves. See [docs/plans/MODDING_PLAN.md](plans/MODDING_PLAN.md#9-saves-and-compatibility) for the current save boundary and the target save-metadata work.
 
 ## 7. Start screen and window title
 
-- The start screen's **title** is the scenario's `title`, uppercased and fitted to the available width. The base campaign is unchanged (`THE ITALIAN WARS`); the 1512 example shows `THE ITALIAN WARS, 1512`.
+- The start screen's **title** is the scenario's `title`, uppercased and fitted to the available width. The base campaign is unchanged (`THE ITALIAN WARS`); the 1512 example shows `THE WAR OF THE LEAGUE OF CAMBRAI`.
 - The subtitle remains `ITALY, <year>`: the example shows `ITALY, 1512`. The map is still Italy.
-- The **window title** is `<scenario.title> - <year>` (for example `The Italian Wars, 1512 - 1512`); the base game's title is unchanged.
+- The **window title** is `scenario.title`, with ` - <year>` appended only when the title does not already contain the year text: the base shows `The Italian Wars - 1508`; the 1512 example shows `The War of the League of Cambrai - 1512`.
 - The rest of the interface branding is still fixed/Italy-branded in this slice: `THE ITALIAN WARS` on the campaign/modal headers, `THE WORKSHOPS OF ITALY`, the family-tree title and other modal strings do not come from the campaign file. Only the start-screen title/subtitle and window title are campaign-driven.
 - Faction cards, colours, seats, army names, taglines, starting strengths and capitals still come from the existing scenario power records (so they can be edited per campaign), but the four powers' ids/order and the four-card layout stay fixed.
-- No new visual elements beyond the title/subtitle were added; the only new capture is [campaign-1512.png](screenshots/campaign-1512.png) at 1600×900.
+- No new visual elements beyond the title/subtitle were added; the only new capture is the current v1.31.0 [campaign-1512.png](screenshots/campaign-1512.png) at 1600×900.
 
 ## 8. Validation, tests and verification
 
@@ -156,18 +156,19 @@ Campaign files use the same validator as any scenario:
 python3 tools/iwmod.py validate-scenario assets/data/campaigns/italy_1512.json
 ```
 
-Discovery itself is lenient (invalid files are skipped). Validation is strict and is the way to catch a broken campaign before it disappears from `--campaign`. Campaign `.json` files under `assets/data/campaigns/` are covered by the tools test `test_campaign_files_validate` (both `italy_1508.json` and `italy_1512.json`).
+Discovery itself is lenient (invalid files are skipped). Validation is strict and is the way to catch a broken campaign before it disappears from `--campaign`. The C++ parser, validator and schema enforce the id/title limits and the birth-year rule. Campaign `.json` files under `assets/data/campaigns/` are covered by the tools test `test_campaign_files_validate` (both `italy_1508.json` and `italy_1512.json`); `test_invalid_campaign_fields` rejects a bad id, an over-long title and a future birth year.
 
 Headless tests cover:
 
 - `discover_campaigns` finds both `italy_1508` and `italy_1512` in the base data directory.
-- Loading `italy_1512` gives id `italy_1512`, title `The Italian Wars, 1512`, year 1512 and the expected content; `make_world` starts in 1512 with `World.campaign_id == "italy_1512"`.
+- Loading `italy_1512` gives id `italy_1512`, title `The War of the League of Cambrai`, year 1512 and the expected content; `make_world` starts in 1512 with `World.campaign_id == "italy_1512"`.
 - A 1512 save contains `campaign italy_1512`, round-trips under the 1512 scenario and keeps the campaign id.
 - Loading that save under the base scenario is rejected with a campaign-mismatch error (the message names `campaign 'italy_1512'`).
 - A save with the campaign line removed loads under the base scenario (older-save best-effort).
-- The tools campaign test validates both shipped campaign files; `inspect-save` parses the campaign line.
+- A copy of the 1512 file with the year changed to 1494 is rejected at load with the "after the campaign year" error.
+- The tools campaign test validates both shipped campaign files, and `test_invalid_campaign_fields` rejects bad ids/titles/future births; `inspect-save` prints and parses the campaign line (the save summary includes it). Independently of the loader, programmatic `make_world` clamps a future birth year to the start year so a save built that way remains loadable.
 
-Verification for v1.31.0: **C++ 3/3**, **tools 11/11** (new `test_campaign_files_validate`), GUI self-test; base, sample and campaign files validate. Manual 1600×900 capture of the 1512 start screen: title `THE ITALIAN WARS, 1512`, subtitle `ITALY, 1512`, strengths 10 / 8 / 7 / 8; new screenshot [campaign-1512.png](screenshots/campaign-1512.png). No other new visual capture.
+Verification for v1.31.0: **C++ 3/3**, **tools 12/12** (new `test_campaign_files_validate` and `test_invalid_campaign_fields`), GUI self-test; base, sample and campaign files validate. Manual 1600×900 capture of the 1512 start screen: title `THE WAR OF THE LEAGUE OF CAMBRAI`, subtitle `ITALY, 1512`, strengths 10 / 8 / 7 / 8; new screenshot [campaign-1512.png](screenshots/campaign-1512.png). No other new visual capture.
 
 ## 9. Limits and next
 

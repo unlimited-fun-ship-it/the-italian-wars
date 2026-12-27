@@ -3728,7 +3728,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, c
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
     const float fitted_title = fit_text_size(g_fonts.display, campaign_title, title_size,
-                                             static_cast<float>(width) - 80.0f, layout.compact ? 2.0f : 4.0f, 26.0f);
+                                             static_cast<float>(width) - 80.0f, layout.compact ? 2.0f : 4.0f, 16.0f);
     draw_text_centered_shadow(g_fonts.display, campaign_title, static_cast<float>(width) * 0.5f, title_y, fitted_title,
                               Color{238, 221, 181, 255}, layout.compact ? 2.0f : 4.0f, layout.compact ? 1.5f : 2.6f);
     const float subtitle_y = layout.compact ? 72.0f : title_y + (tall ? 98.0f : 88.0f);
@@ -3991,7 +3991,11 @@ int main(int argc, char** argv) {
             no_update = true;
         } else if (std::strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) {
             scenario_argument = argv[++i];
-        } else if (std::strcmp(argv[i], "--campaign") == 0 && i + 1 < argc) {
+        } else if (std::strcmp(argv[i], "--campaign") == 0) {
+            if (i + 1 >= argc || argv[i + 1][0] == '-') {
+                std::fprintf(stderr, "CAMPAIGN: --campaign requires a campaign id.\n");
+                return 1;
+            }
             campaign_argument = argv[++i];
         } else if (std::strcmp(argv[i], "--mod") == 0 && i + 1 < argc) {
             mod_arguments.push_back(argv[++i]);
@@ -4053,8 +4057,13 @@ int main(int argc, char** argv) {
             }
             names += mod.id;
         }
-        std::fprintf(stderr, "MOD: loaded %zu mod(s) [%s]; scenario from '%s'; asset overlays: %zu\n", mods.size(),
-                     names.c_str(), mods.back().id.c_str(), g_mod_asset_roots.size());
+        if (campaign_argument.empty()) {
+            std::fprintf(stderr, "MOD: loaded %zu mod(s) [%s]; scenario from '%s'; asset overlays: %zu\n", mods.size(),
+                         names.c_str(), mods.back().id.c_str(), g_mod_asset_roots.size());
+        } else {
+            std::fprintf(stderr, "MOD: loaded %zu mod(s) [%s]; campaign selected by --campaign; asset overlays: %zu\n",
+                         mods.size(), names.c_str(), g_mod_asset_roots.size());
+        }
     }
 
     ScriptEngine script_engine;
@@ -4126,7 +4135,14 @@ int main(int argc, char** argv) {
             }
         }
     }
-    SetWindowTitle((scenario.title + " - " + std::to_string(scenario.year)).c_str());
+    {
+        std::string window_title = scenario.title;
+        const std::string year_text = std::to_string(scenario.year);
+        if (window_title.find(year_text) == std::string::npos) {
+            window_title += " - " + year_text;
+        }
+        SetWindowTitle(window_title.c_str());
+    }
     int player_faction = initial_faction;
     const bool started_from_menu = !screenshot_mode && player_faction < 0;
     if (started_from_menu) {

@@ -62,7 +62,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | CMP-10 | Campaign map zoom-to-settlement / labels / tooltips | All | partial | P2 | Labels/selection work; overlays missing |
 | CMP-11 | Editable campaign map in a mod | Rome/M2, REX | research | P1 (engine) | Map data format, heightmap/province masks |
 | CMP-12 | Optional globe/spheroid campaign view | User request | planned | P3 | Far down; selectable mode; not a replacement |
-| CMP-13 | Multiple theatres/campaigns | Empire/Napoleon/Shogun 2 | research | P3 | Scenario and map data architecture |
+| CMP-13 | Multiple theatres/campaigns | Empire/Napoleon/Shogun 2 | partial | P3 | v1.31.0: campaign files (full scenarios, `--campaign`, base 1508 + 1512 example) within the fixed Italy map; multiple theatres/custom maps remain research |
 
 ## 5. Settlements, construction and economy
 
@@ -226,10 +226,10 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 
 | ID | Feature | Reference inspiration | Current | Priority | Notes |
 |---|---|---|---|---|---|
-| MOD-01 | Data-driven scenario, powers, provinces, buildings, units, characters | REX/M2EX/M2 | partial | P0/P1 | v1.30.0: powers (4), provinces (12), the building catalogue (1–32 buildings; first three legacy slots/closed effects), companies (4 fixed types), characters and character content are scenario data; adding unit types/powers/provinces/campaigns/maps remains Phase 2-3 |
+| MOD-01 | Data-driven scenario, powers, provinces, buildings, units, characters | REX/M2EX/M2 | partial | P0/P1 | v1.31.0: powers (4), provinces (12), campaign files (base 1508 + 1512; fixed Italy map), the building catalogue (1–32 buildings; first three legacy slots/closed effects), companies (4 fixed types), characters and character content are scenario data; adding unit types, variable powers/provinces/maps remains Phase 2-3 |
 | MOD-02 | Mod manifest, loader, load order, validation | M2/REX | partial | P0 | Manifest schema/validator and `--mod` scenario/asset/script loading work within fixed limits; save metadata/missing-content errors, model overlays and dependency validation details remain |
 | MOD-03 | Asset overlay for portraits/icons/UI/audio | M2/REX | partial | P1 | `--mod` per-file assets/fonts/UI/audio overlay works; models are still procedural/code-side |
-| MOD-04 | Mod SDK/docs/sample mod/guide | REX/M2EX | partial | P1 | Current building/character-content guides [CONTENT_MODDING.md](../CONTENT_MODDING.md), [CONSTRUCTION.md](../CONSTRUCTION.md) + sample mod; total-conversion guide/tools future |
+| MOD-04 | Mod SDK/docs/sample mod/guide | REX/M2EX | partial | P1 | Current campaign/building/character-content guides [CAMPAIGNS.md](../CAMPAIGNS.md), [CONTENT_MODDING.md](../CONTENT_MODDING.md), [CONSTRUCTION.md](../CONSTRUCTION.md) + sample mod; total-conversion guide/tools future |
 | MOD-05 | CLI + GUI mod/auto-build studio | M2TW Auto Build Tool analogue | partial | P0 | `iwmod` CLI + GUI (build/test/package/validate/run/inspect-save); content editor later |
 | MOD-06 | Save inspector/validator and save editor | modder tools | partial | P0/P1 | CLI inspect-save; save editor later |
 | MOD-07 | Content editor GUI | M2/REX | planned | P2 | Power/province/building/unit/character editing |
@@ -244,6 +244,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | MOD-15 | Sample total-conversion seed | user goal | planned | P2 | After Phase 2 |
 | MOD-16 | Mod compatibility/version diagnostics | modder tools | planned | P1 | Save metadata later |
 | MOD-17 | Building catalogue data (1–32 buildings, levels, closed effects, extra save slots, paginated overlay) | REX/M2EX | done | — | v1.30.0 second content slice; first-three legacy slots, narrow `walls`/`barracks` legacy inference, name/id delimiter rules, AI lowest-level affordable, blocking estimate removes only fortification buildings' defence; no prerequisites/requirements/unit unlocks/wonders/localisation/description display, only three base card artworks |
+| MOD-18 | Campaign packs and campaign identity (campaign files, `--campaign`, save campaign line/title) | REX/M2EX | done | — | v1.31.0 third content slice; base 1508 + 1512 example; registry from base + active mods (later id wins); start year >= character birth years; full scenarios only, no chooser/campaign-only mod/custom map/per-campaign victory conditions; start-screen/window title campaign-driven, other branding fixed; 3/3 C++/12 tools |
 
 ## 15. Multiplayer and technical
 

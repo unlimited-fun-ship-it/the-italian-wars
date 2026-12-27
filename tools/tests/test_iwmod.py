@@ -113,6 +113,21 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             report = iwmod.validate_scenario(path)
             self.assertTrue(report["ok"], report)
 
+    def test_invalid_campaign_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = ROOT / "assets" / "data" / "italy_1508.json"
+            data = json.loads(base.read_text())
+            data["id"] = "bad id"
+            data["title"] = "x" * 81
+            data["characters"][0]["birth_year"] = 1600
+            path = Path(tmp) / "bad_campaign.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(path)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("id must be 1-64 characters" in e for e in report["errors"]))
+            self.assertTrue(any("title must be at most 80 characters" in e for e in report["errors"]))
+            self.assertTrue(any("birth_year must not be after the campaign year" in e for e in report["errors"]))
+
     def test_scenario_validator(self):
         base = ROOT / "assets" / "data" / "italy_1508.json"
         report = iwmod.validate_scenario(base)

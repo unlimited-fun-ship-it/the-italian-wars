@@ -415,7 +415,9 @@ void seed_characters(World& world, const ScenarioDef& scenario) {
         character.id = index;
         character.faction = definition.faction;
         character.name = definition.name;
-        character.birth_year = definition.birth_year;
+        // Programmatic scenarios can still supply a future birth year; clamp it
+        // so a save from that world remains loadable. The JSON parser rejects it.
+        character.birth_year = std::min(definition.birth_year, world.year);
         character.command = std::clamp(definition.command, 1, 5);
         character.can_command = definition.can_command;
         character.female = definition.female;
