@@ -359,10 +359,10 @@ bool draw_unit_card(int type, Rectangle rect, Color border, float dim = 1.0f) {
 }
 
 bool draw_building_card(int type, Rectangle rect, Color border) {
-    if (type < 0 || type >= 3) {
+    if (type < 0) {
         return false;
     }
-    if (IsTextureValid(g_art.building_cards[type])) {
+    if (type < 3 && IsTextureValid(g_art.building_cards[type])) {
         const Texture2D& texture = g_art.building_cards[type];
         DrawTexturePro(texture,
                        Rectangle{0.0f, 0.0f, static_cast<float>(texture.width), static_cast<float>(texture.height)},
@@ -370,9 +370,11 @@ bool draw_building_card(int type, Rectangle rect, Color border) {
         DrawRectangleLinesEx(rect, 1.2f, border);
         return true;
     }
-    DrawRectangleRec(rect, type == kBuildingMarket ? Color{178, 137, 74, 255}
-                                         : type == kBuildingWalls ? Color{120, 112, 98, 255}
-                                                                  : Color{142, 78, 55, 255});
+    static const Color fallback_colors[] = {
+        Color{178, 137, 74, 255}, Color{120, 112, 98, 255}, Color{142, 78, 55, 255},
+        Color{96, 122, 96, 255}, Color{118, 96, 138, 255}, Color{86, 118, 138, 255},
+    };
+    DrawRectangleRec(rect, fallback_colors[static_cast<std::size_t>(type) % (sizeof(fallback_colors) / sizeof(fallback_colors[0]))]);
     DrawRectangleLinesEx(rect, 1.2f, border);
     return false;
 }
@@ -1588,8 +1590,14 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
     } else {
         draw_text(g_fonts.sans, "No army in the field", Vector2{x, ui.province_panel.y + 133.0f}, 16.0f, kSepiaDim, 0.2f);
     }
-    std::string buildings = "Buildings: M " + std::to_string(province.market) + "  W " +
-                            std::to_string(province.walls) + "  B " + std::to_string(province.barracks);
+    std::string buildings = "Buildings: ";
+    for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+        if (type > 0) {
+            buildings += ", ";
+        }
+        buildings += world.building_defs[static_cast<std::size_t>(type)].name + " " +
+                     std::to_string(building_level(world, province, type));
+    }
     if (province.build_type >= 0) {
         buildings += "  |  " + std::string(building_name(world, province.build_type)) + " " +
                      std::to_string(province.build_target) + " (" + std::to_string(province.build_turns) + "t)";
@@ -1995,25 +2003,36 @@ void run_army_roster_overlay(const World& world, int army_index) {
 
 struct BuildOverlayLayout {
     Rectangle panel = {};
-    Rectangle cards[3] = {};
-    Rectangle buttons[3] = {};
+    std::vector<Rectangle> cards;
+    std::vector<Rectangle> buttons;
     float status_y = 0.0f;
+    int first = 0;
+    int page = 0;
+    int page_count = 1;
 };
 
-BuildOverlayLayout build_overlay_layout(int width, int height) {
+BuildOverlayLayout build_overlay_layout(int width, int height, int building_count, int page) {
     BuildOverlayLayout layout;
     const float panel_w = std::min(static_cast<float>(width) - 80.0f, 1120.0f);
     const float panel_h = std::min(static_cast<float>(height) - 90.0f, 700.0f);
     layout.panel = Rectangle{(static_cast<float>(width) - panel_w) * 0.5f,
                              (static_cast<float>(height) - panel_h) * 0.5f, panel_w, panel_h};
+    const int per_page = 3;
+    layout.page_count = std::max(1, (building_count + per_page - 1) / per_page);
+    layout.page = std::clamp(page, 0, layout.page_count - 1);
+    layout.first = layout.page * per_page;
+    const int visible = std::min(per_page, building_count - layout.first);
     const float card_x = layout.panel.x + 40.0f;
     const float card_w = layout.panel.width - 80.0f;
     const float content_y = layout.panel.y + 112.0f;
     const float row_h = (layout.panel.height - 168.0f) / 3.0f;
-    for (int i = 0; i < 3; ++i) {
+    layout.cards.resize(static_cast<std::size_t>(std::max(0, visible)));
+    layout.buttons.resize(static_cast<std::size_t>(std::max(0, visible)));
+    for (int i = 0; i < visible; ++i) {
         const float y = content_y + static_cast<float>(i) * row_h;
-        layout.cards[i] = Rectangle{card_x, y, card_w, row_h - 14.0f};
-        layout.buttons[i] = Rectangle{card_x + card_w - 252.0f, y + (row_h - 14.0f - 38.0f) * 0.5f, 232.0f, 38.0f};
+        layout.cards[static_cast<std::size_t>(i)] = Rectangle{card_x, y, card_w, row_h - 14.0f};
+        layout.buttons[static_cast<std::size_t>(i)] =
+            Rectangle{card_x + card_w - 252.0f, y + (row_h - 14.0f - 38.0f) * 0.5f, 232.0f, 38.0f};
     }
     layout.status_y = layout.panel.y + layout.panel.height - 30.0f;
     return layout;
@@ -2022,6 +2041,7 @@ BuildOverlayLayout build_overlay_layout(int width, int height) {
 void run_build_overlay(World& world, int province, int faction) {
     std::string status = "Choose a building. One project per province; it finishes at the end of the season.";
     bool first_frame = true;
+    int page = 0;
     while (!WindowShouldClose()) {
         update_audio();
         if (!first_frame && (IsKeyPressed(KEY_B) || IsKeyPressed(KEY_ESCAPE))) {
@@ -2031,13 +2051,21 @@ void run_build_overlay(World& world, int province, int faction) {
         const int width = GetScreenWidth();
         const int height = GetScreenHeight();
         const Vector2 mouse = GetMousePosition();
-        const BuildOverlayLayout layout = build_overlay_layout(width, height);
+        const int building_count = static_cast<int>(world.building_defs.size());
+        if (!first_frame && IsKeyPressed(KEY_LEFT)) {
+            page = std::max(0, page - 1);
+        }
+        if (!first_frame && IsKeyPressed(KEY_RIGHT)) {
+            page = std::min(std::max(0, (building_count + 2) / 3 - 1), page + 1);
+        }
+        const BuildOverlayLayout layout = build_overlay_layout(width, height, building_count, page);
+        page = layout.page;
         Province& p = world.provinces[static_cast<std::size_t>(province)];
         Faction& f = world.factions[static_cast<std::size_t>(faction)];
-        for (int type = 0; type < 3; ++type) {
-            if (point_in(layout.buttons[type], mouse) && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+        for (int row = 0; row < static_cast<int>(layout.buttons.size()); ++row) {
+            if (point_in(layout.buttons[static_cast<std::size_t>(row)], mouse) && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
                 play_click();
-                status = start_build(world, province, faction, type);
+                status = start_build(world, province, faction, layout.first + row);
             }
         }
         BeginDrawing();
@@ -2061,53 +2089,68 @@ void run_build_overlay(World& world, int province, int faction) {
             draw_text_centered(g_fonts.sans, "No project in progress", static_cast<float>(width) * 0.5f,
                                layout.panel.y + (compact ? 78.0f : 93.0f), compact ? 16.0f : 18.0f, kSandDim, 0.5f);
         }
-        for (int type = 0; type < 3; ++type) {
-            const Rectangle card = layout.cards[type];
-            const int level = type == kBuildingMarket ? p.market : (type == kBuildingWalls ? p.walls : p.barracks);
+        static const Color accent_colors[] = {kSepiaGold, kSepiaInk, kAmber, Color{96, 122, 96, 255},
+                                              Color{118, 96, 138, 255}, Color{86, 118, 138, 255}};
+        for (int row = 0; row < static_cast<int>(layout.cards.size()); ++row) {
+            const int type = layout.first + row;
+            const BuildingDef& def = world.building_defs[static_cast<std::size_t>(type)];
+            const Rectangle card = layout.cards[static_cast<std::size_t>(row)];
+            const int level = building_level(world, p, type);
+            const int max_level = building_max_level(world, type);
             const bool building_this = p.build_type == type;
+            const Color accent = accent_colors[static_cast<std::size_t>(type) % (sizeof(accent_colors) / sizeof(accent_colors[0]))];
             DrawRectangleRec(card, building_this ? Color{243, 226, 185, 255} : kVellum);
             DrawRectangleLinesEx(card, building_this ? 2.0f : 1.2f, building_this ? kAmberBright : kSepiaGold);
-            DrawRectangleRec(Rectangle{card.x, card.y, 5.0f, card.height}, type == kBuildingMarket ? kSepiaGold
-                                                                         : type == kBuildingWalls ? kSepiaInk : kAmber);
+            DrawRectangleRec(Rectangle{card.x, card.y, 5.0f, card.height}, accent);
             const float art_h = std::min(card.height - 28.0f, 106.0f);
             const float art_w = art_h * 160.0f / 112.0f;
             const Rectangle art{card.x + 16.0f, card.y + (card.height - art_h) * 0.5f, art_w, art_h};
             draw_building_card(type, art, Fade(kSepiaGold, 0.85f));
             const float text_x = art.x + art_w + 16.0f;
-            draw_text(g_fonts.display, building_name(world, type), Vector2{text_x, card.y + 6.0f},
-                      compact ? 26.0f : 35.0f, kSepiaInk, 0.4f);
-            draw_text(g_fonts.sans_bold, "Level " + std::to_string(level) + " / " + std::to_string(kMaxBuildingLevel),
+            const float name_size = fit_text_size(g_fonts.display, def.name, compact ? 26.0f : 35.0f,
+                                                  card.x + card.width - 470.0f - text_x, 0.4f, 18.0f);
+            draw_text(g_fonts.display, def.name, Vector2{text_x, card.y + 6.0f}, name_size, kSepiaInk, 0.4f);
+            draw_text(g_fonts.sans_bold, "Level " + std::to_string(level) + " / " + std::to_string(max_level),
                       Vector2{card.x + card.width - 460.0f, card.y + (compact ? 18.0f : 24.0f)},
                       compact ? 15.0f : 18.0f, kSepiaGold, 0.4f);
             std::string effect;
-            std::string next;
-            if (type == kBuildingMarket) {
-                const int per_level = world.building_defs[kBuildingMarket].income_per_level;
-                effect = "Income +" + std::to_string(level * per_level) + " per turn (base " + std::to_string(p.income) + ")";
-                next = level >= kMaxBuildingLevel ? "Maximum level"
-                                                  : "Next: +" + std::to_string(per_level) + " income  -  " +
-                                                        std::to_string(building_cost(world, type, level + 1)) +
-                                                        " gold, " + std::to_string(building_turns(world, type, level + 1)) + " turns";
-            } else if (type == kBuildingWalls) {
-                const int per_level = world.building_defs[kBuildingWalls].defence_per_level;
-                effect = "Fortification +" + std::to_string(level * per_level) +
-                         " defence  -  adds defender companies in battle";
-                next = level >= kMaxBuildingLevel ? "Maximum level"
-                                                  : "Next: +" + std::to_string(per_level) + " defence  -  " +
-                                                        std::to_string(building_cost(world, type, level + 1)) +
-                                                        " gold, " + std::to_string(building_turns(world, type, level + 1)) + " turns";
-            } else {
-                const int discount = world.building_defs[kBuildingBarracks].recruitment_discount_per_level;
-                effect = level > 0 ? "Recruitment enabled here; " + std::to_string(std::max(0, level - 1) * discount) +
-                                         " gold discount on companies"
-                                   : "Enables recruitment in this province (capital can always recruit)";
-                next = level >= kMaxBuildingLevel ? "Maximum level"
-                                                  : "Next: enables recruitment / discount  -  " +
-                                                        std::to_string(building_cost(world, type, level + 1)) + " gold, " +
-                                                        std::to_string(building_turns(world, type, level + 1)) + " turns";
+            auto append_effect = [&effect](const std::string& part) {
+                if (!effect.empty()) {
+                    effect += "  -  ";
+                }
+                effect += part;
+            };
+            if (def.income_per_level > 0) {
+                append_effect("Income +" + std::to_string(level * def.income_per_level) + " per turn");
             }
+            if (def.defence_per_level > 0) {
+                append_effect("Defence +" + std::to_string(level * def.defence_per_level) +
+                              " (defender companies in battle)");
+            }
+            if (def.fortification_per_level > 0) {
+                append_effect("Fortification " + std::to_string(level * def.fortification_per_level) +
+                              " (walls to breach before a siege can starve the garrison)");
+            }
+            if (def.recruitment_unlock_level > 0) {
+                append_effect(level >= def.recruitment_unlock_level ? "Recruitment enabled here"
+                                                                    : "Recruitment unlocks at level " +
+                                                                          std::to_string(def.recruitment_unlock_level));
+            }
+            if (def.recruitment_discount_per_level > 0) {
+                append_effect("Company discount " +
+                              std::to_string(std::max(0, level - 1) * def.recruitment_discount_per_level) + " gold");
+            }
+            if (effect.empty()) {
+                effect = "No direct effect.";
+            }
+            const std::string next = level >= max_level
+                ? std::string("Maximum level")
+                : "Next: " + std::to_string(building_cost(world, type, level + 1)) + " gold, " +
+                      std::to_string(building_turns(world, type, level + 1)) + " turn(s)";
             draw_text(g_fonts.sans, effect, Vector2{text_x, card.y + (compact ? 44.0f : 56.0f)},
-                      compact ? 14.5f : 18.0f, kSepiaDim, 0.2f);
+                      fit_text_size(g_fonts.sans, effect, compact ? 14.5f : 18.0f,
+                                    card.x + card.width - text_x - 16.0f, 0.2f, 10.0f),
+                      kSepiaDim, 0.2f);
             draw_text(g_fonts.sans, next, Vector2{text_x, card.y + (compact ? 68.0f : 84.0f)},
                       compact ? 14.0f : 17.0f, kSepiaDim, 0.2f);
             std::string button_label;
@@ -2115,20 +2158,27 @@ void run_build_overlay(World& world, int province, int faction) {
                 button_label = "BUILDING " + std::to_string(p.build_target) + " (" + std::to_string(p.build_turns) + "t)";
             } else if (p.build_type >= 0) {
                 button_label = "BUSY";
-            } else if (level >= kMaxBuildingLevel) {
+            } else if (level >= max_level) {
                 button_label = "MAX LEVEL";
             } else {
                 button_label = "BUILD " + std::to_string(building_cost(world, type, level + 1)) + " (" +
                                std::to_string(building_turns(world, type, level + 1)) + "t)";
             }
-            const bool clickable = !building_this && p.build_type < 0 && level < kMaxBuildingLevel;
-            draw_action_button(layout.buttons[type], button_label,
-                               clickable && point_in(layout.buttons[type], mouse), clickable,
+            const bool clickable = !building_this && p.build_type < 0 && level < max_level;
+            draw_action_button(layout.buttons[static_cast<std::size_t>(row)], button_label,
+                               clickable && point_in(layout.buttons[static_cast<std::size_t>(row)], mouse), clickable,
                                compact ? 14.5f : 17.0f);
+        }
+        if (layout.page_count > 1) {
+            draw_text(g_fonts.sans_bold, "Page " + std::to_string(layout.page + 1) + " / " +
+                                             std::to_string(layout.page_count) + "  (Left / Right)",
+                      Vector2{layout.panel.x + layout.panel.width - 260.0f, layout.panel.y + (compact ? 16.0f : 26.0f)},
+                      compact ? 14.0f : 16.0f, kAmber, 0.5f);
         }
         draw_text_centered(g_fonts.sans, status, static_cast<float>(width) * 0.5f, layout.status_y,
                            compact ? 15.0f : 18.0f, kSepiaDim, 0.3f);
-        draw_text_centered(g_fonts.sans, "B or Esc close   |   markets add income, walls add defenders, barracks allow recruitment away from the capital",
+        draw_text_centered(g_fonts.sans,
+                           "B or Esc close   |   one project per province   |   building effects come from scenario data",
                            static_cast<float>(width) * 0.5f, layout.panel.y + layout.panel.height - (compact ? 48.0f : 56.0f),
                            compact ? 13.0f : 15.5f, kSandDim, 0.3f);
         EndDrawing();
@@ -3242,7 +3292,7 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
                                 Fade(to_color(world.factions[static_cast<std::size_t>(target.owner)].color), 0.85f));
     }
     if (can_bombard) {
-        const std::string walls_line = "Walls level " + std::to_string(target.walls) + "  (+" +
+        const std::string walls_line = "Fortification " + std::to_string(fortification_level(world, target)) + "  (+" +
                                        std::to_string(walls_bonus(world, target)) +
                                        " defence)  -  bombard to breach, or storm now";
         draw_text_centered(g_fonts.sans_bold, walls_line, static_cast<float>(width) * 0.5f, panel.y + 188.0f,
@@ -4089,7 +4139,7 @@ int main(int argc, char** argv) {
         const bool game_over = world.result != GameResult::Ongoing;
         bool can_bombard_target = pending.active && !pending.field && pending.target >= 0 &&
             pending.target < static_cast<int>(world.provinces.size()) &&
-            world.provinces[static_cast<std::size_t>(pending.target)].walls > 0;
+            fortification_level(world, world.provinces[static_cast<std::size_t>(pending.target)]) > 0;
         if (can_bombard_target && pending.army >= 0 && pending.army < static_cast<int>(world.armies.size())) {
             can_bombard_target = army_adjacent_to_settlement(world, world.armies[static_cast<std::size_t>(pending.army)],
                                                               pending.target);

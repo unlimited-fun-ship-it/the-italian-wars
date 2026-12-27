@@ -316,7 +316,8 @@
       ],
       "income_per_level": 3,
       "defence_per_level": 0,
-      "recruitment_discount_per_level": 0
+      "recruitment_discount_per_level": 0,
+      "description": "A market adds income each turn."
     },
     {
       "id": "walls",
@@ -333,7 +334,9 @@
       ],
       "income_per_level": 0,
       "defence_per_level": 2,
-      "recruitment_discount_per_level": 0
+      "recruitment_discount_per_level": 0,
+      "description": "Walls add defence and must be breached before a siege can starve the garrison.",
+      "fortification_per_level": 1
     },
     {
       "id": "barracks",
@@ -350,7 +353,9 @@
       ],
       "income_per_level": 0,
       "defence_per_level": 0,
-      "recruitment_discount_per_level": 1
+      "recruitment_discount_per_level": 1,
+      "description": "Enables recruitment away from the capital and discounts companies.",
+      "recruitment_unlock_level": 1
     }
   ],
   "characters": [
@@ -1013,8 +1018,7 @@
         1
       ]
     }
-  ]
-,
+  ],
   "traits": [
     {
       "name": "Bold",

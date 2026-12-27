@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -45,9 +46,11 @@ struct ProvinceDef {
     // +1 defence in auto-resolve and +4 starting morale to a fought battle's
     // defender; it is static scenario content, not saved state.
     std::string river;
-    // Starting development, in the same order as the runtime province fields:
-    // market, walls, barracks.
-    std::array<int, 3> buildings{0, 0, 0};
+    // Starting development, in the same order as ScenarioDef::building_types.
+    // The parser fills named_buildings from JSON, then resolves it into this
+    // vector after the building catalogue has been read.
+    std::vector<int> buildings;
+    std::map<std::string, int> named_buildings;
 };
 
 // Phase 2D: the four company types stay in their runtime order (pikes, swords,
@@ -71,18 +74,23 @@ struct CompanyDef {
     std::array<float, 4> matchup{1.0f, 1.0f, 1.0f, 1.0f};
 };
 
-// Phase 2B: the three building lines stay in their existing runtime order
-// (0 market, 1 walls, 2 barracks); a scenario can rename them, rebalance their
-// three levels' costs/turns and change per-level effects. The max level and the
-// province storage fields are still fixed at three.
+// v1.30: data-driven building catalogue. Any number of buildings (at least
+// one), each with its own max level (costs.size(), 1-20). Effect fields are an
+// engine-owned vocabulary: income, defence, recruitment discount/unlock and
+// fortification (the wall pool used by bombardment/siege). The first three
+// buildings map onto the legacy market/walls/barracks fields and the v8 save
+// slots; extra buildings are saved in order after them.
 struct BuildingDef {
     std::string id;
     std::string name;
-    std::array<int, 3> costs{0, 0, 0};
-    std::array<int, 3> turns{0, 0, 0};
+    std::string description;
+    std::vector<int> costs;
+    std::vector<int> turns;
     int income_per_level = 0;
     int defence_per_level = 0;
     int recruitment_discount_per_level = 0;
+    int fortification_per_level = 0;
+    int recruitment_unlock_level = 0;
 };
 
 // Data-driven traits and ancillaries: name, optional description and the
@@ -141,7 +149,7 @@ struct ScenarioDef {
     int starting_treasury = 160;
     std::array<PowerDef, 4> powers{};
     std::array<ProvinceDef, 12> provinces{};
-    std::array<BuildingDef, 3> building_types{};
+    std::vector<BuildingDef> building_types;
     std::vector<CharacterDef> characters;
     std::array<CompanyDef, 4> companies{};
     // v1.29: data-driven character content. Empty vectors in a programmatic
@@ -159,7 +167,6 @@ struct ScenarioDef {
 
 constexpr int kScenarioPowerCount = 4;
 constexpr int kScenarioProvinceCount = 12;
-constexpr int kScenarioBuildingCount = 3;
 constexpr int kScenarioCompanyCount = 4;
 
 // Built-in/base company definitions (also the fallback for old scenario files).

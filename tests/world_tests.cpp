@@ -367,7 +367,8 @@ int main() {
             CHECK(a.seed_y == kItalySeeds[i][1]);
             CHECK(a.buildings == b.buildings);
         }
-        for (int i = 0; i < kScenarioBuildingCount; ++i) {
+        CHECK(loaded.building_types.size() == builtin.building_types.size());
+        for (int i = 0; i < static_cast<int>(loaded.building_types.size()); ++i) {
             const BuildingDef& a = loaded.building_types[static_cast<std::size_t>(i)];
             const BuildingDef& b = builtin.building_types[static_cast<std::size_t>(i)];
             CHECK(a.id == b.id);
@@ -377,6 +378,9 @@ int main() {
             CHECK(a.income_per_level == b.income_per_level);
             CHECK(a.defence_per_level == b.defence_per_level);
             CHECK(a.recruitment_discount_per_level == b.recruitment_discount_per_level);
+            CHECK(a.fortification_per_level == b.fortification_per_level);
+            CHECK(a.recruitment_unlock_level == b.recruitment_unlock_level);
+            CHECK(a.description == b.description);
         }
         CHECK(loaded.characters.size() == builtin.characters.size());
         CHECK(loaded.characters.size() == 45);
@@ -589,6 +593,56 @@ int main() {
             CHECK(one_sided_loaded.armies[0].ancillaries == std::vector<std::string>{"Crown"});
         }
 
+        // v1.30: a fourth building with its own max level, extra-building save
+        // slot, dynamic income, project completion and fortification pool.
+        {
+            ScenarioDef mod = loaded;
+            BuildingDef cathedral;
+            cathedral.id = "cathedral";
+            cathedral.name = "Cathedral";
+            cathedral.description = "A new building from data.";
+            cathedral.costs = {60, 120, 150, 200};
+            cathedral.turns = {1, 1, 2, 2};
+            cathedral.income_per_level = 2;
+            cathedral.defence_per_level = 1;
+            mod.building_types.push_back(cathedral);
+            mod.provinces[1].buildings.push_back(1);
+            World mod_world = make_world(0, mod);
+            CHECK(mod_world.building_defs.size() == 4);
+            CHECK(building_level(mod_world, mod_world.provinces[1], 3) == 1);
+            CHECK(building_max_level(mod_world, 3) == 4);
+            const int base_income = mod_world.provinces[1].income;
+            int expected_income = base_income;
+            for (int type = 0; type < 4; ++type) {
+                expected_income += building_level(mod_world, mod_world.provinces[1], type) *
+                                   mod_world.building_defs[static_cast<std::size_t>(type)].income_per_level;
+            }
+            CHECK(province_income(mod_world, 1) == expected_income);
+            CHECK(start_build(mod_world, 1, 0, 3).find("started Cathedral 2") != std::string::npos);
+            advance_construction(mod_world);
+            CHECK(building_level(mod_world, mod_world.provinces[1], 3) == 2);
+            std::string extra_save_error;
+            World mod_loaded;
+            CHECK(deserialize_world(serialize_world(mod_world), mod_loaded, extra_save_error, &mod));
+            CHECK(building_level(mod_loaded, mod_loaded.provinces[1], 3) == 2);
+            CHECK(std::string(building_name(mod_loaded, 3)) == "Cathedral");
+
+            BuildingDef keep;
+            keep.id = "keep";
+            keep.name = "Keep";
+            keep.costs = {20};
+            keep.turns = {1};
+            keep.defence_per_level = 2;
+            keep.fortification_per_level = 1;
+            mod.building_types.push_back(keep);
+            mod.provinces[1].buildings.push_back(1);
+            World keep_world = make_world(0, mod);
+            CHECK(fortification_level(keep_world, keep_world.provinces[1]) == 1);
+            CHECK(building_turns(keep_world, 4, 1) == 1);
+            CHECK(reduce_fortification(keep_world, keep_world.provinces[1]));
+            CHECK(fortification_level(keep_world, keep_world.provinces[1]) == 0);
+        }
+
         // Phase 2D: company names/costs/roster shares/battle stats/matchups.
         ScenarioDef roster_mod = loaded;
         roster_mod.companies[0].name = "Landsknechts";
@@ -685,7 +739,7 @@ int main() {
             }
             ScenarioDef bad;
             CHECK(!load_scenario_file(temp.string(), bad, error));
-            CHECK(error.find("id must be 'market'") != std::string::npos);
+            CHECK(error.find("unknown building 'market'") != std::string::npos);
             std::error_code remove_error;
             std::filesystem::remove(temp, remove_error);
         }

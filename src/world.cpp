@@ -503,6 +503,7 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     World world;
     world.building_defs = scenario.building_types;
     world.company_defs = scenario.companies;
+    world.building_defs = scenario.building_types;
     world.trait_defs = (scenario.traits_supplied || !scenario.traits.empty()) ? scenario.traits : default_trait_defs();
     world.ancillary_defs = (scenario.ancillaries_supplied || !scenario.ancillaries.empty())
                                ? scenario.ancillaries : default_ancillary_defs();
@@ -531,9 +532,14 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
         province.income = definition.income;
         province.garrison = definition.garrison;
         province.river = definition.river;
-        province.market = definition.buildings[0];
-        province.walls = definition.buildings[1];
-        province.barracks = definition.buildings[2];
+        province.market = 0;
+        province.walls = 0;
+        province.barracks = 0;
+        province.extra_buildings.assign(world.building_defs.size() > 3 ? world.building_defs.size() - 3 : 0, 0);
+        for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+            const int level = type < static_cast<int>(definition.buildings.size()) ? definition.buildings[static_cast<std::size_t>(type)] : 0;
+            set_building_level(world, province, type, level);
+        }
         province.capital = false;
     }
     for (Province& province : world.provinces) {
@@ -773,32 +779,118 @@ std::array<int, 4> default_composition(int strength) {
     return default_composition(strength, default_company_defs());
 }
 
+int building_max_level(const World& world, int type) {
+    if (type < 0 || type >= static_cast<int>(world.building_defs.size())) {
+        return 0;
+    }
+    return static_cast<int>(world.building_defs[static_cast<std::size_t>(type)].costs.size());
+}
+
+int building_level(const World& world, const Province& province, int type) {
+    if (type < 0 || type >= static_cast<int>(world.building_defs.size())) {
+        return 0;
+    }
+    int level = 0;
+    if (type == kBuildingMarket) {
+        level = province.market;
+    } else if (type == kBuildingWalls) {
+        level = province.walls;
+    } else if (type == kBuildingBarracks) {
+        level = province.barracks;
+    } else {
+        const std::size_t extra = static_cast<std::size_t>(type - 3);
+        level = extra < province.extra_buildings.size() ? province.extra_buildings[extra] : 0;
+    }
+    return std::clamp(level, 0, building_max_level(world, type));
+}
+
+void set_building_level(World& world, Province& province, int type, int level) {
+    if (type < 0 || type >= static_cast<int>(world.building_defs.size())) {
+        return;
+    }
+    const int clamped = std::clamp(level, 0, building_max_level(world, type));
+    if (type == kBuildingMarket) {
+        province.market = clamped;
+    } else if (type == kBuildingWalls) {
+        province.walls = clamped;
+    } else if (type == kBuildingBarracks) {
+        province.barracks = clamped;
+    } else {
+        const std::size_t extra = static_cast<std::size_t>(type - 3);
+        if (province.extra_buildings.size() < extra + 1) {
+            province.extra_buildings.resize(extra + 1, 0);
+        }
+        province.extra_buildings[extra] = clamped;
+    }
+}
+
 int province_income(const World& world, int province) {
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return 0;
     }
     const Province& p = world.provinces[static_cast<std::size_t>(province)];
-    return p.income + p.market * world.building_defs[kBuildingMarket].income_per_level;
+    int income = p.income;
+    for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+        income += building_level(world, p, type) * world.building_defs[static_cast<std::size_t>(type)].income_per_level;
+    }
+    return income;
 }
 
 int walls_bonus(const World& world, const Province& province) {
-    return std::clamp(province.walls, 0, kMaxBuildingLevel) * world.building_defs[kBuildingWalls].defence_per_level;
+    int bonus = 0;
+    for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+        bonus += building_level(world, province, type) *
+                 world.building_defs[static_cast<std::size_t>(type)].defence_per_level;
+    }
+    return bonus;
+}
+
+int fortification_level(const World& world, const Province& province) {
+    int level = 0;
+    for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+        level += building_level(world, province, type) *
+                 world.building_defs[static_cast<std::size_t>(type)].fortification_per_level;
+    }
+    return level;
+}
+
+bool reduce_fortification(World& world, Province& province) {
+    int best_type = -1;
+    int best_level = 0;
+    for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+        if (world.building_defs[static_cast<std::size_t>(type)].fortification_per_level <= 0) {
+            continue;
+        }
+        const int level = building_level(world, province, type);
+        if (level > best_level) {
+            best_level = level;
+            best_type = type;
+        }
+    }
+    if (best_type < 0) {
+        return false;
+    }
+    set_building_level(world, province, best_type, best_level - 1);
+    return true;
 }
 
 const char* building_name(const World& world, int type) {
-    return (type >= 0 && type < kBuildingCount) ? world.building_defs[static_cast<std::size_t>(type)].name.c_str()
-                                                : "Building";
+    return (type >= 0 && type < static_cast<int>(world.building_defs.size()))
+               ? world.building_defs[static_cast<std::size_t>(type)].name.c_str()
+               : "Building";
 }
 
 int building_cost(const World& world, int type, int target_level) {
-    if (type < 0 || type >= kBuildingCount || target_level < 1 || target_level > kMaxBuildingLevel) {
+    if (type < 0 || type >= static_cast<int>(world.building_defs.size()) || target_level < 1 ||
+        target_level > building_max_level(world, type)) {
         return 0;
     }
     return world.building_defs[static_cast<std::size_t>(type)].costs[static_cast<std::size_t>(target_level - 1)];
 }
 
 int building_turns(const World& world, int type, int target_level) {
-    if (type < 0 || type >= kBuildingCount || target_level < 1 || target_level > kMaxBuildingLevel) {
+    if (type < 0 || type >= static_cast<int>(world.building_defs.size()) || target_level < 1 ||
+        target_level > building_max_level(world, type)) {
         return 0;
     }
     return world.building_defs[static_cast<std::size_t>(type)].turns[static_cast<std::size_t>(target_level - 1)];
@@ -809,14 +901,17 @@ int recruit_cost_at(const World& world, int province, int type) {
     if (cost == 0 || province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return cost;
     }
-    const int discount = std::max(0, std::clamp(world.provinces[static_cast<std::size_t>(province)].barracks, 0,
-                                                kMaxBuildingLevel) - 1) *
-                         world.building_defs[kBuildingBarracks].recruitment_discount_per_level;
+    const Province& p = world.provinces[static_cast<std::size_t>(province)];
+    int discount = 0;
+    for (int building = 0; building < static_cast<int>(world.building_defs.size()); ++building) {
+        const BuildingDef& def = world.building_defs[static_cast<std::size_t>(building)];
+        discount += std::max(0, building_level(world, p, building) - 1) * def.recruitment_discount_per_level;
+    }
     return std::max(4, cost - discount);
 }
 
 bool can_start_build(const World& world, int province, int faction, int type) {
-    if (world.result != GameResult::Ongoing || type < 0 || type >= kBuildingCount || province < 0 ||
+    if (world.result != GameResult::Ongoing || type < 0 || type >= static_cast<int>(world.building_defs.size()) || province < 0 ||
         province >= static_cast<int>(world.provinces.size()) || faction < 0 ||
         faction >= static_cast<int>(world.factions.size())) {
         return false;
@@ -825,8 +920,8 @@ bool can_start_build(const World& world, int province, int faction, int type) {
     if (p.owner != faction || p.build_type >= 0) {
         return false;
     }
-    const int level = type == kBuildingMarket ? p.market : (type == kBuildingWalls ? p.walls : p.barracks);
-    if (level >= kMaxBuildingLevel) {
+    const int level = building_level(world, p, type);
+    if (level >= building_max_level(world, type)) {
         return false;
     }
     return world.factions[static_cast<std::size_t>(faction)].treasury >= building_cost(world, type, level + 1);
@@ -842,7 +937,7 @@ std::string start_build(World& world, int province, int faction, int type) {
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return "There is no such province.";
     }
-    if (type < 0 || type >= kBuildingCount) {
+    if (type < 0 || type >= static_cast<int>(world.building_defs.size())) {
         return "There is no such building.";
     }
     Province& p = world.provinces[static_cast<std::size_t>(province)];
@@ -854,8 +949,8 @@ std::string start_build(World& world, int province, int faction, int type) {
         return p.settlement + " is already building " + building_name(world, p.build_type) + " " +
                std::to_string(p.build_target) + ".";
     }
-    const int level = type == kBuildingMarket ? p.market : (type == kBuildingWalls ? p.walls : p.barracks);
-    if (level >= kMaxBuildingLevel) {
+    const int level = building_level(world, p, type);
+    if (level >= building_max_level(world, type)) {
         return std::string(building_name(world, type)) + " is already at maximum level.";
     }
     const int target = level + 1;
@@ -881,13 +976,7 @@ void advance_construction(World& world) {
         }
         const int type = p.build_type;
         const int level = p.build_target;
-        if (type == kBuildingMarket) {
-            p.market = level;
-        } else if (type == kBuildingWalls) {
-            p.walls = level;
-        } else if (type == kBuildingBarracks) {
-            p.barracks = level;
-        }
+        set_building_level(world, p, type, level);
         p.build_type = -1;
         p.build_target = 0;
         p.build_turns = 0;
@@ -928,8 +1017,15 @@ std::string recruit_company_at(World& world, int province, int faction, int type
     if (p.owner != faction) {
         return "That province is not ours.";
     }
-    if (province != f.capital_province && p.barracks <= 0) {
-        return "Recruitment needs a Barracks outside the capital.";
+    bool recruitment_enabled = province == f.capital_province;
+    for (int building = 0; building < static_cast<int>(world.building_defs.size()); ++building) {
+        const int unlock = world.building_defs[static_cast<std::size_t>(building)].recruitment_unlock_level;
+        if (unlock > 0 && building_level(world, p, building) >= unlock) {
+            recruitment_enabled = true;
+        }
+    }
+    if (!recruitment_enabled) {
+        return "Recruitment needs a building that enables it outside the capital.";
     }
     int target_army = army_index;
     if (target_army < 0 || target_army >= static_cast<int>(world.armies.size()) ||
@@ -1750,15 +1846,15 @@ std::string bombard_walls(World& world, int army_index, int target_province) {
     if (!army_adjacent_to_settlement(world, army, target_province)) {
         return "That army is not adjacent to the settlement.";
     }
-    if (target.walls <= 0) {
+    if (fortification_level(world, target) <= 0) {
         return "There are no walls to bombard.";
     }
     army.movement = 0;
     army.moves_left = 0;
-    target.walls = std::max(0, target.walls - 1);
-    std::string message = army.name + " bombarded " + target.name + "; its walls are now level " +
-                          std::to_string(target.walls) + ".";
-    if (target.walls == 0) {
+    reduce_fortification(world, target);
+    std::string message = army.name + " bombarded " + target.name + "; its fortification is now " +
+                          std::to_string(fortification_level(world, target)) + ".";
+    if (fortification_level(world, target) == 0) {
         message += " The walls are breached - storm the province next.";
     }
     return message;
@@ -1788,7 +1884,7 @@ std::string begin_siege(World& world, int army_index, int target_province) {
     if (!army_adjacent_to_settlement(world, army, target_province)) {
         return "That army is not adjacent to the settlement.";
     }
-    if (target.walls <= 0) {
+    if (fortification_level(world, target) <= 0) {
         return "That province has no walls; storm it directly.";
     }
     army.movement = 0;
@@ -1812,11 +1908,11 @@ void advance_sieges(World& world) {
             army.siege_target = -1;
             continue;
         }
-        if (target.walls > 0) {
-            target.walls -= 1;
-            if (target.walls > 0) {
-                world.last_events.push_back("The siege of " + target.name + " reduces its walls to level " +
-                                            std::to_string(target.walls) + ".");
+        if (fortification_level(world, target) > 0) {
+            reduce_fortification(world, target);
+            if (fortification_level(world, target) > 0) {
+                world.last_events.push_back("The siege of " + target.name + " reduces its fortification to " +
+                                            std::to_string(fortification_level(world, target)) + ".");
             } else {
                 world.last_events.push_back("The walls of " + target.name + " are breached.");
             }
@@ -2243,8 +2339,9 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
                 : defense_strength_at_tile(world, target_province, target_x, target_z);
             const bool strong_enough = target_field ? army.strength * 10 >= defense * 9
                                                      : army.strength * 10 >= defense * 7;
-            const int target_walls = target_field ? 0
-                                                  : world.provinces[static_cast<std::size_t>(target_province)].walls;
+            const int target_walls = target_field
+                ? 0
+                : fortification_level(world, world.provinces[static_cast<std::size_t>(target_province)]);
             if (steps <= army.movement && strong_enough) {
                 const bool player_target = target_field
                     ? world.armies[static_cast<std::size_t>(target_army)].faction == world.player_faction
@@ -2366,17 +2463,22 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
                 if (province.owner != faction || province.build_type >= 0) {
                     continue;
                 }
-                const int levels[3] = {province.market, province.walls, province.barracks};
-                int type = 0;
-                for (int i = 1; i < 3; ++i) {
-                    if (levels[i] < levels[type]) {
+                int type = -1;
+                int best_level = 0;
+                for (int i = 0; i < static_cast<int>(world.building_defs.size()); ++i) {
+                    if (building_level(world, province, i) >= building_max_level(world, i)) {
+                        continue;
+                    }
+                    const int level = building_level(world, province, i);
+                    if (type < 0 || level < best_level) {
                         type = i;
+                        best_level = level;
                     }
                 }
-                if (levels[type] >= kMaxBuildingLevel) {
+                if (type < 0) {
                     continue;
                 }
-                const int cost = building_cost(world, type, levels[type] + 1);
+                const int cost = building_cost(world, type, best_level + 1);
                 if (world.factions[static_cast<std::size_t>(faction)].treasury < cost + 40) {
                     continue;
                 }
@@ -2452,7 +2554,17 @@ std::string serialize_world(const World& world) {
     for (const Province& province : world.provinces) {
         out << "province " << province.id << ' ' << province.owner << ' ' << province.garrison << ' '
             << province.market << ' ' << province.walls << ' ' << province.barracks << ' ' << province.build_type << ' '
-            << province.build_target << ' ' << province.build_turns << "\n";
+            << province.build_target << ' ' << province.build_turns;
+        if (world.building_defs.size() > 3) {
+            out << ' ';
+            for (std::size_t i = 3; i < world.building_defs.size(); ++i) {
+                if (i > 3) {
+                    out << ',';
+                }
+                out << building_level(world, province, static_cast<int>(i));
+            }
+        }
+        out << "\n";
     }
     auto joined = [](const std::vector<std::string>& values) {
         std::string text;
@@ -2554,6 +2666,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         int build_type = -1;
         int build_target = 0;
         int build_turns = 0;
+        std::vector<int> extra_buildings;
     };
     std::vector<ProvinceSave> provinces;
     struct ArmySave {
@@ -2642,6 +2755,19 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
                       save.build_turns)) {
                     error = "Malformed province line.";
                     return false;
+                }
+                std::string extra;
+                if (row >> extra) {
+                    std::string current;
+                    std::istringstream extra_stream(extra);
+                    while (std::getline(extra_stream, current, ',')) {
+                        try {
+                            save.extra_buildings.push_back(std::stoi(current));
+                        } catch (...) {
+                            error = "Malformed extra building line.";
+                            return false;
+                        }
+                    }
                 }
             }
             provinces.push_back(save);
@@ -2879,12 +3005,23 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         province.owner = save.owner;
         province.garrison = std::max(1, save.garrison);
         if (save_version >= 7) {
-            province.market = std::clamp(save.market, 0, kMaxBuildingLevel);
-            province.walls = std::clamp(save.walls, 0, kMaxBuildingLevel);
-            province.barracks = std::clamp(save.barracks, 0, kMaxBuildingLevel);
-            if (save.build_type >= 0 && save.build_type < kBuildingCount) {
+            for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+                int level = 0;
+                if (type == kBuildingMarket) {
+                    level = save.market;
+                } else if (type == kBuildingWalls) {
+                    level = save.walls;
+                } else if (type == kBuildingBarracks) {
+                    level = save.barracks;
+                } else {
+                    const std::size_t extra = static_cast<std::size_t>(type - 3);
+                    level = extra < save.extra_buildings.size() ? save.extra_buildings[extra] : 0;
+                }
+                set_building_level(world, province, type, level);
+            }
+            if (save.build_type >= 0 && save.build_type < static_cast<int>(world.building_defs.size())) {
                 province.build_type = save.build_type;
-                province.build_target = std::clamp(save.build_target, 1, kMaxBuildingLevel);
+                province.build_target = std::clamp(save.build_target, 1, building_max_level(world, save.build_type));
                 province.build_turns = std::clamp(save.build_turns, 1, 10);
             } else {
                 province.build_type = -1;

@@ -936,10 +936,9 @@ def validate_scenario(path: Path) -> dict:
         if not isinstance(buildings, dict):
             errors.append(f"{where}.buildings must be an object")
         else:
-            for key in ("market", "walls", "barracks"):
-                value = buildings.get(key)
-                if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 3:
-                    errors.append(f"{where}.buildings.{key} must be an integer 0-3")
+            for key, value in buildings.items():
+                if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 20:
+                    errors.append(f"{where}.buildings.{key} must be an integer 0-20")
     for index, power in enumerate(powers):
         if not isinstance(power, dict):
             continue
@@ -953,33 +952,70 @@ def validate_scenario(path: Path) -> dict:
             if province_owner[capital] != pid:
                 errors.append(f"powers[{index}].capital_province {capital} is not owned by {pid!r}")
     building_types = data.get("building_types")
-    if not isinstance(building_types, list) or len(building_types) != 3:
-        errors.append("building_types must be an array of exactly 3 building types")
+    if not isinstance(building_types, list) or not 1 <= len(building_types) <= 32:
+        errors.append("building_types must be an array of 1-32 buildings")
         building_types = building_types if isinstance(building_types, list) else []
-    expected_building_ids = ["market", "walls", "barracks"]
+    building_levels: dict[str, int] = {}
+    seen_buildings: set[str] = set()
     for index, building in enumerate(building_types):
         where = f"building_types[{index}]"
         if not isinstance(building, dict):
             errors.append(f"{where} must be an object")
             continue
+        building_id = building.get("id")
+        if not isinstance(building_id, str) or not building_id.strip() or len(building_id) > 64:
+            errors.append(f"{where}.id must be a non-empty string of at most 64 characters")
+        elif any(ch in building_id for ch in "|\x7f") or any(ord(ch) < 32 for ch in building_id):
+            errors.append(f"{where}.id must not contain pipes or control characters")
+        elif building_id in seen_buildings:
+            errors.append(f"{where}.id duplicates {building_id!r}")
+        else:
+            seen_buildings.add(building_id)
         if not isinstance(building.get("name"), str) or not building.get("name", "").strip():
             errors.append(f"{where}.name must be a non-empty string")
-        if index < len(expected_building_ids) and building.get("id") != expected_building_ids[index]:
-            errors.append(f"{where}.id must be {expected_building_ids[index]!r} in this phase")
+        if "description" in building and not isinstance(building["description"], str):
+            errors.append(f"{where}.description must be a string")
+        lengths: list[int] = []
         for key in ("costs", "turns"):
             values = building.get(key)
-            if not isinstance(values, list) or len(values) != 3:
-                errors.append(f"{where}.{key} must be an array of three integers")
-            elif not all(isinstance(v, int) and not isinstance(v, bool) for v in values):
+            if not isinstance(values, list) or not 1 <= len(values) <= 20:
+                errors.append(f"{where}.{key} must be an array of 1-20 integers")
+                lengths.append(-1)
+                continue
+            lengths.append(len(values))
+            if not all(isinstance(v, int) and not isinstance(v, bool) for v in values):
                 errors.append(f"{where}.{key} must be integers")
             elif key == "costs" and not all(0 <= v <= 100000 for v in values):
                 errors.append(f"{where}.costs must be 0-100000")
             elif key == "turns" and not all(1 <= v <= 100 for v in values):
                 errors.append(f"{where}.turns must be 1-100")
+        if len(lengths) == 2 and lengths[0] != lengths[1]:
+            errors.append(f"{where}.costs and turns must have the same length")
+        max_level = lengths[0] if lengths and lengths[0] > 0 else 1
+        if isinstance(building_id, str) and building_id:
+            building_levels[building_id] = max_level
         for key in ("income_per_level", "defence_per_level", "recruitment_discount_per_level"):
-            value = building.get(key)
-            if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 100:
-                errors.append(f"{where}.{key} must be an integer 0-100")
+            if key in building:
+                value = building.get(key)
+                if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 100:
+                    errors.append(f"{where}.{key} must be an integer 0-100")
+        if "fortification_per_level" in building:
+            value = building.get("fortification_per_level")
+            if not isinstance(value, int) or isinstance(value, bool) or value not in (0, 1):
+                errors.append(f"{where}.fortification_per_level must be 0 or 1")
+        if "recruitment_unlock_level" in building:
+            value = building.get("recruitment_unlock_level")
+            if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= max_level:
+                errors.append(f"{where}.recruitment_unlock_level must be 0 to the maximum level")
+    for index, province in enumerate(provinces):
+        if not isinstance(province, dict) or not isinstance(province.get("buildings"), dict):
+            continue
+        for key, value in province["buildings"].items():
+            if key not in building_levels:
+                errors.append(f"provinces[{index}].buildings.{key} is not a building id")
+            elif isinstance(value, int) and not isinstance(value, bool) and value > building_levels[key]:
+                errors.append(f"provinces[{index}].buildings.{key} must be 0-{building_levels[key]}")
+
     trait_names: set[str] = set()
     ancillary_names: set[str] = set()
     builtin_traits = ["Bold", "Cautious", "Drillmaster", "Sickly", "Pious"]
@@ -1151,7 +1187,7 @@ def validate_scenario(path: Path) -> dict:
                 errors.append(f"{where}.matchup must be an array of four numbers 0-10")
         if share_sum <= 0:
             errors.append("companies default_share values must sum to more than 0")
-    warnings.append("this scenario format supports 4 powers, 12 provinces, 3 building lines, 4 company types and data-driven traits/ancillaries/name pools/characters; map geometry, building and unit counts are still engine-side.")
+    warnings.append("this scenario format supports 4 powers, 12 provinces, a variable building catalogue, 4 company types and data-driven traits/ancillaries/name pools/characters; map geometry, powers/provinces and unit counts are still engine-side.")
     return {"ok": not errors, "errors": errors, "warnings": warnings, "path": str(path),
             "id": data.get("id"), "year": data.get("year"),
             "powers": [p.get("id") for p in powers if isinstance(p, dict)],

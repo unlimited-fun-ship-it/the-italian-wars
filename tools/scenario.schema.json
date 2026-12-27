@@ -176,28 +176,10 @@
           },
           "buildings": {
             "type": "object",
-            "required": [
-              "market",
-              "walls",
-              "barracks"
-            ],
-            "additionalProperties": false,
-            "properties": {
-              "market": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3
-              },
-              "walls": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3
-              },
-              "barracks": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 3
-              }
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
             }
           }
         }
@@ -205,29 +187,23 @@
     },
     "building_types": {
       "type": "array",
-      "minItems": 3,
-      "maxItems": 3,
-      "description": "Fixed order: market, walls, barracks. Names/costs/turns/effects are data; max level remains 3.",
+      "minItems": 1,
+      "maxItems": 32,
+      "description": "Building catalogue; any number 1-32. Each building has its own max level (costs/turns length). The first three map onto the legacy fields/save slots; extra buildings follow.",
       "items": {
         "type": "object",
         "required": [
           "id",
           "name",
           "costs",
-          "turns",
-          "income_per_level",
-          "defence_per_level",
-          "recruitment_discount_per_level"
+          "turns"
         ],
         "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string",
-            "enum": [
-              "market",
-              "walls",
-              "barracks"
-            ]
+            "minLength": 1,
+            "maxLength": 64
           },
           "name": {
             "type": "string",
@@ -235,8 +211,8 @@
           },
           "costs": {
             "type": "array",
-            "minItems": 3,
-            "maxItems": 3,
+            "minItems": 1,
+            "maxItems": 20,
             "items": {
               "type": "integer",
               "minimum": 0,
@@ -245,8 +221,8 @@
           },
           "turns": {
             "type": "array",
-            "minItems": 3,
-            "maxItems": 3,
+            "minItems": 1,
+            "maxItems": 20,
             "items": {
               "type": "integer",
               "minimum": 1,
@@ -267,6 +243,19 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100
+          },
+          "description": {
+            "type": "string"
+          },
+          "fortification_per_level": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "recruitment_unlock_level": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20
           }
         }
       }

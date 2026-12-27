@@ -1,32 +1,82 @@
 # Construction and economy
 
-The Italian Wars has a small province development layer. Select one of your provinces and press **B** (or click **BUILD** above Family Tree) to open the workshops overlay.
+The Italian Wars has a small province development layer. Select one of your provinces and press **B** (or click **BUILD** above Family Tree) to open the Workshops of Italy. Since v1.30.0 the building catalogue is scenario data: the base game still has Market, Walls and Barracks, while a mod can add up to 32 buildings with their own levels and effects. The core rule is still one project per province at a time.
 
-## Buildings
+![The Workshops of Italy, page 2/2 of a 4-building mod, showing Cathedral at level 0/4](screenshots/build-catalogue.png)
 
-Each province has three building lines, levels 0–3. A project is paid up front, takes one or more seasons, and only one project per province may be in progress at a time. Projects finish at the end of the season; a captured province keeps its buildings.
+## Table of contents
 
-| Building | Cost (level 1 / 2 / 3) | Turns (1 / 2 / 3) | Effect |
+1. [The building catalogue](#1-the-building-catalogue)
+2. [Effects and province rules](#2-effects-and-province-rules)
+3. [Projects, AI and saves](#3-projects-ai-and-saves)
+4. [Build overlay and interface](#4-build-overlay-and-interface)
+5. [Limits and next](#5-limits-and-next)
+6. [Controls](#6-controls)
+7. [Index](#7-index)
+
+## 1. The building catalogue
+
+`building_types` in the scenario is an array of **1–32** buildings. Each building has a stable `id` (unique, at most 64 characters, free of commas/pipes/control characters) and a `name`. `costs` and `turns` are equal-length arrays of 1–20 integers: their length is that building's maximum level. `costs` entries are 0–100000 and `turns` entries 1–100. The optional `description` is parsed and stored but **reserved** — it is not shown in the overlay, province panel or prompts. Effects are optional and default to 0. The full editable shape and examples are in [docs/CONTENT_MODDING.md](CONTENT_MODDING.md#3-buildings).
+
+The base game/sample catalogue keeps the three familiar buildings, now with explicit descriptions and effect fields:
+
+| Base building | Cost (level 1 / 2 / 3) | Turns (1 / 2 / 3) | Effects |
 |---|---|---|---|
-| **Market** | 40 / 80 / 140 | 2 / 3 / 4 | +3 income per level in that province (base income is unchanged; the faction total is recalculated) |
-| **Walls** | 50 / 95 / 160 | 2 / 3 / 4 | +2 fortification per level. Fortification adds to the province's defence strength, and the defender deploys those extra companies in a fought 3D battle. |
-| **Barracks** | 35 / 75 / 125 | 2 / 3 / 4 | Level 1 enables recruitment in that province (an army must be present); level 2/3 reduce the gold cost of companies recruited there by 1/2. The capital can always recruit companies. |
+| **Market** | 40 / 80 / 140 | 2 / 3 / 4 | `income_per_level: 3` — +3 income per level in that province |
+| **Walls** | 50 / 95 / 160 | 2 / 3 / 4 | `defence_per_level: 2`, `fortification_per_level: 1` — +2 defence per level and one fortification level per level |
+| **Barracks** | 35 / 75 / 125 | 2 / 3 / 4 | `recruitment_discount_per_level: 1`, `recruitment_unlock_level: 1` — level 1 enables recruitment outside the capital; levels 2/3 discount companies by 1/2 |
 
-- **Income** is collected at the start of each turn; a Market finished at the end of a season raises income from the next turn.
-- **Fortification** is part of `defense_strength` for auto-resolve and for the pre-battle comparisons; the garrison's own companies and the extra wall companies are added to the 3D defender's roster.
-- **Recruitment at a province** requires a friendly army in the province and either that province is your capital or it has a Barracks. The province panel's Companies line and recruit row use the local barracks discount. Muster remains capital-only and still costs 35 gold.
-- The province panel shows a compact `Buildings: M n  W n  B n` line and the current project; the overlay shows costs, turns and effects and lets you start a project.
+Costs and turns are per next level: buying level `n` uses entry `n` of the arrays. A building's maximum level is the array length; there is no shared fixed max. Starting levels are per province under `provinces[].buildings`, keyed by building id; missing ids mean level 0. Unknown ids and levels above that building's max are validation errors.
 
-## Rules and limits
+**Legacy mapping:** the first three catalogue indices still correspond to the province's legacy `market`, `walls` and `barracks` fields and save slots. The base catalogue is those three in indices 0–2, so base saves and behaviour are unchanged. Buildings at indices 3+ use `Province.extra_buildings` and a 10th save field (section 3). Reordering or replacing the first three definitions across saves with different catalogues remains best-effort under the WIP save policy.
 
-- AI powers now build too: one province project per AI power per turn, keeping a 40-gold reserve. They choose the lowest building line in their capital first, then other owned provinces. AI powers also reinforce the army at their capital and may raise a second army when wealthy; they still do not recruit individual companies outside Muster and do not bombard walls.
-- There is no demolish, cancel, repair, building capture damage, or queue; one project per province, three levels per line.
-- Buildings are per province and survive capture. A province's base income is static data; markets add to it.
-- The overlay is read-only about the wider campaign; it pauses the campaign while open. Click a build button to start; click **BUILD**/press **B** or **Esc** to close.
-- Saves are format **v7**; building levels and the active project are stored per province. v1–v6 saves load with empty building states.
+## 2. Effects and province rules
 
-## Controls
+- **Income:** `province_income` is base income plus every building's `level × income_per_level`; the faction total sums that. There is no hardcoded `market × 3` path. Income is collected at the start of each turn; a Market finished at the end of a season raises income from the next turn.
+- **Defence:** `defence_per_level` adds to the province's defence strength (`defense_strength`, used by auto-resolve and pre-battle comparisons) and adds defender companies in a fought 3D battle. Walls are the base defence building.
+- **Fortification (the siege wall pool):** `fortification_per_level` is separate from defence. A province's fortification level is the sum of `level × fortification_per_level`; it counts as walled for bombardment/siege and AI targeting only while that total is above 0. Bombardment and each siege turn remove one level from the highest-level fortification building. The attack modal and HUD show **Fortification N**, not "Walls". Base Walls has both `defence_per_level: 2` and `fortification_per_level: 1`, reproducing the old wall behaviour; a custom Keep can add fortification without being the Market/Walls/Barracks id.
+- **Recruitment:** a non-capital province can recruit when any building reaches its `recruitment_unlock_level`; the capital can always recruit. Base Barracks unlocks at level 1. Discounts sum `max(0, level − 1) × recruitment_discount_per_level` across the catalogue and are clamped at 4 gold; base Barracks gives 1 gold at level 2 and 2 gold at level 3. An army must be present in the province; Muster remains capital-only and costs 35 gold.
+- **Projects and capture:** one project per province, paid up front and finishing at the end of the listed seasons; a captured province keeps its buildings. Starting an extra building uses its catalogue index as the project type. Buildings survive capture; no demolish, cancel, repair, capture damage or queue exists.
+- **Legacy inference:** an old scenario's `walls` entry without `fortification_per_level` gets fortification 1; an entry without `recruitment_unlock_level` but with `recruitment_discount_per_level > 0` gets unlock 1. Explicit fields always win; other buildings default to no fortification/unlock.
+
+## 3. Projects, AI and saves
+
+- **AI:** AI powers build too — one project per power per turn, keeping a 40-gold reserve. They iterate the whole catalogue, choose the lowest current level (content order on ties), skip maxed buildings, prefer the capital and then other owned provinces. AI still does not recruit individual companies outside Muster and does not bombard.
+- **Saves:** format **v8** with the same header. Province lines keep the previous nine fields; when the catalogue has more than three buildings, a **10th optional field** appends a comma-separated list of the extra building levels for indices 3+ in order. Older nine-field saves load with extra buildings at level 0; base saves (three buildings) are unchanged. A saved project can target an extra building index. Changing/reordering the first three building definitions across loads is best-effort under the WIP save policy.
+- **Runtime:** `World.building_defs` holds the catalogue; `Province.extra_buildings` holds indices 3+. Helpers `building_level`/`set_building_level`, `building_max_level`, `fortification_level`/`reduce_fortification`, `building_cost`/`building_turns` and `province_income` use the catalogue.
+
+## 4. Build overlay and interface
+
+- **B** or **BUILD** opens the Workshops; **B**/**Esc** closes it. The overlay pauses the campaign logic while open.
+- The overlay paginates **three buildings per page**, with **Left/Right** (arrow keys) and a `Page N / M (Left / Right)` indicator at the top right. The hint lists the closing keys and "one project per province"; effects come from scenario data.
+- Each card shows the building name, `Level n / max`, its current effect text, the next gold/turn cost or `Maximum level`, and BUILD/MAX LEVEL/BUSY. Only the base three buildings have card art; extra buildings (or a missing texture) use the generic coloured fallback card.
+- The province panel lists every building's name and level; it no longer uses the old `M/W/B` abbreviations. The attack modal's wall line reads **Fortification N**.
+- **Screenshot:** [build-catalogue.png](screenshots/build-catalogue.png) shows a 4-building mod's page 2/2 with Cathedral at level 0/4 and the generic fallback card, 1600×900.
+
+## 5. Limits and next
+
+- The first three indices remain the legacy market/walls/barracks fields and save slots; indices 3+ are appended, and reordering the first three across saves is best-effort.
+- Effects are a closed vocabulary: income, defence, recruitment discount, recruitment unlock and fortification. No prerequisites, requirements, per-building unit unlocks, unique buildings/wonders, localisation/display names or description display; only three base building-card artworks exist.
+- Units remain four fixed company types; powers four and provinces twelve; map geometry and the Italy 1508 campaign remain fixed. One project per province; the AI picks the lowest-level building. Mods are full scenarios, not additive stacks.
+- **Next:** unit/company types (dynamic types/archetypes), then campaigns/powers/map. See [ROADMAP.md](ROADMAP.md) and [CONTENT_MODDING.md](CONTENT_MODDING.md#3-buildings).
+
+Verification for v1.30.0: C++ 3/3 tests, tools 10/10, GUI self-test; base and sample scenarios validate. The new headless test adds a fourth Cathedral (costs 60/120/150/200, turns 1/1/2/2, income 2, defence 1, starting level 1), checks level/max/income, project start/completion and save/load of the extra level, and adds a Keep fortification building with `reduce_fortification` checked. The tools test adds a valid fourth building plus unknown/over-level/duplicate errors. Manual 1600×900 checks covered overlay page 1 and page 2; a page-indicator overlap was found and fixed, and the current screenshot is the record.
+
+## 6. Controls
 
 - **B** or **BUILD**: open the workshops for the selected province (must be yours).
+- **Left/Right**: change build-overlay page when the catalogue has more than three buildings.
 - **B** / **Esc**: close the overlay.
-- Recruit row: at your capital or a province with Barracks, with an army present.
+- Recruit row: at your capital or a province with an unlocking building, with an army present.
+
+## 7. Index
+
+| Section | Link |
+|---|---|
+| The building catalogue | [1](#1-the-building-catalogue) |
+| Effects and province rules | [2](#2-effects-and-province-rules) |
+| Projects, AI and saves | [3](#3-projects-ai-and-saves) |
+| Build overlay and interface | [4](#4-build-overlay-and-interface) |
+| Limits and next | [5](#5-limits-and-next) |
+| Controls | [6](#6-controls) |
+| Index | [7](#7-index) |

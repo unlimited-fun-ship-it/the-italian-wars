@@ -203,6 +203,28 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             self.assertFalse(report["ok"])
             self.assertTrue(any("duplicates reference 'Bold'" in e for e in report["errors"]))
             self.assertTrue(any("must not contain commas" in e for e in report["errors"]))
+            # A fourth building with its own four-level costs and extra starting
+            # level is valid; unknown/over-level building keys are rejected.
+            dynamic = Path(tmp) / "dynamic_building.json"
+            data = json.loads(base.read_text())
+            data["building_types"].append({
+                "id": "cathedral", "name": "Cathedral", "description": "test",
+                "costs": [60, 120, 160, 200], "turns": [2, 2, 3, 3],
+                "income_per_level": 2, "defence_per_level": 1})
+            data["provinces"][0]["buildings"]["cathedral"] = 1
+            dynamic.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(dynamic)
+            self.assertTrue(report["ok"], report)
+            bad9 = Path(tmp) / "bad_dynamic_building.json"
+            data["provinces"][0]["buildings"]["cathedral"] = 5
+            data["provinces"][0]["buildings"]["no_such_building"] = 1
+            data["building_types"][0]["id"] = "walls"
+            bad9.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(bad9)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("buildings.cathedral must be 0-4" in e for e in report["errors"]))
+            self.assertTrue(any("buildings.no_such_building is not a building id" in e for e in report["errors"]))
+            self.assertTrue(any("duplicates 'walls'" in e for e in report["errors"]))
 
 
 if __name__ == "__main__":

@@ -44,6 +44,9 @@ struct Province {
     int build_type = -1;
     int build_target = 0;
     int build_turns = 0;
+    // Levels for building indices 3+ (0-2 remain market/walls/barracks for
+    // save compatibility); building_level()/set_building_level() hide this.
+    std::vector<int> extra_buildings;
 };
 
 // A permanent character record. Armies keep a snapshot of their general's
@@ -137,11 +140,11 @@ constexpr int kArmyMovementPoints = 12;
 // visible when a living army of the faction is within this Chebyshev radius.
 constexpr int kArmyVisionRadius = 6;
 constexpr int kMusterGain = 4;
-constexpr int kMaxBuildingLevel = 3;
+// Legacy slots for the first three buildings; the catalogue size and each
+// building's max level come from World.building_defs.
 constexpr int kBuildingMarket = 0;
 constexpr int kBuildingWalls = 1;
 constexpr int kBuildingBarracks = 2;
-constexpr int kBuildingCount = kScenarioBuildingCount;
 constexpr int kMaxArmyStrength = 14;
 constexpr int kMaxArmies = 4;  // living field armies per faction
 
@@ -167,9 +170,8 @@ struct World {
     std::vector<Faction> factions;
     std::vector<Army> armies;
     std::vector<Character> characters;
-    // Phase 2B: building names/costs/turns/effects from the scenario. The
-    // province storage fields and the three types stay fixed for now.
-    std::array<BuildingDef, kBuildingCount> building_defs{};
+    // v1.30: data-driven building catalogue (names/costs/turns/effects/max level).
+    std::vector<BuildingDef> building_defs;
     // Phase 2D: company names/costs/roster shares/battle stats from the scenario.
     std::array<CompanyDef, kCompanyCount> company_defs{};
     // v1.29: data-driven character content from the scenario.
@@ -265,6 +267,11 @@ bool can_muster(const World& world, int faction);
 // Construction and province economy.
 int province_income(const World& world, int province);
 int walls_bonus(const World& world, const Province& province);
+int building_level(const World& world, const Province& province, int type);
+void set_building_level(World& world, Province& province, int type, int level);
+int building_max_level(const World& world, int type);
+int fortification_level(const World& world, const Province& province);
+bool reduce_fortification(World& world, Province& province);
 int building_cost(const World& world, int type, int target_level);
 int building_turns(const World& world, int type, int target_level);
 const char* building_name(const World& world, int type);
