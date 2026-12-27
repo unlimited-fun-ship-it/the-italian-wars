@@ -100,7 +100,7 @@ assets/data/maps/italy_1508/provinces.png
 - The map PNGs are data grids (grayscale elevation vertices and palette-coloured province cells), not procedural art assets and not hand-painted maps. The base map's visual look comes from the client shading the elevation/province data; the old `src/italy_map.hpp`/`src/rivers.hpp` source files are gone.
 - See [DATA_SOURCES.md](DATA_SOURCES.md), [ART.md](ART.md) and [RIVERS.md](RIVERS.md) for provenance and the river/terrain relationship.
 
-## 9. Custom 25×19/large fixtures and screenshots
+## 9. Custom 25×19 fixture and screenshots
 
 - **Fixture:** `tests/data/small_test.json` + `tests/data/small_map/{map.json,elevation.png,provinces.png}`. It is a 25×19 grid with 9 provinces (`p0`…`p8`), 9 powers (Red, Green, Blue, Gold, Violet, Teal, Orange, Grey, Rose Leagues), 9 explicit characters, one province each, starting strength 3, treasury 100, a `Test` river, and no power cap. It is a test/example, not a shipped campaign.
 - **Screenshots:** [custom-map-powers.png](screenshots/custom-map-powers.png) shows start page 1 of 3 (Red/Green/Blue/Gold; `POWERS 1 - 4 of 9`; legend 9 rows; goal `hold Town 1, … Town 6 and 2 more`; `1 - 4 choose on this page`). [custom-map-powers-page2.png](screenshots/custom-map-powers-page2.png) is the next page (Violet/Teal/Orange/Grey; `POWERS 5 - 8 of 9`). **New in v1.40.1:** [custom-map-powers-page3.png](screenshots/custom-map-powers-page3.png) is page 3 of 3 (Rose League alone; `POWERS 9 - 9 of 9`); the pages were refreshed for the `SMALL MAP, 1508` subtitle. **No family page-2 screenshot was captured**; do not imply one exists. The 25×19 map is also the headless custom-map fixture (save/load, hash mismatch, old map-less save, missing map, explored round-trip).
@@ -128,5 +128,5 @@ assets/data/maps/italy_1508/provinces.png
 | No caps, one settlement per province | [6](#6-no-caps-one-settlement-per-province) |
 | Start screen pagination and map-scaled 3D | [7](#7-start-screen-pagination-and-map-scaled-3d) |
 | Base Italy map and regeneration | [8](#8-base-italy-map-and-regeneration) |
-| Custom 25×19 / large 14-province fixtures and screenshots | [9](#9-custom-2519-fixture-and-screenshots) |
+| Custom 25×19 fixture and screenshots | [9](#9-custom-2519-fixture-and-screenshots) |
 | Tests, limits and next | [10](#10-tests-limits-and-next) |

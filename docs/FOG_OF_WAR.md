@@ -105,7 +105,7 @@ Fog deliberately keeps strategic geography and live UI available while showing t
 - **AI:** AI powers are not fogged and still see all provinces, armies and targets. There is no AI visibility state, no AI scouting and no change to AI targeting or siege use. There is no AI explored memory.
 - **Saves — new explored line:** explore memory is saved in the existing **v8** format as a new optional line after `player` (the writer ORs currently live cells into it, so a save between actions never loses live cells):
 
-  `explored <6400 hex chars>`
+  `explored <hex>` (v1.40.0 dynamic; base 160×160 = 6,400 chars / 3,200 bytes; 25×19 = 60 bytes / 120 chars)
 
   The 160×160 bitmap is bit-packed into 3,200 bytes (25,600 bits) and written as 6,400 lowercase hex characters. Save/load round-trips preserve memory. Visibility itself (`tile_visible_to_faction`, the live mask and key) remains derived; the mask is rebuilt on load, and F9 resets the cached fog hash so the loaded memory is drawn. The save format version stays **v8**. Campaign mismatch checks and other save validation are unaffected.
 - **Older saves:** the `explored` line is optional on read **only when absent**. An old save without it derives memory from **the loaded world's current live vision**, not a fresh-start map: deserialization sets `player_faction`, calls `refresh_faction_totals` (which refreshes memory) and then `refresh_explored`, so the loaded capital/army vision is remembered but remote geography seen before the save is not. It cannot replay remembered history from before the save, and memory grows from there.

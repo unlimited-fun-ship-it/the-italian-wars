@@ -64,7 +64,7 @@ The game follows the real period at the level usual for historical war games, no
 
 If a future change improves accuracy, it should be a deliberate design decision recorded here, not an accidental claim.
 
-## Current state (v1.40.0 — Release 1)
+## Current state (v1.40.1 — Release 1)
 
 Implemented:
 
@@ -257,12 +257,12 @@ docs/              design, data sources, inspiration/clean-room notes, screensho
 
 A small, complete game rather than a demo:
 
-1. **Campaign:** the base four powers (2–8 supported; the 1521 example has five) and twelve Italian provinces, 3D campaign map, terrain fog overlay with hidden settlement models (v1.35.0), explored-memory fog (v1.36.0), multi-army field battles (v1.37.0), settlement UI/field manual/Retrain (v1.38.0), data-driven maps/no caps (v1.40.0), single-soldier unit cards/unit detail/realistic public-domain art (v1.40.0), choose-your-power screen, tile movement, multiple field armies, field battles, settlement and field defense prompts, muster, income, AI, victory/defeat, save/load.
+1. **Campaign:** the base four powers (minimum 2, no upper cap from v1.40.0; the 1521 example has five) and twelve Italian provinces, 3D campaign map, terrain fog overlay with hidden settlement models (v1.35.0), explored-memory fog (v1.36.0), multi-army field battles (v1.37.0), settlement UI/field manual/Retrain (v1.38.0), data-driven maps/no caps (v1.40.0), single-soldier unit cards/unit detail/realistic public-domain art (v1.40.0), choose-your-power screen, tile movement, multiple field armies, field battles, settlement and field defense prompts, muster, income, AI, victory/defeat, save/load.
 2. **Battles:** 3D real-time land battles with pike, sword, missile and cavalry companies; company formation blocks, flank/rear and charge modifiers, morale, routs; pre-battle FIGHT or AUTO-RESOLVE and settlement and field DEFENSE OF prompts; campaign handoff and return.
 3. **Presentation:** original low-poly 3D campaign and battle art, original 2D crest/icon/portrait/card art, original UI, original sound/music; readable at 1600 x 900 and usable at 1024 x 640 (start and campaign checked).
 4. **Packaging:** public source under CC BY-NC-SA 4.0 + source-availability; build instructions; tests; Linux and Windows x86_64 builds; credits, art, audio and data-source pages; no Total War assets or reverse engineering.
 
-Release 1 status: **complete** (v1.31.0); v1.40.0 is the current release (data-driven maps/no caps and single-soldier unit cards/unit-detail/realistic public-domain art; settlement UI redesign, F1 field manual, icon-first shell and Retrain in v1.38.0; multi-army field battles v1.37.0; explored-memory fog v1.36.0; powers 2–8 from v1.34.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
+Release 1 status: **complete** (v1.31.0); v1.40.1 is the current release (v1.40.1 review hardening on top of v1.40.0 data-driven maps/no caps and single-soldier unit cards/unit-detail/realistic public-domain art; settlement UI redesign, F1 field manual, icon-first shell and Retrain in v1.38.0; multi-army field battles v1.37.0; explored-memory fog v1.36.0; powers 2–8 from v1.34.0). The detailed included/not-included list, verification record and known limitations are in [RELEASE_NOTES.md](../RELEASE_NOTES.md).
 
 ### Status board
 

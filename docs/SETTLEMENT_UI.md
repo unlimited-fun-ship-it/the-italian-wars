@@ -1,6 +1,6 @@
-# Settlement UI, field manual, unit detail and shell (v1.40.0)
+# Settlement UI, field manual, unit detail and shell (v1.40.1)
 
-**v1.38.0** redesigned the campaign interface around a left-edge **settlement panel**, an icon-first **bottom bar and side rail**, **Retrain** and the **F1 field manual**. **v1.40.0** replaces the base unit/building card art with realistic public-domain historical art and moves unit reading off the settlement cards: each RECRUIT/RETRAIN card now shows **one soldier**, without stats, a text name, a count badge or a hover tooltip. Clicking the card opens a centred **unit-detail scroll** with the large portrait, description and stats. This remains a client/UI release plus `retrain_army`; there is no new campaign state, no save-format change (still v8) and no 3D battle change.
+**v1.40.1** is a review-fix release that leaves this UI unchanged (C++/map/save and family-paging hardening; see [RELEASE_NOTES.md](../RELEASE_NOTES.md) and [MAP_DATA.md](MAP_DATA.md)). **v1.38.0** redesigned the campaign interface around a left-edge **settlement panel**, an icon-first **bottom bar and side rail**, **Retrain** and the **F1 field manual**. **v1.40.0** replaces the base unit/building card art with realistic public-domain historical art and moves unit reading off the settlement cards: each RECRUIT/RETRAIN card now shows **one soldier**, without stats, a text name, a count badge or a hover tooltip. Clicking the card opens a centred **unit-detail scroll** with the large portrait, description and stats. This remains a client/UI release plus `retrain_army`; there is no new campaign state, no save-format change (still v8) and no 3D battle change.
 
 ## Table of contents
 
@@ -116,7 +116,7 @@
 
 ## 10. Screenshots and provenance
 
-All captures are 1600×900 of the current v1.40.0 client. **No natural-play screenshot was taken**; the UI is client-side and there is no headless screenshot or art test. The building screenshots use a **crafted save loaded via F9** with Lombardy's Market, Walls and Barracks each at level 1 and the crafted full-explored memory line; this is not natural progress. The recruit/retrain shots use the same session as each other; the recruit shows the single-soldier cards, and the retrain shot shows the disabled **STANDARD ROSTER** button. The new [unit-detail.png](screenshots/unit-detail.png) is the overlay after clicking the Pikes card. The field manual is the F1 overlay. Earlier v1.38 captures with cartoon group cards, icon stats, count badges or unit tooltips are superseded.
+All captures are 1600×900 of the current v1.40.1 client (unchanged from v1.40.0). **No natural-play screenshot was taken**; the UI is client-side and there is no headless screenshot or art test. The building screenshots use a **crafted save loaded via F9** with Lombardy's Market, Walls and Barracks each at level 1 and the crafted full-explored memory line; this is not natural progress. The recruit/retrain shots use the same session as each other; the recruit shows the single-soldier cards, and the retrain shot shows the disabled **STANDARD ROSTER** button. The new [unit-detail.png](screenshots/unit-detail.png) is the overlay after clicking the Pikes card. The field manual is the F1 overlay. Earlier v1.38 captures with cartoon group cards, icon stats, count badges or unit tooltips are superseded.
 
 ![v1.40 settlement BUILD tab with new realistic building cards, tooltip, compact bar and hourglass](screenshots/settlement-buildings.png)
 
