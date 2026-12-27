@@ -2,6 +2,14 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-28 — map-size cap removed and goal wrap (v1.40.2)
+
+- Removed the loader's arbitrary 100,000 map-dimension sanity cap; only address-space overflow checks remain (plus PNG decoder/memory limits). Docs corrected: unit-art section no longer says the map remains fixed; RELEASE_NOTES v1.40.2 added; MAP_DATA limits updated.
+- Local Krea2 at /mnt/data/ai-models inspected: adult NSFW photoreal model under Krea 2 community/AUP terms; not used for this all-ages historical game; public-domain historical art retained. 
+- Evidence: C++ 3/3 incl 25x19 9-power, 14-province/13-owned, out-of-range capital, map id/hash, patch map, legacy hash, explored packing; tools 17/17 incl custom map/no caps; GUI self-test; check-scenario base 1508/1512/1521/small/large; UI screenshots (tabs, single-soldier cards, unit-detail, building cards, custom map pages 1-3); installed copy synced v1.40.2; CI green; Windows zip staged; Discussion updated.
+- Remaining design limits (documented, not regressions): one settlement per province; rectangular grids; no map registry/pack; four armies per faction; per-building max level 20; four crests/engine archetypes; no per-unit-id art; no photoreal 3D.
+- Releases this goal: v1.38.0 (settlement UI/F1/Retrain), v1.40.0 (maps/no caps/unit detail/realistic art), v1.40.1 (review fixes), v1.40.2 (map-size cap removed); v1.39.0 folded into v1.40.0. Objective achieved within documented model limits; goal complete.
+
 ## 2026-12-28 — settlement UI, F1 manual, unit cards/detail, realistic art, data-driven maps and no caps (v1.38.0, v1.40.0, v1.40.1, branch `night/settlement-ui`)
 
 - v1.38.0 settlement UI: left-edge panel with mutually exclusive BUILD / RECRUIT / REPAIR / RETRAIN tabs; BUILD/REPAIR list existing buildings (3/page) with repair = fortification rebuild via start_build; RECRUIT/RETRAIN show army + unit cards (4/page); RETRAIN 25 gold rebalances to data default companies; STANDARD ROSTER disabled when already standard; compact dark 68x50 amber hourglass End Turn; icon rail; 760px bottom bar; F1 field manual scroll (22 rows, wheel/Up/Down/scrollbar click-drag, mouse close consumed); disabled actions gated to match enabled predicates; page footers centred; Retrain tests incl. boundaries. Screenshots refreshed; F1 mouse-close leak fixed after review.
