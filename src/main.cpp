@@ -99,6 +99,8 @@ struct UiState {
     Rectangle restart_button = {};
     Rectangle recruit_buttons[4] = {};
     int recruit_costs[4] = {0, 0, 0, 0};
+    int recruit_page = 0;
+    int recruit_page_count = 1;
     bool show_province_panel = false;
     bool show_army_button = false;
     bool show_muster_button = false;
@@ -1365,7 +1367,16 @@ int army_in_province_for_ui(const World& world, int province, int selected_army,
     return -1;
 }
 
-UiState layout_ui(int width, int height, int selected, const World& world, int selected_army) {
+void add_companies(std::vector<int>& target, const std::vector<int>& extra) {
+    if (target.size() < extra.size()) {
+        target.resize(extra.size(), 0);
+    }
+    for (std::size_t i = 0; i < extra.size(); ++i) {
+        target[i] += extra[i];
+    }
+}
+
+UiState layout_ui(int width, int height, int selected, const World& world, int selected_army, int recruit_page) {
     UiState ui;
     ui.top_bar = Rectangle{0.0f, 0.0f, static_cast<float>(width), 76.0f};
     ui.end_turn = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 74.0f, 184.0f, 50.0f};
@@ -1398,15 +1409,22 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
                 ui.muster_button = Rectangle{ui.province_panel.x + ui.province_panel.width - 20.0f - 184.0f,
                                              ui.province_panel.y + 246.0f, 184.0f, 32.0f};
             }
-            const bool can_recruit_here = owned_here &&
-                (at_capital || world.provinces[static_cast<std::size_t>(selected)].barracks > 0);
-            if (can_recruit_here && army_index >= 0) {
+            const bool can_recruit_here = owned_here && recruitment_enabled_at(world, selected, player);
+            if (can_recruit_here && army_index >= 0 && !world.company_defs.empty()) {
                 ui.show_recruit_row = true;
+                ui.recruit_page_count = (static_cast<int>(world.company_defs.size()) + 3) / 4;
+                ui.recruit_page = std::clamp(recruit_page, 0, ui.recruit_page_count - 1);
                 const float width_each = (ui.province_panel.width - 44.0f - 18.0f) / 4.0f;
                 for (int i = 0; i < 4; ++i) {
-                    ui.recruit_buttons[i] = Rectangle{ui.province_panel.x + 22.0f + static_cast<float>(i) * (width_each + 6.0f),
-                                                      ui.province_panel.y + 288.0f, width_each, 30.0f};
-                    ui.recruit_costs[i] = recruit_cost_at(world, selected, i);
+                    const int type = ui.recruit_page * 4 + i;
+                    if (type < static_cast<int>(world.company_defs.size())) {
+                        ui.recruit_buttons[i] = Rectangle{ui.province_panel.x + 22.0f + static_cast<float>(i) * (width_each + 6.0f),
+                                                          ui.province_panel.y + 304.0f, width_each, 30.0f};
+                        ui.recruit_costs[i] = recruit_cost_at(world, selected, type);
+                    } else {
+                        ui.recruit_buttons[i] = Rectangle{};
+                        ui.recruit_costs[i] = 0;
+                    }
                 }
             }
         }
@@ -1578,12 +1596,23 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
             draw_text(g_fonts.sans, "Ancillaries: " + ancillaries, Vector2{x, ui.province_panel.y + 189.0f}, 13.5f,
                       kSepiaDim, 0.2f);
             std::string companies = "Companies: ";
-            for (int i = 0; i < kCompanyCount; ++i) {
+            for (int i = 0; i < static_cast<int>(world.company_defs.size()); ++i) {
                 if (i != 0) {
                     companies += ", ";
                 }
                 companies += std::string(company_name(world, i)) + " " +
                              std::to_string(army->companies[static_cast<std::size_t>(i)]);
+            }
+            {
+                const float max_width = ui.province_panel.width - 48.0f;
+                auto fits = [&](const std::string& value) { return measure(g_fonts.sans, value, 13.0f, 0.2f).x <= max_width; };
+                if (!fits(companies)) {
+                    std::string clipped = companies;
+                    while (clipped.size() > 4 && !fits(clipped + "...")) {
+                        clipped.pop_back();
+                    }
+                    companies = clipped + "...";
+                }
             }
             draw_text(g_fonts.sans, companies, Vector2{x, ui.province_panel.y + 207.0f}, 13.0f, kSepiaDim, 0.2f);
         }
@@ -1631,11 +1660,23 @@ void draw_province_actions(const World& world, const UiState& ui, Vector2 mouse)
         draw_action_button(ui.muster_button, "MUSTER  -" + std::to_string(kMusterCost), point_in(ui.muster_button, mouse), true);
     }
     if (ui.show_recruit_row) {
-        for (int i = 0; i < kCompanyCount; ++i) {
-            draw_action_button(ui.recruit_buttons[i],
-                               world.company_defs[static_cast<std::size_t>(i)].short_name + " " +
-                                   std::to_string(ui.recruit_costs[i]),
-                               point_in(ui.recruit_buttons[i], mouse), false);
+        for (int i = 0; i < 4; ++i) {
+            const int type = ui.recruit_page * 4 + i;
+            if (type >= static_cast<int>(world.company_defs.size())) {
+                break;
+            }
+            const std::string recruit_label = world.company_defs[static_cast<std::size_t>(type)].short_name + " " +
+                                              std::to_string(ui.recruit_costs[i]);
+            const float recruit_size = fit_text_size(g_fonts.sans_bold, recruit_label, 15.0f,
+                                                     ui.recruit_buttons[i].width - 12.0f, 0.2f, 8.0f);
+            draw_action_button(ui.recruit_buttons[i], recruit_label, point_in(ui.recruit_buttons[i], mouse), false,
+                               recruit_size);
+        }
+        if (ui.recruit_page_count > 1) {
+            draw_text(g_fonts.sans_bold,
+                      "COMPANY PAGE " + std::to_string(ui.recruit_page + 1) + "/" +
+                          std::to_string(ui.recruit_page_count) + "   [ ]",
+                      Vector2{ui.recruit_buttons[0].x, ui.recruit_buttons[0].y - 18.0f}, 11.5f, kSepiaInk, 0.4f);
         }
     }
 }
@@ -1890,12 +1931,20 @@ void run_army_roster_overlay(const World& world, int army_index) {
     const Character* general = army.general_id >= 0 ? character_by_id(world, army.general_id) : nullptr;
     const Faction& faction = world.factions[static_cast<std::size_t>(std::clamp(army.faction, 0, 3))];
     bool first_frame = true;
+    int roster_page = 0;
+    const int roster_page_count = std::max(1, (static_cast<int>(world.company_defs.size()) + 3) / 4);
     while (!WindowShouldClose()) {
         update_audio();
         if (!first_frame && (IsKeyPressed(KEY_R) || IsKeyPressed(KEY_ESCAPE))) {
             break;
         }
         first_frame = false;
+        if (IsKeyPressed(KEY_LEFT_BRACKET)) {
+            roster_page = std::max(0, roster_page - 1);
+        }
+        if (IsKeyPressed(KEY_RIGHT_BRACKET)) {
+            roster_page = std::min(roster_page_count - 1, roster_page + 1);
+        }
         const int width = GetScreenWidth();
         const int height = GetScreenHeight();
         BeginDrawing();
@@ -1971,8 +2020,11 @@ void run_army_roster_overlay(const World& world, int army_index) {
         const float gap = 12.0f;
         const float card_w = (right_w - gap * 3.0f) / 4.0f;
         const float card_h = content_h;
-        for (int type = 0; type < 4; ++type) {
-            const Rectangle card{right_x + static_cast<float>(type) * (card_w + gap), content_y, card_w, card_h};
+        const int first_company = roster_page * 4;
+        const int visible_companies = std::min(4, static_cast<int>(world.company_defs.size()) - first_company);
+        for (int slot = 0; slot < visible_companies; ++slot) {
+            const int type = first_company + slot;
+            const Rectangle card{right_x + static_cast<float>(slot) * (card_w + gap), content_y, card_w, card_h};
             const int count = army.companies[static_cast<std::size_t>(type)];
             DrawRectangleRec(card, kVellum);
             DrawRectangleLinesEx(card, 1.4f, kSepiaGold);
@@ -1982,13 +2034,15 @@ void run_army_roster_overlay(const World& world, int army_index) {
             const float art_h = art_w * 112.0f / 160.0f;
             const float art_h_limited = std::min(art_h, card.height * 0.52f);
             const float art_w_limited = art_h_limited * 160.0f / 112.0f;
-            draw_unit_card(type,
+            draw_unit_card(company_battle_type(world, type),
                            Rectangle{card.x + (card.width - art_w_limited) * 0.5f, card.y + 14.0f, art_w_limited,
                                      art_h_limited},
                            Fade(kSepiaGold, 0.85f), count > 0 ? 1.0f : 0.55f);
             float text_y = card.y + 22.0f + art_h_limited;
-            const char* name = world.company_defs[static_cast<std::size_t>(type)].name.c_str();
-            draw_text(g_fonts.serif, name, Vector2{card.x + 10.0f, text_y}, card.width < 165.0f ? 18.0f : 22.0f,
+            const std::string name = world.company_defs[static_cast<std::size_t>(type)].name;
+            const float name_size = fit_text_size(g_fonts.serif, name, card.width < 165.0f ? 18.0f : 22.0f,
+                                                  card.width - 20.0f, 0.2f, 9.0f);
+            draw_text(g_fonts.serif, name, Vector2{card.x + 10.0f, text_y}, name_size,
                       count > 0 ? kSepiaInk : Fade(kSepiaDim, 0.7f), 0.2f);
             text_y += card.width < 165.0f ? 24.0f : 29.0f;
             draw_text(g_fonts.sans_bold, std::to_string(count) + " companies", Vector2{card.x + 10.0f, text_y},
@@ -2007,7 +2061,13 @@ void run_army_roster_overlay(const World& world, int army_index) {
             draw_text(g_fonts.sans, stat_line, Vector2{card.x + 10.0f, text_y}, card.width < 165.0f ? 10.5f : 12.5f,
                       kSepiaDim, 0.2f);
         }
-        draw_text_centered(g_fonts.sans, "R or Esc close   |   unit cards show every company type in this army",
+        if (roster_page_count > 1) {
+            draw_text_centered(g_fonts.sans_bold,
+                               "Page " + std::to_string(roster_page + 1) + " / " + std::to_string(roster_page_count) + "   [ ]",
+                               static_cast<float>(width) * 0.5f, panel.y + 82.0f, panel_h < 600.0f ? 12.0f : 14.0f,
+                               kAmber, 0.5f);
+        }
+        draw_text_centered(g_fonts.sans, "R or Esc close   |   [ ] page   |   unit cards show every company type in this army",
                            static_cast<float>(width) * 0.5f, panel.y + panel.height - 26.0f,
                            panel_h < 600.0f ? 13.0f : 15.0f, kSandDim, 0.3f);
         EndDrawing();
@@ -2570,10 +2630,15 @@ void draw_battle_selected_panel(const Battle& battle, int selected, int height) 
     draw_text(g_fonts.serif, unit.name, Vector2{x, y + 16.0f},
               fit_text_size(g_fonts.serif, unit.name, 29.0f, unit_card_rect.x - x - 8.0f, 0.3f, 16.0f),
               kSepiaInk, 0.3f);
-    const std::string line = std::string(battle_unit_type_name(battle, unit.type)) + "   -   " +
+    const std::string company_label =
+        unit.company >= 0 && unit.company < static_cast<int>(battle.company_defs.size())
+            ? battle.company_defs[static_cast<std::size_t>(unit.company)].name : std::string("Unit");
+    const std::string line = company_label + "   -   " +
                              std::to_string(static_cast<int>(std::lround(unit.men))) + " / " +
                              std::to_string(static_cast<int>(std::lround(unit.initial_men))) + " men";
-    draw_text(g_fonts.sans, line, Vector2{x, y + 57.0f}, 16.0f, kSepiaDim, 0.2f);
+    draw_text(g_fonts.sans, line, Vector2{x, y + 57.0f},
+              fit_text_size(g_fonts.sans, line, 16.0f, unit_card_rect.x - x - 8.0f, 0.2f, 10.0f),
+              kSepiaDim, 0.2f);
     draw_text(g_fonts.sans_bold, "MORALE", Vector2{x, y + 85.0f}, 12.0f, kSepiaDim, 1.0f);
     DrawRectangleRec(Rectangle{x + 66.0f, y + 87.0f, 180.0f, 8.0f}, Color{66, 50, 34, 255});
     DrawRectangleRec(Rectangle{x + 66.0f, y + 87.0f, 180.0f * std::clamp(unit.morale / 100.0f, 0.0f, 1.0f), 8.0f},
@@ -2862,20 +2927,10 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     setup.site_elevation = campaign_battle_site_tile(world, target_tile_x, target_tile_z);
     setup.site_river = !target.river.empty();
     setup.defender_companies = defender_army >= 0
-        ? world.armies[static_cast<std::size_t>(defender_army)].companies : std::array<int, 4>{0, 0, 0, 0};
-    const std::array<int, 4> garrison_companies = default_composition(target.garrison, world.company_defs);
-    for (int i = 0; i < kCompanyCount; ++i) {
-        setup.defender_companies[static_cast<std::size_t>(i)] += garrison_companies[static_cast<std::size_t>(i)];
-    }
-    const std::array<int, 4> wall_companies = default_composition(walls_bonus(world, target), world.company_defs);
-    for (int i = 0; i < kCompanyCount; ++i) {
-        setup.defender_companies[static_cast<std::size_t>(i)] += wall_companies[static_cast<std::size_t>(i)];
-    }
-    const std::array<int, 4> river_companies =
-        default_composition(river_defence_bonus(world, target_province), world.company_defs);
-    for (int i = 0; i < kCompanyCount; ++i) {
-        setup.defender_companies[static_cast<std::size_t>(i)] += river_companies[static_cast<std::size_t>(i)];
-    }
+        ? world.armies[static_cast<std::size_t>(defender_army)].companies : std::vector<int>{};
+    add_companies(setup.defender_companies, default_composition(target.garrison, world.company_defs));
+    add_companies(setup.defender_companies, default_composition(walls_bonus(world, target), world.company_defs));
+    add_companies(setup.defender_companies, default_composition(river_defence_bonus(world, target_province), world.company_defs));
     setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
                                            target_province * 101 + army_index * 7 + army.strength * 13);
     Battle battle = make_battle(setup);
@@ -2931,11 +2986,7 @@ PlayerBattleResult fight_player_field_battle(World& world, int army_index, int d
     setup.site_elevation = campaign_battle_site_tile(world, tile_x, tile_z);
     setup.site_river = !province.river.empty();
     setup.defender_site_morale_bonus = river_morale_bonus(world, enemy.province);
-    const std::array<int, 4> river_companies =
-        default_composition(river_defence_bonus(world, enemy.province), world.company_defs);
-    for (int i = 0; i < kCompanyCount; ++i) {
-        setup.defender_companies[static_cast<std::size_t>(i)] += river_companies[static_cast<std::size_t>(i)];
-    }
+    add_companies(setup.defender_companies, default_composition(river_defence_bonus(world, enemy.province), world.company_defs));
     setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
                                            enemy.province * 101 + army_index * 7 + enemy.province * 3 + tile_x * 5 +
                                            tile_z * 7);
@@ -2984,16 +3035,10 @@ PlayerBattleResult fight_defense_battle(World& world, int attacker_index, int ta
     BattleSetup setup;
     setup.company_defs = world.company_defs;
     setup.attacker_strength = defense_strength_at_tile(world, target_province, tile_x, tile_z);
-    setup.attacker_companies = defender != nullptr ? defender->companies : std::array<int, 4>{0, 0, 0, 0};
-    const std::array<int, 4> garrison_companies = default_composition(province.garrison, world.company_defs);
-    const std::array<int, 4> wall_companies = default_composition(walls_bonus(world, province), world.company_defs);
-    const std::array<int, 4> river_companies =
-        default_composition(river_defence_bonus(world, target_province), world.company_defs);
-    for (int i = 0; i < kCompanyCount; ++i) {
-        setup.attacker_companies[static_cast<std::size_t>(i)] +=
-            garrison_companies[static_cast<std::size_t>(i)] + wall_companies[static_cast<std::size_t>(i)] +
-            river_companies[static_cast<std::size_t>(i)];
-    }
+    setup.attacker_companies = defender != nullptr ? defender->companies : std::vector<int>{};
+    add_companies(setup.attacker_companies, default_composition(province.garrison, world.company_defs));
+    add_companies(setup.attacker_companies, default_composition(walls_bonus(world, province), world.company_defs));
+    add_companies(setup.attacker_companies, default_composition(river_defence_bonus(world, target_province), world.company_defs));
     setup.defender_strength = enemy.strength;
     setup.defender_companies = enemy.companies;
     setup.attacker_command = defender != nullptr ? effective_command(world, *defender) : 0;
@@ -3053,11 +3098,7 @@ PlayerBattleResult fight_field_defense_battle(World& world, int attacker_index, 
     setup.attacker_command = effective_command(world, defender);
     setup.attacker_morale_bonus = battle_morale_bonus(world, defender);
     setup.attacker_site_morale_bonus = river_morale_bonus(world, province_id);
-    const std::array<int, 4> river_companies =
-        default_composition(river_defence_bonus(world, province_id), world.company_defs);
-    for (int i = 0; i < kCompanyCount; ++i) {
-        setup.attacker_companies[static_cast<std::size_t>(i)] += river_companies[static_cast<std::size_t>(i)];
-    }
+    add_companies(setup.attacker_companies, default_composition(river_defence_bonus(world, province_id), world.company_defs));
     setup.defender_strength = enemy.strength;
     setup.defender_companies = enemy.companies;
     setup.defender_command = effective_command(world, enemy);
@@ -4184,6 +4225,7 @@ int main(int argc, char** argv) {
 
     int selected = initial_selection >= 0 ? initial_selection : world.factions[static_cast<std::size_t>(world.player_faction)].capital_province;
     int selected_army = -1;
+    int recruit_page = 0;
     if (initial_army && selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
         selected_army = army_at(world, selected, world.player_faction);
     }
@@ -4206,7 +4248,16 @@ int main(int argc, char** argv) {
         const int width = GetScreenWidth();
         const int height = GetScreenHeight();
         const Vector2 mouse = GetMousePosition();
-        const UiState ui = layout_ui(width, height, selected, world, selected_army);
+        const UiState ui = layout_ui(width, height, selected, world, selected_army, recruit_page);
+        recruit_page = ui.recruit_page;
+        if (ui.show_recruit_row && ui.recruit_page_count > 1) {
+            if (IsKeyPressed(KEY_LEFT_BRACKET)) {
+                recruit_page = std::max(0, recruit_page - 1);
+            }
+            if (IsKeyPressed(KEY_RIGHT_BRACKET)) {
+                recruit_page = std::min(ui.recruit_page_count - 1, recruit_page + 1);
+            }
+        }
         const bool over_ui = pointer_over_ui(ui, mouse);
         const bool game_over = world.result != GameResult::Ongoing;
         bool can_bombard_target = pending.active && !pending.field && pending.target >= 0 &&
@@ -4524,7 +4575,7 @@ int main(int argc, char** argv) {
                         selected_army = army_at(world, selected, world.player_faction);
                     }
                 } else if (ui.show_recruit_row && [&]() {
-                               for (int i = 0; i < kCompanyCount; ++i) {
+                               for (int i = 0; i < 4; ++i) {
                                    if (point_in(ui.recruit_buttons[i], mouse)) {
                                        return true;
                                    }
@@ -4532,10 +4583,11 @@ int main(int argc, char** argv) {
                                return false;
                            }()) {
                     play_click();
-                    for (int i = 0; i < kCompanyCount; ++i) {
-                        if (point_in(ui.recruit_buttons[i], mouse)) {
+                    for (int i = 0; i < 4; ++i) {
+                        const int type = ui.recruit_page * 4 + i;
+                        if (type < static_cast<int>(world.company_defs.size()) && point_in(ui.recruit_buttons[i], mouse)) {
                             const std::string message =
-                                recruit_company_at(world, selected, world.player_faction, i, selected_army);
+                                recruit_company_at(world, selected, world.player_faction, type, selected_army);
                             if (!message.empty()) {
                                 toast_text = message;
                                 toast_timer = 3.0f;

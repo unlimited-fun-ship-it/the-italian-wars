@@ -1,6 +1,6 @@
 # Campaigns
 
-v1.31.0 is the **third content-moddability slice**: campaigns are now data, and saves carry campaign identity. The base game still starts in **spring 1508**; the new example campaign `italy_1512` starts four years later, with its own title, year, starting treasury and starting strengths. Both have the same four powers, twelve provinces, Italy map, characters, building catalogue and unit catalogues.
+v1.31.0 is the **third content-moddability slice**: campaigns are data, and saves carry campaign identity. The base game still starts in **spring 1508**; the new example campaign `italy_1512` starts four years later, with its own title, year, starting treasury and starting strengths. Both have the same four powers, twelve provinces, Italy map, characters, building catalogue and four shipped unit types. **v1.32.0** then makes the company catalogue variable (1–16 types over the four engine battle archetypes), so a campaign file can now vary its units too; the shipped 1508 and 1512 files still use the original four. See [UNITS.md](UNITS.md).
 
 ![The War of the League of Cambrai start screen: title "THE WAR OF THE LEAGUE OF CAMBRAI", subtitle "ITALY, 1512", starting strengths 10 / 8 / 7 / 8](screenshots/campaign-1512.png)
 
@@ -25,7 +25,7 @@ Campaigns are compared by `id`, displayed by `title`, and start at `year`; the e
 
 - **Four powers** in their existing order and with their existing ids (France, Venice, Papal States, Spain).
 - **Twelve provinces** and the fixed Italy map/geometry.
-- **Four company types** in their fixed order (Pikes, Swords, Crossbows, Cavalry).
+- **Four engine battle types** (pike, sword, crossbow, cavalry) with their fixed mechanics, models and cards. The company catalogue is data from v1.32.0: 1–16 types, each choosing one of those four via `battle_type`; the shipped campaigns keep the original four (Pikes, Swords, Crossbows, Cavalry).
 - The same victory/defeat rules: hold all three rival capitals; lose your own capital and the campaign is over.
 
 There is no campaign-specific victory condition, map, rules script or content overlay yet. Changing any of those needs engine work, not another campaign file.
@@ -92,7 +92,7 @@ There is **no in-game campaign chooser**. The registry is used only for `--campa
 | `starting_treasury` | 160 | 170 |
 | Starting strengths (France / Venice / Papal States / Spain) | 9 / 8 / 8 / 9 | 10 / 8 / 7 / 8 |
 
-It keeps the same four powers, twelve provinces, map, characters, building catalogue and unit catalogues. The 1512 start screen in the screenshot shows the fitted title `THE WAR OF THE LEAGUE OF CAMBRAI`, the `ITALY, 1512` subtitle and strengths 10 / 8 / 7 / 8 at 1600×900.
+It keeps the same four powers, twelve provinces, map, characters, building catalogue and four shipped unit types (from v1.32.0 a campaign file may instead ship a different 1–16 unit catalogue within the four engine archetypes). The 1512 start screen in the screenshot shows the fitted title `THE WAR OF THE LEAGUE OF CAMBRAI`, the `ITALY, 1512` subtitle and strengths 10 / 8 / 7 / 8 at 1600×900.
 
 **Why 1512?** A character born after the campaign year is rejected when the scenario loads: `character '<name>' was born in <year>, after the campaign year <campaign year>`. The base cast's latest birth year is 1502, so 1512 clears it; a copy of the 1512 file with `year` changed to 1494 fails to load (the headless test checks this). The validator reports the same birth-year error. Programmatic `make_world` calls clamp a future birth year to the start year so a save built that way remains loadable. See the authoring rule below.
 
@@ -109,7 +109,7 @@ python3 tools/iwmod.py validate-scenario assets/data/campaigns/italy_1512.json
 ./build/italian-wars --campaign italy_1512
 ```
 
-6. Keep the fixed frame: four powers, twelve provinces, the Italy map and four company types. A campaign file is a **full scenario**, not an additive patch; it does not inherit content from the base file. To vary content, include the full `building_types`, `characters`, `companies`, `traits`, `ancillaries`, `trait_rules` and `name_pools` sections you want.
+6. Keep the fixed frame: four powers, twelve provinces and the Italy map. The company catalogue is also part of the full scenario (1–16 types over four engine battle archetypes from v1.32.0; no per-campaign starting-company rosters beyond `default_share` and starting strength). A campaign file is a **full scenario**, not an additive patch; it does not inherit content from the base file. To vary content, include the full `building_types`, `characters`, `companies`, `traits`, `ancillaries`, `trait_rules` and `name_pools` sections you want.
 
 Useful rules: `id` and `title` must be non-empty strings; `year` is at least 1; `season` is 0–3. Character names, trait names and other fields keep all the v1.29/v1.30 rules and limits. The schema is [`tools/scenario.schema.json`](../tools/scenario.schema.json); the full content rules are in [CONTENT_MODDING.md](CONTENT_MODDING.md).
 
@@ -168,18 +168,18 @@ Headless tests cover:
 - A copy of the 1512 file with the year changed to 1494 is rejected at load with the "after the campaign year" error.
 - The tools campaign test validates both shipped campaign files, and `test_invalid_campaign_fields` rejects bad ids/titles/future births; `inspect-save` prints and parses the campaign line (the save summary includes it). Independently of the loader, programmatic `make_world` clamps a future birth year to the start year so a save built that way remains loadable.
 
-Verification for v1.31.0: **C++ 3/3**, **tools 12/12** (new `test_campaign_files_validate` and `test_invalid_campaign_fields`), GUI self-test; base, sample and campaign files validate. Manual 1600×900 capture of the 1512 start screen: title `THE WAR OF THE LEAGUE OF CAMBRAI`, subtitle `ITALY, 1512`, strengths 10 / 8 / 7 / 8; current v1.31.0 capture [campaign-1512.png](screenshots/campaign-1512.png). No other new visual capture.
+Verification for v1.31.0: **C++ 3/3**, **tools 12/12** (new `test_campaign_files_validate` and `test_invalid_campaign_fields`), GUI self-test; base, sample and campaign files validate. Manual 1600×900 capture of the 1512 start screen: title `THE WAR OF THE LEAGUE OF CAMBRAI`, subtitle `ITALY, 1512`, strengths 10 / 8 / 7 / 8; current v1.31.0 capture [campaign-1512.png](screenshots/campaign-1512.png). No other new visual capture. At v1.32.0 the campaign frame gains the variable company catalogue (same four engine archetypes; base/1512/sample still four); current totals are **C++ 3/3, tools 13/13**, with the unit tests in [UNITS.md](UNITS.md#10-validation-tests-and-verification).
 
 ## 9. Limits and next
 
-- Powers remain exactly four (fixed ids/order), provinces exactly twelve, the map is still the fixed Italy 160×160 grid, and company types remain four fixed types. Campaigns vary start year/season, starting treasury, starting strengths, title and content **within those fixed limits**.
-- No per-campaign victory conditions, starting-army compositions/extra starting armies, or custom map. Starting army names/strengths still come from the existing scenario power fields.
+- Powers remain exactly four (fixed ids/order), provinces exactly twelve, the map is still the fixed Italy 160×160 grid. The company catalogue is data from v1.32.0: **1–16 types over the four engine battle archetypes**, so a campaign may vary its units; the shipped campaigns use four. Campaigns vary start year/season, starting treasury, starting strengths, title and content **within those fixed limits**.
+- No per-campaign victory conditions, explicit starting-company rosters, extra starting armies or custom map. Starting army names/strengths still come from the existing scenario power fields; starting companies follow the catalogue `default_share` and starting strength. Unit limits (four engine archetypes/models/cards, 16-type cap, 14-strength cap, no per-unit art) are in [UNITS.md](UNITS.md).
 - No in-game campaign chooser; selection is the `--campaign` command-line flag. No campaign editor.
 - Campaign-only mods are not yet possible: a mod still needs `data/scenario.json` and a manifest. No campaign-local vs global content overlay; every campaign is a full scenario.
 - Older saves have no campaign identity and load under the active campaign (best-effort). Mismatched newer saves are rejected explicitly.
 - Other modal/interface branding remains fixed/Italy-branded; only the start-screen title/subtitle and window title are campaign-driven.
 - Full-scenario mods only; no additive content packs.
-- **Next:** dynamic unit/company types, then variable powers/provinces/map. See [ROADMAP.md](ROADMAP.md).
+- **Next:** variable powers/provinces/map, then deeper fog of war and multi-army battles. See [ROADMAP.md](ROADMAP.md).
 
 ## 10. Index
 

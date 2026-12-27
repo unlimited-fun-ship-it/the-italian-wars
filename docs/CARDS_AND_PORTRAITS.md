@@ -1,6 +1,6 @@
 # Portraits, unit cards and building cards
 
-This batch adds original 2D presentation art and the UI that shows it: character portraits in the family tree and commander contexts, illustrated building cards in the workshops, illustrated unit cards in the battle company panel and a new **Army Roster** overlay.
+This batch adds original 2D presentation art and the UI that shows it: character portraits in the family tree and commander contexts, illustrated building cards in the workshops, illustrated unit cards in the battle company panel and a new **Army Roster** overlay. The v1.32.0 unit catalogue reuses these four unit cards by `battle_type`; the roster now paginates four cards per page across 1–16 data company types. No new art was generated for v1.32.0.
 
 All art is original and generated from scratch by [`tools/build_cards.py`](../tools/build_cards.py) with Pillow; no external images, stock art, AI generators, Total War/REX assets or reverse-engineered material are used.
 
@@ -32,9 +32,9 @@ The **Workshops of Italy** overlay (BUILD) now places an illustrated card beside
   - the new **Army Roster** overlay.
 - **Army Roster:** open with **R**, or the **ARMY ROSTER** button that appears above FACTION MAP when the selected province holds one of your armies.
   - Left: the commanding general's portrait, name, command, traits and ancillaries.
-  - Right: four cards (one per company type) with illustration, company count, men, melee/range, morale and charge. Empty company types are dimmed but still shown.
+  - Right: unit cards in pages of four (one per data company type from v1.32.0) with illustration, company count, men, melee/range, morale and charge. Empty company types are dimmed but still shown. `[` / `]` change pages and `Page x / y` shows when the catalogue has more than four types; with the base four there is one page. The footer includes `[ ] page` in all cases. From v1.32.0 each card uses the company's `name` and the artwork for its `battle_type`, so a custom unit such as Arquebusiers uses the crossbow card.
   - Close with R or Esc. It is a read-only viewer; no reorganisation or recruitment happens in it.
-- The roster always shows the four fixed company types and the army's current counts. Records are three lines and summaries use the existing company definitions.
+- The roster shows the current army's counts for **all data company types**, four cards per page; with the base four it is one page of Pikes, Swords, Crossbows and Cavalry. Records are three lines and summaries use the existing company definitions.
 
 ## 4. Generation and assets
 
@@ -47,10 +47,10 @@ The **Workshops of Italy** overlay (BUILD) now places an illustrated card beside
 
 ## 5. Limits and next steps
 
-- These are presentation cards for the **three base building entries** and four company types. From v1.30.0 the building catalogue can hold 1–32 buildings, but only the base market/walls/barracks entries have card art; other buildings use the generic coloured fallback card, and the build overlay paginates three per page. Extra unit types still require generalizing the fixed battle arrays/roster.
+- These are presentation cards for the **three base building entries** and the **four engine company types**. From v1.30.0 the building catalogue can hold 1–32 buildings, but only the base market/walls/barracks entries have card art; other buildings use the generic coloured fallback card, and the build overlay paginates three per page. From v1.32.0 the unit catalogue can hold 1–16 types: extra data units reuse the card for their `battle_type` and the roster paginates four per page; there is still no per-unit artwork, and the four cards/icons remain the only unit art.
 - Portraits are stylised and deterministic, not historical likenesses; per-character portrait ids and a portrait picker belong with the wider character/data expansion.
 - The roster is read-only. Reorganising companies, unit selection inside roster and recruitment cards belong with a larger army UI.
-- No new rules are added by this batch; unit cards and building cards are purely presentation. The map/faction-map, scripting, save (v8) and WIP save policy are unchanged.
+- This v1.22.0 batch added no rules; unit cards and building cards are purely presentation. The map/faction-map, scripting, save (v8) and WIP save policy were unchanged by it. The v1.32.0 unit-catalogue slice changes roster/catalogue rules but adds no new art; see [UNITS.md](UNITS.md).
 
 ## Screenshots
 
@@ -59,6 +59,8 @@ The **Workshops of Italy** overlay (BUILD) now places an illustrated card beside
 - [Workshops with building cards](screenshots/construction.png)
 - [Pre-battle dialog with general portraits](screenshots/attack-modal.png)
 - [Battle selected-company unit card](screenshots/battle-unit-card.png)
+- [Five-unit recruit page (v1.32.0, manual test scenario)](screenshots/units-five.png)
+- [Army Roster page 2/2 with Arquebusiers using the crossbow card (v1.32.0, manual test scenario)](screenshots/units-roster-five.png)
 - [Compact 1024×640 family tree](screenshots/portraits-family-1024.png)
 - [Contact sheet of all generated portraits and cards](screenshots/cards-contact-sheet.png)
 

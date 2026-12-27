@@ -202,6 +202,13 @@ def parse_save_text(text: str) -> dict:
                     army["general_id"] = int(fields[5])
                 if version >= 8 and len(fields) > 6 and fields[6]:
                     army["siege_target"] = int(fields[6])
+                if version >= 8 and len(fields) > 10 and fields[10]:
+                    roster = {}
+                    for pair in fields[10].split(","):
+                        if "=" in pair:
+                            key, value = pair.split("=", 1)
+                            roster[key] = int(value)
+                    army["roster"] = roster
                 out["armies"].append(army)
             else:
                 # Unknown future keys are tolerated here; engine validation is stricter.
@@ -629,6 +636,8 @@ def cmd_inspect_save(args) -> int:
         extra = []
         if "companies" in army:
             extra.append("companies=" + ",".join(str(x) for x in army["companies"]))
+        if "roster" in army:
+            extra.append("roster=" + ",".join(f"{key}={value}" for key, value in army["roster"].items()))
         if army.get("siege_target", -1) >= 0:
             extra.append(f"siege={army['siege_target']}")
         print(f"  army: {army.get('name', '?')}  faction={army['faction']}  str={army['strength']}  "
@@ -1167,21 +1176,39 @@ def validate_scenario(path: Path) -> dict:
     companies = data.get("companies")
     if companies is None:
         warnings.append("companies is absent; the built-in base company stats will be used")
-    elif not isinstance(companies, list) or len(companies) != 4:
-        errors.append("companies must be an array of exactly 4 companies")
+    elif not isinstance(companies, list) or not 1 <= len(companies) <= 16:
+        errors.append("companies must be an array of 1-16 companies")
     else:
-        expected_company_ids = ["pikes", "swords", "crossbows", "cavalry"]
+        company_count = len(companies)
         share_sum = 0.0
+        seen_companies: set[str] = set()
+        pending_matchups: list[tuple[str, object]] = []
         for index, company in enumerate(companies):
             where = f"companies[{index}]"
             if not isinstance(company, dict):
                 errors.append(f"{where} must be an object")
                 continue
-            for key in ("id", "name", "short_name", "unit_name"):
-                if not isinstance(company.get(key), str) or not company.get(key, "").strip():
-                    errors.append(f"{where}.{key} must be a non-empty string")
-            if index < len(expected_company_ids) and company.get("id") != expected_company_ids[index]:
-                errors.append(f"{where}.id must be {expected_company_ids[index]!r} in this phase")
+            company_id = company.get("id")
+            if not isinstance(company_id, str) or not company_id:
+                errors.append(f"{where}.id must be a non-empty string")
+            else:
+                if len(company_id) > 64 or any(not (ch.isascii() and (ch.isalnum() or ch in "_-.")) for ch in company_id):
+                    errors.append(f"{where}.id must be 1-64 characters of letters, digits, '_', '-' or '.'")
+                if company_id in seen_companies:
+                    errors.append(f"{where}.id duplicates {company_id!r}")
+                seen_companies.add(company_id)
+            for key, limit in (("name", 64), ("short_name", 24), ("unit_name", 64)):
+                value = company.get(key)
+                if not isinstance(value, str) or not value.strip() or len(value) > limit:
+                    errors.append(f"{where}.{key} must be a non-empty string of at most {limit} characters")
+                elif any(ord(ch) < 32 or ch in "|\x7f" for ch in value):
+                    errors.append(f"{where}.{key} must not contain pipes or control characters")
+            battle_type = company.get("battle_type")
+            if battle_type is None:
+                if company_id not in ("pikes", "swords", "crossbows", "cavalry"):
+                    errors.append(f"{where}.battle_type is required for a non-legacy company")
+            elif battle_type not in ("pikes", "swords", "crossbows", "cavalry"):
+                errors.append(f"{where}.battle_type must be pikes, swords, crossbows or cavalry")
             cost = company.get("recruit_cost")
             if not isinstance(cost, int) or isinstance(cost, bool) or not 0 <= cost <= 1000:
                 errors.append(f"{where}.recruit_cost must be an integer 0-1000")
@@ -1196,12 +1223,25 @@ def validate_scenario(path: Path) -> dict:
                 if not isinstance(value, (int, float)) or isinstance(value, bool) or not lo <= value <= hi:
                     errors.append(f"{where}.{key} must be a number {lo}-{hi}")
             matchup = company.get("matchup")
-            if (not isinstance(matchup, list) or len(matchup) != 4 or
-                    not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 10 for v in matchup)):
-                errors.append(f"{where}.matchup must be an array of four numbers 0-10")
+            if isinstance(matchup, list):
+                if len(matchup) != company_count:
+                    errors.append(f"{where}.matchup must have one entry per company ({company_count})")
+                elif not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 10 for v in matchup):
+                    errors.append(f"{where}.matchup entries must be numbers 0-10")
+            elif isinstance(matchup, dict):
+                pending_matchups.append((where, matchup))
+                for target, value in matchup.items():
+                    if not isinstance(value, (int, float)) or isinstance(value, bool) or not 0 <= value <= 10:
+                        errors.append(f"{where}.matchup.{target} must be a number 0-10")
+            else:
+                errors.append(f"{where}.matchup must be an array or an object")
+        for where, matchup in pending_matchups:
+            for target in matchup:
+                if target not in seen_companies:
+                    errors.append(f"{where}.matchup references unknown company {target!r}")
         if share_sum <= 0:
             errors.append("companies default_share values must sum to more than 0")
-    warnings.append("this scenario format supports 4 powers, 12 provinces, a variable building catalogue, 4 company types and data-driven traits/ancillaries/name pools/characters; map geometry, powers/provinces and unit counts are still engine-side.")
+    warnings.append("this scenario format supports 4 powers, 12 provinces, a variable building catalogue, 1-16 company types and data-driven traits/ancillaries/name pools/characters/campaigns; map geometry, powers/provinces and unit counts are still engine-side.")
     return {"ok": not errors, "errors": errors, "warnings": warnings, "path": str(path),
             "id": data.get("id"), "year": data.get("year"),
             "powers": [p.get("id") for p in powers if isinstance(p, dict)],

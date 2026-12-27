@@ -953,7 +953,8 @@
         0.92,
         1,
         1.75
-      ]
+      ],
+      "battle_type": "pikes"
     },
     {
       "id": "swords",
@@ -974,7 +975,8 @@
         1,
         1.2,
         1
-      ]
+      ],
+      "battle_type": "swords"
     },
     {
       "id": "crossbows",
@@ -995,7 +997,8 @@
         0.55,
         1,
         0.55
-      ]
+      ],
+      "battle_type": "crossbows"
     },
     {
       "id": "cavalry",
@@ -1016,7 +1019,8 @@
         1,
         1.35,
         1
-      ]
+      ],
+      "battle_type": "cavalry"
     }
   ],
   "traits": [

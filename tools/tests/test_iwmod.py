@@ -113,6 +113,52 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             report = iwmod.validate_scenario(path)
             self.assertTrue(report["ok"], report)
 
+    def test_dynamic_company_validator(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = ROOT / "assets" / "data" / "italy_1508.json"
+            data = json.loads(base.read_text())
+            for company in data["companies"]:
+                company["matchup"].append(1.0)
+            data["companies"].append({
+                "id": "arquebusiers", "name": "Arquebusiers", "short_name": "ARQUEBUS",
+                "unit_name": "Arquebusier Company", "battle_type": "crossbows",
+                "recruit_cost": 10, "default_share": 0.15, "speed": 2.4, "melee_dps": 0.6,
+                "ranged_dps": 2.4, "range": 19, "reload": 3.0, "morale": 72, "charge": 0.9,
+                "matchup": {"pikes": 0.5, "swords": 0.5, "crossbows": 1.0, "cavalry": 0.5}})
+            good = Path(tmp) / "five_units.json"
+            good.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(good)
+            self.assertTrue(report["ok"], report)
+            self.assertEqual(report["companies"][-1], "arquebusiers")
+            data["companies"][-1]["battle_type"] = "elephants"
+            data["companies"][-1]["matchup"] = {"pikes": 0.5, "no_such_unit": 1.0}
+            data["companies"][0]["id"] = "arquebusiers"
+            bad = Path(tmp) / "bad_units.json"
+            bad.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(bad)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("battle_type must be pikes" in e for e in report["errors"]))
+            self.assertTrue(any("references unknown company 'no_such_unit'" in e for e in report["errors"]))
+            self.assertTrue(any("duplicates 'arquebusiers'" in e for e in report["errors"]))
+            # Parser/validator parity: id charset and length, and name safety.
+            data = json.loads(good.read_text())
+            data["companies"][4]["id"] = "foot=1"
+            data["companies"][4]["name"] = "A|B"
+            data["companies"][3]["id"] = "x" * 65
+            path2 = Path(tmp) / "bad_company_ids.json"
+            path2.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(path2)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("id must be 1-64 characters of letters, digits" in e for e in report["errors"]))
+            self.assertTrue(any("name must not contain pipes" in e for e in report["errors"]))
+            data = json.loads(good.read_text())
+            data["companies"][4].pop("id")
+            path3 = Path(tmp) / "missing_company_id.json"
+            path3.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(path3)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("companies[4].id must be a non-empty string" in e for e in report["errors"]))
+
     def test_invalid_campaign_fields(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = ROOT / "assets" / "data" / "italy_1508.json"

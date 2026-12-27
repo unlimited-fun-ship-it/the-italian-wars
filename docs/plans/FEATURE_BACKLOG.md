@@ -91,7 +91,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 |---|---|---|---|---|---|
 | ARM-01 | Named field armies with banners and generals | Rome/M2 | done | — | up to 4 living armies/power; no stacking |
 | ARM-02 | Per-army company rosters (pikes/swords/crossbows/cavalry) | Rome/M2, REX | done | — | v1.5.0; roster sum = strength |
-| ARM-03 | Recruit companies at capital/Barracks; costs/discounts | M2/REX | done | — | v1.7.0; barracks outside capital enables recruitment |
+| ARM-03 | Recruit companies at capital/Barracks; costs/discounts | M2/REX | done | — | v1.7.0; base Barracks enables recruitment outside the capital; from v1.32.0 the shared `recruitment_enabled_at` helper uses any building whose `recruitment_unlock_level` is reached (capital always) |
 | ARM-04 | Muster (raise/reinforce) with balanced companies | Rome/M2 | done | — | 35 gold; capital only |
 | ARM-05 | Army movement, attack, auto-resolve | All | done | — | one stack rule; auto-resolve with command |
 | ARM-06 | Unit upkeep and disbanding | Rome/M2, REX | planned | P1 | Needs economy |
@@ -148,15 +148,15 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 
 | ID | Feature | Reference inspiration | Current | Priority | Notes |
 |---|---|---|---|---|---|
-| BAT-01 | Real-time 3D battles with pikes/swords/crossbows/horse | Rome/M2, REX | done | — | first slice; 4 companies/side |
+| BAT-01 | Real-time 3D battles with pikes/swords/crossbows/horse | Rome/M2, REX | done | — | first slice; 4 companies/side at v1.17.0; v1.32.0 catalogues 1–16 data types over the four engine archetypes |
 | BAT-02 | Morale, routs, flank/rear, charge, missiles | Rome/M2 | done | — | first slice |
 | BAT-03 | Battle orders, pause, select, move/attack, Q all-attack, auto-defend | Rome/M2 | done | — | UI/controls |
 | BAT-04 | Campaign/battle handoff with losses and province capture | All | done | — | auto-resolve and 3D |
-| BAT-05 | Units/battle stats data-driven | REX/M2EX | planned | P1 | Needed for mods |
+| BAT-05 | Units/battle stats data-driven | REX/M2EX | done | — | v1.32.0: 1–16 company types, data stats/matchups, `battle_type`, vector rosters; four engine archetypes/mechanics, cards and models remain fixed |
 | BAT-06 | Siege battles and wall/gate assault in 3D | Rome/M2 | planned | P3 | Current sieges abstracted; 3D walls is a big presentation step |
 | BAT-07 | Siege equipment/artillery and ammunition | Rome/M2 | planned | P3 | After battlefield siege model |
 | BAT-08 | Battlefield maps tied to campaign terrain | M2/REX | planned | P2 | Current seeded rolling field |
-| BAT-09 | More unit types, formations, abilities and special units | All | planned | P2 | Needs data-driven battle content |
+| BAT-09 | More engine battle archetypes, formations, abilities and special units | All | planned | P2 | v1.32.0 provides data unit types over the four existing archetypes (stats/matchups); new archetypes/mechanics, per-unit models and special abilities remain future |
 | BAT-10 | Battle AI improvements (flanking, reserves, focus fire) | All | planned | P2 | Battle test harness needed |
 | BAT-11 | Reinforcements and multi-army battles | M2 | planned | P2 | Needs army/battle setup |
 | BAT-12 | Night/weather/time-of-day and terrain effects | M2/Rome II | planned | P3 | Visual + rules |
@@ -226,15 +226,15 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 
 | ID | Feature | Reference inspiration | Current | Priority | Notes |
 |---|---|---|---|---|---|
-| MOD-01 | Data-driven scenario, powers, provinces, buildings, units, characters | REX/M2EX/M2 | partial | P0/P1 | v1.31.0: powers (4), provinces (12), campaign files (base 1508 + 1512; fixed Italy map), the building catalogue (1–32 buildings; first three legacy slots/closed effects), companies (4 fixed types), characters and character content are scenario data; adding unit types, variable powers/provinces/maps remains Phase 2-3 |
+| MOD-01 | Data-driven scenario, powers, provinces, buildings, units, characters | REX/M2EX/M2 | partial | P0/P1 | v1.32.0: powers (4), provinces (12), campaign files (base 1508 + 1512; fixed Italy map), the building catalogue (1–32 buildings; first three legacy slots/closed effects), companies (1–16 types with strict ids over four engine archetypes; vector rosters and saves), characters and character content are scenario data; variable powers/provinces/maps and new engine battle archetypes/models remain Phase 2-3 |
 | MOD-02 | Mod manifest, loader, load order, validation | M2/REX | partial | P0 | Manifest schema/validator and `--mod` scenario/asset/script loading work within fixed limits; save metadata/missing-content errors, model overlays and dependency validation details remain |
 | MOD-03 | Asset overlay for portraits/icons/UI/audio | M2/REX | partial | P1 | `--mod` per-file assets/fonts/UI/audio overlay works; models are still procedural/code-side |
-| MOD-04 | Mod SDK/docs/sample mod/guide | REX/M2EX | partial | P1 | Current campaign/building/character-content guides [CAMPAIGNS.md](../CAMPAIGNS.md), [CONTENT_MODDING.md](../CONTENT_MODDING.md), [CONSTRUCTION.md](../CONSTRUCTION.md) + sample mod; total-conversion guide/tools future |
+| MOD-04 | Mod SDK/docs/sample mod/guide | REX/M2EX | partial | P1 | Current unit/campaign/building/character-content guides [UNITS.md](../UNITS.md), [CAMPAIGNS.md](../CAMPAIGNS.md), [CONTENT_MODDING.md](../CONTENT_MODDING.md), [CONSTRUCTION.md](../CONSTRUCTION.md) + sample mod; total-conversion guide/tools future |
 | MOD-05 | CLI + GUI mod/auto-build studio | M2TW Auto Build Tool analogue | partial | P0 | `iwmod` CLI + GUI (build/test/package/validate/run/inspect-save); content editor later |
 | MOD-06 | Save inspector/validator and save editor | modder tools | partial | P0/P1 | CLI inspect-save; save editor later |
 | MOD-07 | Content editor GUI | M2/REX | planned | P2 | Power/province/building/unit/character editing |
 | MOD-08 | Asset/provenance/licence auditor | clean-room goal | partial | P1 | Share-audit process exists; tools plan adds manifest auditor |
-| MOD-09 | Character content data (traits, ancillaries, starting rules, name pools, explicit lists) | REX/M2EX | done | — | v1.29.0 first content slice; description reserved/not displayed; command/morale effects only, no locale or acquisition; explicit empty lists survive save; units/campaigns next |
+| MOD-09 | Character content data (traits, ancillaries, starting rules, name pools, explicit lists) | REX/M2EX | done | — | v1.29.0 first content slice; description reserved/not displayed; command/morale effects only, no locale or acquisition; explicit empty lists survive save; units (v1.32.0) and campaigns (v1.31.0) followed |
 | MOD-09 | Mod packer and deterministic `.iwmod` archives | modding workflow | planned | P2 | After loader |
 | MOD-10 | Import framework for open formats (JSON/CSV/glTF/PNG/OGG) | tooling | planned | P2 | Phase 7 |
 | MOD-11 | Total War/REX/Rome Remastered mod converters | user request | gated | P3 | Conflicts with no-reverse-engineering/no-Total-War-assets constraints; requires explicit decision + legal review |
@@ -244,7 +244,8 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | MOD-15 | Sample total-conversion seed | user goal | planned | P2 | After Phase 2 |
 | MOD-16 | Mod compatibility/version diagnostics | modder tools | planned | P1 | Save metadata later |
 | MOD-17 | Building catalogue data (1–32 buildings, levels, closed effects, extra save slots, paginated overlay) | REX/M2EX | done | — | v1.30.0 second content slice; first-three legacy slots, narrow `walls`/`barracks` legacy inference, name/id delimiter rules, AI lowest-level affordable, blocking estimate removes only fortification buildings' defence; no prerequisites/requirements/unit unlocks/wonders/localisation/description display, only three base card artworks |
-| MOD-18 | Campaign packs and campaign identity (campaign files, `--campaign`, save campaign line/title) | REX/M2EX | done | — | v1.31.0 third content slice; base 1508 + 1512 example; registry from base + active mods (later id wins); `--campaign` non-flag value; ids 1–64 token chars, titles 1–80 no pipes/control; birth-year rule enforced at load (1494 test) + make_world clamp; full scenarios only, no chooser/campaign-only mod/custom map/per-campaign victory conditions; start-screen/window title campaign-driven (year suffix only if title lacks it), other branding fixed; 3/3 C++/12 tools |
+| MOD-18 | Campaign packs and campaign identity (campaign files, `--campaign`, save campaign line/title) | REX/M2EX | done | — | v1.31.0 third content slice; base 1508 + 1512 example; registry from base + active mods (later id wins); `--campaign` non-flag value; ids 1–64 token chars, titles 1–80 no pipes/control; birth-year rule enforced at load (1494 test) + make_world clamp; full scenarios only, no chooser/campaign-only mod/custom map/per-campaign victory conditions; start-screen/window title campaign-driven (year suffix only if title lacks it), other branding fixed; 3/3 C++/12 tools at v1.31.0 (current totals 13 tools with v1.32.0); dynamic unit types delivered in v1.32.0 |
+| MOD-19 | Unit/company catalogue data (1–16 types, battle_type, N×N/object matchups, vector rosters, 4/page UI, roster id-map save field) | REX/M2EX | done | — | v1.32.0 fourth content slice; ids 1–64 letters/digits/`_`/`-`/`.` (required in schema; parser/validator/schema enforce; no `=`), validator name safety/lengths; base/1512/sample still four with explicit battle_type; four engine archetypes/mechanics, four cards/models, 16-type/14-strength caps; no per-unit art/models, no per-campaign starting rosters, powers/provinces/map fixed; 11th `id=count` save field only when not exact legacy four ids (malformed/unknown explicit; N < 4 legacy saves rebalance); shared `recruitment_enabled_at`; recruit hint reserved row + fitted labels; C++ 3/3, tools 13/13 (strict id/name/missing-id cases, object row), GUI self-test; custom four-company `infantry` round-trip/base rejection, malformed roster, two-company rebalance, recruitment helper; manual five-unit recruit page 1/2 + roster page 2/2; refreshed units-five.png and units-roster-five.png |
 
 ## 15. Multiplayer and technical
 

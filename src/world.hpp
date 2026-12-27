@@ -90,9 +90,10 @@ struct Army {
     // code simple.
     std::vector<std::string> traits;
     std::vector<std::string> ancillaries;
-    // Company rosters: Pikes, Swords, Crossbows, Cavalry. Each company is ten
-    // men; their sum is strength and is capped at kMaxArmyStrength.
-    std::array<int, 4> companies = {0, 0, 0, 0};
+    // Company roster, one count per data company type (World.company_defs).
+    // Each company is ten men; their sum is strength and is capped at
+    // kMaxArmyStrength.
+    std::vector<int> companies;
     // The adjacent province this army is besieging, or -1. A siege is a
     // persistent commitment: the army stays in its own province and may move
     // or assault to break it.
@@ -100,8 +101,6 @@ struct Army {
     MapPos pos;
 };
 
-constexpr int kCompanyCount = kScenarioCompanyCount;
-constexpr std::array<int, kCompanyCount> kRecruitCosts = {8, 9, 9, 12};
 
 struct World;
 
@@ -172,8 +171,8 @@ struct World {
     std::vector<Character> characters;
     // v1.30: data-driven building catalogue (names/costs/turns/effects/max level).
     std::vector<BuildingDef> building_defs;
-    // Phase 2D: company names/costs/roster shares/battle stats from the scenario.
-    std::array<CompanyDef, kCompanyCount> company_defs{};
+    // v1.32.0: company/unit catalogue from the scenario (1-16 types).
+    std::vector<CompanyDef> company_defs;
     // v1.29: data-driven character content from the scenario.
     std::vector<TraitDef> trait_defs;
     std::vector<AncillaryDef> ancillary_defs;
@@ -281,15 +280,20 @@ std::string start_build(World& world, int province, int faction, int type);
 void advance_construction(World& world);
 std::string muster_army(World& world, int faction);
 
-// Recruitment / unit rosters. Company types are indices 0-3:
-// Pikes, Swords, Crossbows, Cavalry.
-std::array<int, 4> default_composition(int strength);
-std::array<int, 4> default_composition(int strength, const std::array<CompanyDef, kCompanyCount>& defs);
+// Recruitment / unit rosters. Company types are indices into World.company_defs.
+std::vector<int> default_composition(int strength);
+std::vector<int> default_composition(int strength, const std::vector<CompanyDef>& defs);
 int recruit_cost(int type);
 int recruit_cost(const World& world, int type);
 int recruit_cost_at(const World& world, int province, int type);
+// Shared rules/UI check: the capital always allows recruitment; elsewhere any
+// building whose level reaches its recruitment_unlock_level unlocks it.
+bool recruitment_enabled_at(const World& world, int province, int faction);
 const char* company_name(int type);
 const char* company_name(const World& world, int type);
+// Engine battle type index (0 pikes, 1 swords, 2 crossbows, 3 cavalry) for a
+// data company; unknown types fall back to swords.
+int company_battle_type(const World& world, int type);
 std::string recruit_company(World& world, int faction, int type);
 std::string recruit_company_at(World& world, int province, int faction, int type, int army_index = -1);
 

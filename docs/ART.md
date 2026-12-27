@@ -23,7 +23,7 @@ No heraldry clip-art, stock art, Total War art, AI image generators or other thi
 | `assets/ui/icon_cavalry.png` | 128 x 128 | Horse company icon |
 | `assets/ui/portraits/male_00.png` … `male_31.png` | 128 x 160 each | 32 male character portraits, original generated art |
 | `assets/ui/portraits/female_00.png` … `female_23.png` | 128 x 160 each | 24 female character portraits, original generated art |
-| `assets/ui/cards/unit_pikes.png`, `unit_swords.png`, `unit_crossbows.png`, `unit_cavalry.png` | 160 x 112 each | Illustrated unit cards for the four company types |
+| `assets/ui/cards/unit_pikes.png`, `unit_swords.png`, `unit_crossbows.png`, `unit_cavalry.png` | 160 x 112 each | Illustrated unit cards for the four engine base types; from v1.32.0 data units reuse the card for their `battle_type` |
 | `assets/ui/cards/building_market.png`, `building_walls.png`, `building_barracks.png` | 160 x 112 each | Illustrated cards for the three base building entries (extra catalogue buildings use the generic fallback card from v1.30.0) |
 | `assets/ui/game_icon.png` | 512 x 512 | Four-colour game icon: window/taskbar, desktop shortcut |
 | `assets/ui/game_icon.ico` | multi-size ICO | Windows executable resource icon |
@@ -38,12 +38,12 @@ No heraldry clip-art, stock art, Total War art, AI image generators or other thi
 - Power-selection cards use the four crests in place of letter medallions.
 - The campaign top bar and battle top bar use the player's/attacker's crest.
 - The campaign army banners and battle company banners carry the crest as a 3D billboard above the flag.
-- The battle selected-company panel shows a framed illustrated unit card for the selected company; the old company-type icon is the fallback if a card file is missing.
+- The battle selected-company panel shows a framed illustrated unit card for the selected company's `battle_type`; from v1.32.0 extra data units reuse the card for their archetype. The old company-type icon is the fallback if a card file is missing.
 - The four-colour roundel is the window/taskbar icon, Linux desktop shortcut icon and embedded Windows `.exe` icon.
 - The title painting sits behind a dark overlay, the emblem and the four power cards on the main menu.
 - Family-tree nodes show a framed portrait at the left (dead characters dimmed; a gold frame still marks an army commander); the pre-battle/siege confirmation dialog shows the attacker's and defender's general portraits beside the general line (a garrison-only defender has none); the Army Roster shows the commanding general's portrait.
 - The Workshops of Italy (BUILD) overlay shows an illustrated building card beside each Market, Walls and Barracks row; the existing text, costs and buttons are unchanged.
-- The Army Roster overlay shows four framed unit cards (one per company type; empty types dimmed), with the general's portrait on the left.
+- The Army Roster overlay shows framed unit cards in pages of four (all data company types from v1.32.0; empty types dimmed; `[`/`]` and `Page x / y` when N > 4), with the general's portrait on the left. With the base four it is one page.
 - Walnut frames are used for the campaign/battle top bars, power cards, attack/victory dialogs and toasts; vellum panels are used for the province and selected-company panels; gold corner flourishes and dividers are laid over those frames.
 - Cinzel (engraved capitals), Cinzel Decorative (main titles and battle results) and EB Garamond (body, labels, buttons and numbers) give the interface its period look. DejaVu remains the fallback if an OFL font file is missing.
 - If a texture file is missing, the game falls back to earlier procedural UI: portraits to a letter medallion, unit cards to the company icon, building cards to a coloured card, and other textures to the circle/letter and text-only UI. The images are not required for the rules or headless tests.
@@ -53,7 +53,7 @@ No heraldry clip-art, stock art, Total War art, AI image generators or other thi
 - The crests are stylised, original medallions, not reproductions of specific historical coats of arms. They use the game's four power colours plus gold, dark rims and simplified symbols: fleur-de-lis (France), winged lion of St Mark (Venice), crossed keys and tiara (Papal States), three-towered castle (Castile/Spain).
 - The roundels, gloss, rim rivets and symbols are drawn at 4x supersampling with Pillow and downscaled for smooth edges. All coordinates are in `tools/build_art.py`.
 - The icons are symmetrical enough to read at selected-panel size; they are intentionally neutral about the four powers.
-- Portraits are original stylised faces (varied hair, headwear, beards, collars, clothing and muted period palettes) drawn at 4x supersampling and indexed deterministically by sex and an FNV-1a hash of the name; they are not historical likenesses and no save field stores a portrait id. Unit cards illustrate the four company types and building cards the three building lines; both are presentation only. The contact sheet is `docs/screenshots/cards-contact-sheet.png`.
+- Portraits are original stylised faces (varied hair, headwear, beards, collars, clothing and muted period palettes) drawn at 4x supersampling and indexed deterministically by sex and an FNV-1a hash of the name; they are not historical likenesses and no save field stores a portrait id. Unit cards illustrate the four engine base types and building cards the three building lines; both are presentation only, and v1.32.0 data units reuse a unit card by `battle_type` without generating new art. The contact sheet is `docs/screenshots/cards-contact-sheet.png`.
 - 3D art stays low-poly and procedural: houses, walls, towers, banners, soldiers, pikes, shields, crossbows, horse bodies/riders, terrain and trees (where added) are code-built meshes. This keeps the art original, file-light and easy to regenerate without a modelling toolchain.
 
 ## Regenerating

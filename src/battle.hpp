@@ -45,7 +45,8 @@ struct Battlefield {
 struct BattleUnit {
     int id = -1;
     BattleSide side = BattleSide::Player;
-    BattleUnitType type = BattleUnitType::Pikes;
+    BattleUnitType type = BattleUnitType::Pikes;  // engine battle type (behaviour/presentation)
+    int company = 0;                              // index into Battle::company_defs
     std::string name;
 
     float x = 0.0f;
@@ -79,14 +80,14 @@ struct BattleSetup {
     // Extra starting morale from character traits/ancillaries.
     int attacker_morale_bonus = 0;
     int defender_morale_bonus = 0;
-    // Optional company rosters (Pikes, Swords, Crossbows, Cavalry). If both
-    // arrays are zero the old fixed shares are used. In the campaign each
-    // company is ten men and the array sums to the side's strength.
-    std::array<int, 4> attacker_companies = {0, 0, 0, 0};
-    std::array<int, 4> defender_companies = {0, 0, 0, 0};
-    // Phase 2D: company names/stats/matchups. Defaults to the built-in base
+    // Optional company rosters, one count per company_defs entry. If both
+    // are empty the old fixed shares are used. In the campaign each company
+    // is ten men and the counts sum to the side's strength.
+    std::vector<int> attacker_companies;
+    std::vector<int> defender_companies;
+    // v1.32.0: company names/stats/matchups. Defaults to the built-in base
     // companies; the campaign copies them from the scenario-loaded World.
-    std::array<CompanyDef, 4> company_defs = default_company_defs();
+    std::vector<CompanyDef> company_defs = default_company_defs();
     // Campaign battle site: when site_elevation is a full (64+1)^2 grid the
     // battle uses that terrain instead of the generic seeded field. This is
     // how a battle on any land tile derives its ground from the campaign map.
@@ -101,7 +102,7 @@ struct BattleSetup {
 struct Battle {
     Battlefield field;
     std::vector<BattleUnit> units;
-    std::array<CompanyDef, 4> company_defs{};
+    std::vector<CompanyDef> company_defs;
     std::uint32_t seed = 1;
     float elapsed = 0.0f;
     float time_limit = 180.0f;

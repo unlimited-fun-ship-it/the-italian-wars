@@ -716,49 +716,73 @@ int battle_morale_bonus(const World& world, const Army& army) {
 
 const char* company_name(int type) {
     static const char* names[4] = {"Pikes", "Swords", "Crossbows", "Cavalry"};
-    return (type >= 0 && type < kCompanyCount) ? names[type] : "Companies";
+    return (type >= 0 && type < 4) ? names[type] : "Companies";
 }
 
 const char* company_name(const World& world, int type) {
-    return (type >= 0 && type < kCompanyCount) ? world.company_defs[static_cast<std::size_t>(type)].name.c_str()
-                                              : "Companies";
+    return (type >= 0 && type < static_cast<int>(world.company_defs.size()))
+               ? world.company_defs[static_cast<std::size_t>(type)].name.c_str()
+               : "Companies";
 }
 
 int recruit_cost(int type) {
-    return (type >= 0 && type < kCompanyCount) ? kRecruitCosts[static_cast<std::size_t>(type)] : 0;
+    static const int costs[4] = {8, 9, 9, 12};
+    return (type >= 0 && type < 4) ? costs[type] : 0;
 }
 
 int recruit_cost(const World& world, int type) {
-    return (type >= 0 && type < kCompanyCount) ? world.company_defs[static_cast<std::size_t>(type)].recruit_cost : 0;
+    return (type >= 0 && type < static_cast<int>(world.company_defs.size()))
+               ? world.company_defs[static_cast<std::size_t>(type)].recruit_cost
+               : 0;
 }
 
-std::array<int, 4> default_composition(int strength, const std::array<CompanyDef, kCompanyCount>& defs) {
+int company_battle_type(const World& world, int type) {
+    if (type < 0 || type >= static_cast<int>(world.company_defs.size())) {
+        return 1;
+    }
+    const std::string& battle_type = world.company_defs[static_cast<std::size_t>(type)].battle_type;
+    if (battle_type == "pikes") {
+        return 0;
+    }
+    if (battle_type == "crossbows") {
+        return 2;
+    }
+    if (battle_type == "cavalry") {
+        return 3;
+    }
+    return 1;
+}
+
+std::vector<int> default_composition(int strength, const std::vector<CompanyDef>& defs) {
     const int total = std::clamp(strength, 0, kMaxArmyStrength);
-    std::array<int, 4> counts = {0, 0, 0, 0};
-    if (total <= 0) {
+    const int count = static_cast<int>(defs.size());
+    std::vector<int> counts(static_cast<std::size_t>(std::max(0, count)), 0);
+    if (total <= 0 || count <= 0) {
         return counts;
     }
     // Every full-strength field army starts with at least one company of each
     // arm; smaller remnants are distributed proportionally by data shares.
-    const int base = total >= kCompanyCount ? 1 : 0;
-    for (int& count : counts) {
-        count = base;
+    const int base = count > 0 && total >= count ? 1 : 0;
+    for (int& value : counts) {
+        value = base;
     }
-    int remaining = total - base * kCompanyCount;
-    float shares[4] = {0.32f, 0.28f, 0.20f, 0.20f};
+    int remaining = total - base * count;
+    std::vector<float> shares(static_cast<std::size_t>(count), 0.0f);
     float share_sum = 0.0f;
-    for (int i = 0; i < kCompanyCount; ++i) {
-        shares[i] = std::max(0.0f, defs[static_cast<std::size_t>(i)].default_share);
-        share_sum += shares[i];
+    for (int i = 0; i < count; ++i) {
+        shares[static_cast<std::size_t>(i)] = std::max(0.0f, defs[static_cast<std::size_t>(i)].default_share);
+        share_sum += shares[static_cast<std::size_t>(i)];
     }
     if (share_sum <= 0.0f) {
-        shares[0] = shares[1] = shares[2] = shares[3] = 1.0f;
-        share_sum = 4.0f;
+        for (int i = 0; i < count; ++i) {
+            shares[static_cast<std::size_t>(i)] = 1.0f;
+        }
+        share_sum = static_cast<float>(count);
     }
-    std::array<float, 4> fractional = {0.0f, 0.0f, 0.0f, 0.0f};
+    std::vector<float> fractional(static_cast<std::size_t>(count), 0.0f);
     int allocated = 0;
-    for (int i = 0; i < 4; ++i) {
-        const float raw = static_cast<float>(remaining) * shares[i] / share_sum;
+    for (int i = 0; i < count; ++i) {
+        const float raw = static_cast<float>(remaining) * shares[static_cast<std::size_t>(i)] / share_sum;
         const int whole = static_cast<int>(raw);
         counts[static_cast<std::size_t>(i)] += whole;
         fractional[static_cast<std::size_t>(i)] = raw - static_cast<float>(whole);
@@ -766,7 +790,7 @@ std::array<int, 4> default_composition(int strength, const std::array<CompanyDef
     }
     while (allocated < remaining) {
         int best = 0;
-        for (int i = 1; i < 4; ++i) {
+        for (int i = 1; i < count; ++i) {
             if (fractional[static_cast<std::size_t>(i)] > fractional[static_cast<std::size_t>(best)]) {
                 best = i;
             }
@@ -778,7 +802,7 @@ std::array<int, 4> default_composition(int strength, const std::array<CompanyDef
     return counts;
 }
 
-std::array<int, 4> default_composition(int strength) {
+std::vector<int> default_composition(int strength) {
     return default_composition(strength, default_company_defs());
 }
 
@@ -989,6 +1013,25 @@ void advance_construction(World& world) {
     refresh_faction_totals(world);
 }
 
+bool recruitment_enabled_at(const World& world, int province, int faction) {
+    if (province < 0 || province >= static_cast<int>(world.provinces.size()) ||
+        faction < 0 || faction >= static_cast<int>(world.factions.size())) {
+        return false;
+    }
+    const Faction& f = world.factions[static_cast<std::size_t>(faction)];
+    if (province == f.capital_province) {
+        return true;
+    }
+    const Province& p = world.provinces[static_cast<std::size_t>(province)];
+    for (int building = 0; building < static_cast<int>(world.building_defs.size()); ++building) {
+        const int unlock = world.building_defs[static_cast<std::size_t>(building)].recruitment_unlock_level;
+        if (unlock > 0 && building_level(world, p, building) >= unlock) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string recruit_company(World& world, int faction, int type) {
     if (faction < 0 || faction >= static_cast<int>(world.factions.size())) {
         return "There is no such power.";
@@ -1003,7 +1046,7 @@ std::string recruit_company_at(World& world, int province, int faction, int type
     if (faction < 0 || faction >= static_cast<int>(world.factions.size())) {
         return "There is no such power.";
     }
-    if (type < 0 || type >= kCompanyCount) {
+    if (type < 0 || type >= static_cast<int>(world.company_defs.size())) {
         return "There is no such company.";
     }
     if (faction < 0 || faction >= static_cast<int>(world.factions.size())) {
@@ -1012,7 +1055,7 @@ std::string recruit_company_at(World& world, int province, int faction, int type
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return "There is no such province.";
     }
-    if (type < 0 || type >= kCompanyCount) {
+    if (type < 0 || type >= static_cast<int>(world.company_defs.size())) {
         return "There is no such company.";
     }
     Faction& f = world.factions[static_cast<std::size_t>(faction)];
@@ -1020,14 +1063,7 @@ std::string recruit_company_at(World& world, int province, int faction, int type
     if (p.owner != faction) {
         return "That province is not ours.";
     }
-    bool recruitment_enabled = province == f.capital_province;
-    for (int building = 0; building < static_cast<int>(world.building_defs.size()); ++building) {
-        const int unlock = world.building_defs[static_cast<std::size_t>(building)].recruitment_unlock_level;
-        if (unlock > 0 && building_level(world, p, building) >= unlock) {
-            recruitment_enabled = true;
-        }
-    }
-    if (!recruitment_enabled) {
+    if (!recruitment_enabled_at(world, province, faction)) {
         return "Recruitment needs a building that enables it outside the capital.";
     }
     int target_army = army_index;
@@ -1205,9 +1241,12 @@ std::string muster_army(World& world, int faction) {
             army.strength < kMaxArmyStrength) {
             f.treasury -= kMusterCost;
             const int added = std::min(kMusterGain, kMaxArmyStrength - army.strength);
-            const std::array<int, 4> extra = default_composition(added, world.company_defs);
-            for (int i = 0; i < 4; ++i) {
-                army.companies[static_cast<std::size_t>(i)] += extra[static_cast<std::size_t>(i)];
+            const std::vector<int> extra = default_composition(added, world.company_defs);
+            if (army.companies.size() < extra.size()) {
+                army.companies.resize(extra.size(), 0);
+            }
+            for (std::size_t i = 0; i < extra.size(); ++i) {
+                army.companies[i] += extra[i];
             }
             army.strength += added;
             evaluate_result(world);
@@ -1241,7 +1280,7 @@ namespace {
 void settle_companies(const World& world, Army& army, int new_strength) {
     new_strength = std::clamp(new_strength, 0, kMaxArmyStrength);
     if (new_strength <= 0) {
-        army.companies = {0, 0, 0, 0};
+        army.companies.assign(world.company_defs.size(), 0);
         army.strength = 0;
         return;
     }
@@ -1254,10 +1293,11 @@ void settle_companies(const World& world, Army& army, int new_strength) {
         army.strength = new_strength;
         return;
     }
-    std::array<int, 4> next = {0, 0, 0, 0};
-    std::array<float, 4> fractional = {0.0f, 0.0f, 0.0f, 0.0f};
+    const int company_count = static_cast<int>(world.company_defs.size());
+    std::vector<int> next(static_cast<std::size_t>(company_count), 0);
+    std::vector<float> fractional(static_cast<std::size_t>(company_count), 0.0f);
     int assigned = 0;
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < company_count; ++i) {
         const float raw = static_cast<float>(std::max(0, army.companies[static_cast<std::size_t>(i)])) *
                           static_cast<float>(new_strength) / static_cast<float>(total);
         next[static_cast<std::size_t>(i)] = static_cast<int>(raw);
@@ -1266,7 +1306,7 @@ void settle_companies(const World& world, Army& army, int new_strength) {
     }
     while (assigned < new_strength) {
         int best = 0;
-        for (int i = 1; i < 4; ++i) {
+        for (int i = 1; i < company_count; ++i) {
             if (fractional[static_cast<std::size_t>(i)] > fractional[static_cast<std::size_t>(best)]) {
                 best = i;
             }
@@ -1277,7 +1317,7 @@ void settle_companies(const World& world, Army& army, int new_strength) {
     }
     while (assigned > new_strength) {
         int best = 0;
-        for (int i = 1; i < 4; ++i) {
+        for (int i = 1; i < company_count; ++i) {
             if (next[static_cast<std::size_t>(i)] > next[static_cast<std::size_t>(best)]) {
                 best = i;
             }
@@ -2609,12 +2649,26 @@ std::string serialize_world(const World& world) {
             << joined_ints(character.children) << "\n";
     }
     for (const Army& army : world.armies) {
+        const int company_count = static_cast<int>(world.company_defs.size());
         std::string companies;
-        for (int i = 0; i < kCompanyCount; ++i) {
+        for (int i = 0; i < std::min(4, company_count); ++i) {
             if (i != 0) {
                 companies += ',';
             }
             companies += std::to_string(std::max(0, army.companies[static_cast<std::size_t>(i)]));
+        }
+        const bool legacy_company_catalogue =
+            company_count == 4 && world.company_defs[0].id == "pikes" && world.company_defs[1].id == "swords" &&
+            world.company_defs[2].id == "crossbows" && world.company_defs[3].id == "cavalry";
+        std::string roster;
+        if (!legacy_company_catalogue) {
+            for (int i = 0; i < company_count; ++i) {
+                if (i != 0) {
+                    roster += ',';
+                }
+                roster += world.company_defs[static_cast<std::size_t>(i)].id + '=' +
+                          std::to_string(std::max(0, army.companies[static_cast<std::size_t>(i)]));
+            }
         }
         // Keep old/legacy in-memory edits (province set directly without a
         // tile) serialisable: if the tile no longer agrees with the province,
@@ -2628,8 +2682,11 @@ std::string serialize_world(const World& world) {
         out << "army " << army.faction << ' ' << army.strength << ' ' << army.province << ' ' << army.moves_left
             << ' ' << std::clamp(army.command, 1, 5) << ' ' << army.name << '|' << army.general << '|'
             << joined(army.traits) << '|' << joined(army.ancillaries) << '|' << companies << '|' << army.general_id
-            << '|' << army.siege_target << '|' << tile_x << '|' << tile_z << '|' << army.movement
-            << "\n";
+            << '|' << army.siege_target << '|' << tile_x << '|' << tile_z << '|' << army.movement;
+        if (!legacy_company_catalogue) {
+            out << '|' << roster;
+        }
+        out << "\n";
     }
     return out.str();
 }
@@ -2698,6 +2755,8 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         bool has_ancillaries_field = false;
         std::array<int, 4> companies = {0, 0, 0, 0};
         bool has_companies = false;
+        std::map<std::string, int> roster;
+        bool has_roster = false;
         int general_id = -1;
         bool has_general_id = false;
         int siege_target = -1;
@@ -2956,6 +3015,43 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
                             save.has_movement = false;
                         }
                     }
+                    if (fields.size() >= 11 && !fields[10].empty()) {
+                        std::size_t at = 0;
+                        while (at <= fields[10].size()) {
+                            const std::size_t comma = fields[10].find(',', at);
+                            const std::string pair = fields[10].substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+                            const std::size_t equals = pair.find('=');
+                            bool valid = equals != std::string::npos && equals > 0 && equals + 1 < pair.size();
+                            if (valid) {
+                                const std::string id = pair.substr(0, equals);
+                                const std::string value = pair.substr(equals + 1);
+                                if (value.find_first_not_of("0123456789") != std::string::npos || save.roster.count(id) != 0) {
+                                    valid = false;
+                                } else {
+                                    try {
+                                        std::size_t consumed = 0;
+                                        const int count = std::stoi(value, &consumed);
+                                        if (consumed != value.size() || count < 0 || count > kMaxArmyStrength) {
+                                            valid = false;
+                                        } else {
+                                            save.roster[id] = count;
+                                        }
+                                    } catch (...) {
+                                        valid = false;
+                                    }
+                                }
+                            }
+                            if (!valid) {
+                                error = "Save file has a malformed army roster field.";
+                                return false;
+                            }
+                            if (comma == std::string::npos) {
+                                break;
+                            }
+                            at = comma + 1;
+                        }
+                        save.has_roster = true;
+                    }
                 } else if (save_version == 3) {
                     const std::size_t separator = rest.rfind('|');
                     if (separator == std::string::npos) {
@@ -3192,19 +3288,48 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
                 army.ancillaries = automatic.ancillaries;
             }
         }
-        if (save.has_companies) {
-            army.companies = save.companies;
+        if (save.has_roster) {
+            std::vector<int> counts(world.company_defs.size(), 0);
+            for (const auto& entry : save.roster) {
+                int index = -1;
+                for (int c = 0; c < static_cast<int>(world.company_defs.size()); ++c) {
+                    if (world.company_defs[static_cast<std::size_t>(c)].id == entry.first) {
+                        index = c;
+                        break;
+                    }
+                }
+                if (index < 0) {
+                    error = "Save roster references unknown company '" + entry.first + "'.";
+                    return false;
+                }
+                counts[static_cast<std::size_t>(index)] = entry.second;
+            }
+            army.companies = std::move(counts);
+        } else if (save.has_companies) {
+            army.companies.assign(world.company_defs.size(), 0);
+            for (int c = 0; c < std::min(4, static_cast<int>(world.company_defs.size())); ++c) {
+                army.companies[static_cast<std::size_t>(c)] = save.companies[static_cast<std::size_t>(c)];
+            }
+        } else {
+            army.companies = default_composition(army.strength, world.company_defs);
+        }
+        {
             int company_total = 0;
             for (int count : army.companies) {
                 company_total += count;
             }
             if (company_total != army.strength) {
-                // Keep the roster authoritative if a hand-edited save has a
-                // mismatched total: clamp strength to the companies present.
-                army.strength = std::clamp(company_total, 0, kMaxArmyStrength);
+                if (save.has_companies && !save.has_roster && world.company_defs.size() < 4) {
+                    // A legacy four-count save under a smaller catalogue cannot
+                    // hold all four counts; rebalance the saved strength across
+                    // the types that exist instead of silently shrinking.
+                    army.companies = default_composition(army.strength, world.company_defs);
+                } else {
+                    // Keep the roster authoritative if a hand-edited save has a
+                    // mismatched total: clamp strength to the companies present.
+                    army.strength = std::clamp(company_total, 0, kMaxArmyStrength);
+                }
             }
-        } else {
-            army.companies = default_composition(army.strength, world.company_defs);
         }
         if (save.has_tile && tile_is_land(world, save.tile_x, save.tile_z)) {
             if (tile_occupied(world, save.tile_x, save.tile_z)) {

@@ -70,8 +70,11 @@ struct CompanyDef {
     float reload = 0.0f;
     float morale = 82.0f;
     float charge = 1.0f;
-    // This company's multiplier against each target company.
-    std::array<float, 4> matchup{1.0f, 1.0f, 1.0f, 1.0f};
+    // v1.32.0: engine battle behaviour/presentation for this unit. Any number
+    // of data units may share one of the four engine battle types.
+    std::string battle_type = "swords";  // pikes | swords | crossbows | cavalry
+    // This company's multiplier against each target company, row-major N x N.
+    std::vector<float> matchup;
 };
 
 // v1.30: data-driven building catalogue. Any number of buildings (at least
@@ -151,7 +154,7 @@ struct ScenarioDef {
     std::array<ProvinceDef, 12> provinces{};
     std::vector<BuildingDef> building_types;
     std::vector<CharacterDef> characters;
-    std::array<CompanyDef, 4> companies{};
+    std::vector<CompanyDef> companies;
     // v1.29: data-driven character content. Empty vectors in a programmatic
     // ScenarioDef fall back to the built-in defaults in make_world.
     std::vector<TraitDef> traits;
@@ -167,10 +170,10 @@ struct ScenarioDef {
 
 constexpr int kScenarioPowerCount = 4;
 constexpr int kScenarioProvinceCount = 12;
-constexpr int kScenarioCompanyCount = 4;
+constexpr int kScenarioCompanyLimit = 16;
 
 // Built-in/base company definitions (also the fallback for old scenario files).
-std::array<CompanyDef, 4> default_company_defs();
+std::vector<CompanyDef> default_company_defs();
 // Built-in fallbacks for scenarios without trait/ancillary/name-pool sections.
 std::vector<TraitDef> default_trait_defs();
 std::vector<AncillaryDef> default_ancillary_defs();

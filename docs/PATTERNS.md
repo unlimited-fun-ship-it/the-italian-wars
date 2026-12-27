@@ -12,19 +12,19 @@ This is a short, honest review of The Italian Wars against Robert Nystrom's *Gam
 | **Type Object** | `BattleUnitStats` selected by `BattleUnitType` in `src/battle.cpp`; province/faction tables in `src/world.cpp` | Unit kinds share stats through a data lookup rather than a subclass per type. Province and map data are table/header data. |
 | **Command (partial)** | `order_army_move`, `order_attack`, `order_move_company` etc. are funnelled through a small number of action functions | These are commands in the general sense (UI calls an action), but there is no command object, undo stack or replay log. The turn state and seeded randomness make the campaign deterministic, so a future replay/undo layer could be added without changing the rules. |
 | **Flyweight/data sharing** | Shared unit stats, army-name tables and map data | There are few objects, so sharing is mostly about keeping stats/data in one place rather than memory pressure. |
-| **Data Locality (small-scale)** | `std::vector<BattleUnit>` and `std::vector<Army>` are walked linearly | At four companies a side this is irrelevant to performance; it is listed because the data is already contiguous and iterated, which leaves room for a larger battle later. |
+| **Data Locality (small-scale)** | `std::vector<BattleUnit>`, `std::vector<Army>` and the company vectors are walked linearly | At the base four company blocks a side (and up to sixteen data types from v1.32.0) this is irrelevant to performance; it is listed because the data is already contiguous and iterated, which leaves room for a larger battle later. |
 | **Service Locator (light)** | `g_fonts`, `g_art`, `g_audio`, `g_scene` in `src/main.cpp` | The client's assets/audio are effectively global services. The book warns that this hides dependencies; for a single-client small game it avoids threading a context through every draw helper. The game rules (`World`, `Battle`) do not depend on these globals and are instantiated directly in headless tests. If the client grows, pass a context struct instead. |
 
 ## Deliberately not used (yet)
 
 - **Singleton:** the campaign world and battle are values passed explicitly; the headless tests create several worlds. The client globals above are the only shared state, and they are client services, not a world singleton.
-- **Component / ECS:** the battle has four company types and homogeneous data; an ECS would add indirection without helping the current rule set. Revisit if artillery, detachments or per-soldier state arrive.
+- **Component / ECS:** the battle has four engine archetypes and 1–16 data company types with homogeneous unit data; an ECS would add indirection without helping the current rule set. Revisit if artillery, detachments or per-soldier state arrive.
 - **Observer / Event Queue:** the AI and battle routines currently return strings/events that the client buffers into a toast. That is a simple event list. A proper event queue would be the next step if events need to trigger animations, sound or multiple listeners; the auto-updater check is polled from the title screen for the same reason (one consumer, no need for an event bus).
 - **Command objects / undo:** the campaign is turn-based and deterministic, but actions are immediately applied. A command queue becomes worthwhile when turn resolution needs animation or replay.
 - **Double Buffer:** no simulation is interpolated between frames; the campaign is discrete and the battle renders current positions directly.
 - **Bytecode / Subclass Sandbox / Prototype:** no data-driven behaviour scripts or cloned entity prototypes; not needed for this rule set.
 - **Dirty Flag:** the world is small and recomputed when displayed; no cached derived state to invalidate.
-- **Object Pool / Spatial Partition:** at most four companies a side, brute-force nearest-target scans are clear and fast enough. Revisit with larger battles.
+- **Object Pool / Spatial Partition:** at most sixteen data company types a side (base four), brute-force nearest-target scans are clear and fast enough. Revisit with larger battles.
 - **Service Locator for game rules / Save system:** the save format and rules are plain functions and a `World` value, not global services.
 
 ## Auto-updater design notes (applied in v1.0.2)

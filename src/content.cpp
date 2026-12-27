@@ -331,16 +331,17 @@ std::vector<int> parse_version(const std::string& text) {
 
 } // namespace
 
-std::array<CompanyDef, 4> default_company_defs() {
-    std::array<CompanyDef, 4> companies{};
-    auto set = [&](int index, const char* id, const char* name, const char* short_name, const char* unit_name,
-                   int cost, float share, float speed, float melee, float ranged, float range, float reload,
-                   float morale, float charge, std::array<float, 4> row) {
+std::vector<CompanyDef> default_company_defs() {
+    std::vector<CompanyDef> companies;
+    auto set = [&](const char* id, const char* name, const char* short_name, const char* unit_name,
+                   const char* battle_type, int cost, float share, float speed, float melee, float ranged, float range,
+                   float reload, float morale, float charge, std::vector<float> row) {
         CompanyDef company;
         company.id = id;
         company.name = name;
         company.short_name = short_name;
         company.unit_name = unit_name;
+        company.battle_type = battle_type;
         company.recruit_cost = cost;
         company.default_share = share;
         company.speed = speed;
@@ -350,16 +351,16 @@ std::array<CompanyDef, 4> default_company_defs() {
         company.reload = reload;
         company.morale = morale;
         company.charge = charge;
-        company.matchup = row;
-        companies[static_cast<std::size_t>(index)] = company;
+        company.matchup = std::move(row);
+        companies.push_back(std::move(company));
     };
-    set(0, "pikes", "Pikes", "PIKE", "Pike Block", 8, 0.32f, 2.5f, 1.9f, 0.0f, 0.0f, 0.0f, 88.0f, 1.0f,
+    set("pikes", "Pikes", "PIKE", "Pike Block", "pikes", 8, 0.32f, 2.5f, 1.9f, 0.0f, 0.0f, 0.0f, 88.0f, 1.0f,
         {1.0f, 0.92f, 1.0f, 1.75f});
-    set(1, "swords", "Swords", "SWORD", "Sword Company", 9, 0.28f, 3.2f, 2.2f, 0.0f, 0.0f, 0.0f, 83.0f, 1.05f,
+    set("swords", "Swords", "SWORD", "Sword Company", "swords", 9, 0.28f, 3.2f, 2.2f, 0.0f, 0.0f, 0.0f, 83.0f, 1.05f,
         {1.0f, 1.0f, 1.20f, 1.0f});
-    set(2, "crossbows", "Crossbows", "CROSSBOW", "Crossbow Company", 9, 0.20f, 2.6f, 0.55f, 2.1f, 17.0f, 2.8f, 70.0f, 0.95f,
+    set("crossbows", "Crossbows", "CROSSBOW", "Crossbow Company", "crossbows", 9, 0.20f, 2.6f, 0.55f, 2.1f, 17.0f, 2.8f, 70.0f, 0.95f,
         {0.55f, 0.55f, 1.0f, 0.55f});
-    set(3, "cavalry", "Cavalry", "HORSE", "Horse", 12, 0.20f, 5.2f, 2.4f, 0.0f, 0.0f, 0.0f, 81.0f, 1.55f,
+    set("cavalry", "Cavalry", "HORSE", "Horse", "cavalry", 12, 0.20f, 5.2f, 2.4f, 0.0f, 0.0f, 0.0f, 81.0f, 1.55f,
         {0.72f, 1.0f, 1.35f, 1.0f});
     return companies;
 }
@@ -1415,33 +1416,72 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
         }
     }
 
-    // Phase 2D: optional company roster definitions. Absent = built-in base
-    // companies (compatibility with pre-2D scenario files).
+    // v1.32.0: data-driven company catalogue. At least one and at most 16
+    // companies; the four legacy ids are optional. Each company reuses one of
+    // the four engine battle types (pikes/swords/crossbows/cavalry), while
+    // names, costs, shares, stats and the N x N matchup matrix are data.
     if (!root.contains("companies")) {
         scenario.companies = default_company_defs();
     } else {
-        if (!root["companies"].is_array() || root["companies"].size() != static_cast<std::size_t>(kScenarioCompanyCount)) {
-            error = "scenario: companies must be an array of exactly " + std::to_string(kScenarioCompanyCount) + " companies";
+        if (!root["companies"].is_array() || root["companies"].empty() ||
+            root["companies"].size() > static_cast<std::size_t>(kScenarioCompanyLimit)) {
+            error = "scenario: companies must be an array of 1-" + std::to_string(kScenarioCompanyLimit) + " companies";
             return false;
         }
-        const char* expected_ids[kScenarioCompanyCount] = {"pikes", "swords", "crossbows", "cavalry"};
+        const int company_count = static_cast<int>(root["companies"].size());
+        struct PendingCompany {
+            CompanyDef company;
+            std::vector<float> matchup_array;
+            std::map<std::string, float> matchup_object;
+            bool matchup_is_array = false;
+        };
+        std::vector<PendingCompany> pending;
+        pending.reserve(static_cast<std::size_t>(company_count));
+        std::set<std::string> company_ids;
         float share_sum = 0.0f;
-        for (int i = 0; i < kScenarioCompanyCount; ++i) {
+        for (int i = 0; i < company_count; ++i) {
             const nlohmann::json& node = root["companies"][static_cast<std::size_t>(i)];
             const std::string cwhere = "companies[" + std::to_string(i) + "]";
             if (!node.is_object()) {
                 error = cwhere + ": must be an object";
                 return false;
             }
-            CompanyDef company;
+            PendingCompany entry;
+            CompanyDef& company = entry.company;
             if (!read_string(node, "id", company.id, error, cwhere) ||
                 !read_string(node, "name", company.name, error, cwhere) ||
                 !read_string(node, "short_name", company.short_name, error, cwhere) ||
                 !read_string(node, "unit_name", company.unit_name, error, cwhere)) {
                 return false;
             }
-            if (company.id != expected_ids[i]) {
-                error = cwhere + ": id must be '" + expected_ids[i] + "' in this phase (found '" + company.id + "')";
+            if (!safe_identifier(company.id)) {
+                error = cwhere + ": id must be 1-64 characters of letters, digits, '_', '-' or '.' (no '=' or other separators)";
+                return false;
+            }
+            if (!company_ids.insert(company.id).second) {
+                error = cwhere + ": duplicate company id '" + company.id + "'";
+                return false;
+            }
+            if (company.name.size() > 64 || company.short_name.size() > 24 || company.unit_name.size() > 64 ||
+                !safe_save_name(company.name, false) || !safe_save_name(company.short_name, false) ||
+                !safe_save_name(company.unit_name, false)) {
+                error = cwhere + ": name/unit_name max 64 and short_name max 24, free of pipes or control characters";
+                return false;
+            }
+            if (node.contains("battle_type")) {
+                if (!read_string(node, "battle_type", company.battle_type, error, cwhere)) {
+                    return false;
+                }
+            } else if (company.id == "pikes" || company.id == "swords" || company.id == "crossbows" ||
+                       company.id == "cavalry") {
+                company.battle_type = company.id;  // legacy scenario inference
+            } else {
+                error = cwhere + ": battle_type is required for a non-legacy company (pikes, swords, crossbows or cavalry)";
+                return false;
+            }
+            if (company.battle_type != "pikes" && company.battle_type != "swords" &&
+                company.battle_type != "crossbows" && company.battle_type != "cavalry") {
+                error = cwhere + ": battle_type must be pikes, swords, crossbows or cavalry";
                 return false;
             }
             if (!read_int(node, "recruit_cost", company.recruit_cost, error, cwhere)) {
@@ -1475,27 +1515,79 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
                     return false;
                 }
             }
-            if (!node.contains("matchup") || !node["matchup"].is_array() || node["matchup"].size() != 4) {
-                error = cwhere + ": matchup must be an array of four numbers";
+            if (!node.contains("matchup")) {
+                error = cwhere + ": matchup is required (an array of N numbers or an object keyed by company id)";
                 return false;
             }
-            for (int col = 0; col < 4; ++col) {
-                const nlohmann::json& value = node["matchup"][static_cast<std::size_t>(col)];
-                if (!value.is_number()) {
-                    error = cwhere + ": matchup entries must be numbers";
+            if (node["matchup"].is_array()) {
+                entry.matchup_is_array = true;
+                if (static_cast<int>(node["matchup"].size()) != company_count) {
+                    error = cwhere + ": matchup array must have one entry per company (" + std::to_string(company_count) + ")";
                     return false;
                 }
-                company.matchup[static_cast<std::size_t>(col)] = value.get<float>();
-                if (company.matchup[static_cast<std::size_t>(col)] < 0.0f || company.matchup[static_cast<std::size_t>(col)] > 10.0f) {
-                    error = cwhere + ": matchup entries must be 0-10";
-                    return false;
+                for (const nlohmann::json& value : node["matchup"]) {
+                    if (!value.is_number()) {
+                        error = cwhere + ": matchup entries must be numbers";
+                        return false;
+                    }
+                    const float factor = value.get<float>();
+                    if (factor < 0.0f || factor > 10.0f) {
+                        error = cwhere + ": matchup entries must be 0-10";
+                        return false;
+                    }
+                    entry.matchup_array.push_back(factor);
                 }
+            } else if (node["matchup"].is_object()) {
+                for (const auto& target : node["matchup"].items()) {
+                    if (!target.value().is_number()) {
+                        error = cwhere + ": matchup." + target.key() + " must be a number";
+                        return false;
+                    }
+                    const float factor = target.value().get<float>();
+                    if (factor < 0.0f || factor > 10.0f) {
+                        error = cwhere + ": matchup." + target.key() + " must be 0-10";
+                        return false;
+                    }
+                    entry.matchup_object[target.key()] = factor;
+                }
+            } else {
+                error = cwhere + ": matchup must be an array or an object";
+                return false;
             }
-            scenario.companies[static_cast<std::size_t>(i)] = company;
+            pending.push_back(std::move(entry));
         }
         if (share_sum <= 0.0f) {
             error = "scenario: companies default_share values must sum to more than 0";
             return false;
+        }
+        std::vector<std::string> company_id_order;
+        company_id_order.reserve(static_cast<std::size_t>(company_count));
+        for (const PendingCompany& entry : pending) {
+            company_id_order.push_back(entry.company.id);
+        }
+        scenario.companies.clear();
+        scenario.companies.reserve(static_cast<std::size_t>(company_count));
+        for (PendingCompany& entry : pending) {
+            if (entry.matchup_is_array) {
+                entry.company.matchup = entry.matchup_array;
+            } else {
+                entry.company.matchup.assign(static_cast<std::size_t>(company_count), 1.0f);
+                for (const auto& target : entry.matchup_object) {
+                    int index = -1;
+                    for (int c = 0; c < company_count; ++c) {
+                        if (company_id_order[static_cast<std::size_t>(c)] == target.first) {
+                            index = c;
+                            break;
+                        }
+                    }
+                    if (index < 0) {
+                        error = "companies: matchup references unknown company '" + target.first + "'";
+                        return false;
+                    }
+                    entry.company.matchup[static_cast<std::size_t>(index)] = target.second;
+                }
+            }
+            scenario.companies.push_back(std::move(entry.company));
         }
     }
     out = std::move(scenario);

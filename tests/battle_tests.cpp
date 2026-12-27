@@ -179,7 +179,7 @@ int main() {
                 continue;
             }
             const CompanyDef& def =
-                boosted.company_defs[static_cast<std::size_t>(static_cast<int>(unit.type))];
+                boosted.company_defs[static_cast<std::size_t>(unit.company)];
             const float expected = std::clamp(def.morale + 14.0f, 0.0f, 100.0f);
             CHECK(std::fabs(unit.morale - expected) < 0.01f);
             checked = true;

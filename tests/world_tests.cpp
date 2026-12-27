@@ -400,7 +400,7 @@ int main() {
             CHECK(a.children == b.children);
         }
         CHECK(loaded.companies.size() == 4);
-        for (int i = 0; i < kScenarioCompanyCount; ++i) {
+        for (int i = 0; i < static_cast<int>(loaded.companies.size()); ++i) {
             const CompanyDef& a = loaded.companies[static_cast<std::size_t>(i)];
             const CompanyDef& b = builtin.companies[static_cast<std::size_t>(i)];
             CHECK(a.id == b.id);
@@ -672,6 +672,126 @@ int main() {
             CHECK(stall_world.armies[static_cast<std::size_t>(venice)].siege_target == -1);
         }
 
+        // v1.31.1: a fifth company type with its own cost/stats/share and a
+        // sparse matchup row; it recruits, saves, and fights alongside the base
+        // four using the engine crossbow behaviour.
+        {
+            ScenarioDef five = loaded;
+            CompanyDef arquebusiers;
+            arquebusiers.id = "arquebusiers";
+            arquebusiers.name = "Arquebusiers";
+            arquebusiers.short_name = "ARQUEBUS";
+            arquebusiers.unit_name = "Arquebusier Company";
+            arquebusiers.battle_type = "crossbows";
+            arquebusiers.recruit_cost = 10;
+            arquebusiers.default_share = 0.15f;
+            arquebusiers.speed = 2.4f;
+            arquebusiers.melee_dps = 0.6f;
+            arquebusiers.ranged_dps = 2.4f;
+            arquebusiers.range = 19.0f;
+            arquebusiers.reload = 3.0f;
+            arquebusiers.morale = 72.0f;
+            arquebusiers.charge = 0.9f;
+            arquebusiers.matchup = {0.5f, 0.5f, 1.0f, 0.5f, 1.0f};
+            five.companies.push_back(arquebusiers);
+            World five_world = make_world(0, five);
+            CHECK(five_world.company_defs.size() == 5);
+            CHECK(std::string(company_name(five_world, 4)) == "Arquebusiers");
+            CHECK(company_battle_type(five_world, 4) == 2);
+            const std::vector<int> five_roster = default_composition(10, five_world.company_defs);
+            CHECK(five_roster.size() == 5);
+            int five_total = 0;
+            for (int count : five_roster) {
+                five_total += count;
+            }
+            CHECK(five_total == 10);
+            CHECK(five_roster[4] == 2);
+            World five_muster = make_world(0, five);
+            int army_index = -1;
+            for (int i = 0; i < static_cast<int>(five_muster.armies.size()); ++i) {
+                if (five_muster.armies[static_cast<std::size_t>(i)].faction == 0 &&
+                    five_muster.armies[static_cast<std::size_t>(i)].province == 1) {
+                    army_index = i;
+                    break;
+                }
+            }
+            CHECK(army_index >= 0);
+            if (army_index >= 0) {
+                Army& army = five_muster.armies[static_cast<std::size_t>(army_index)];
+                army.strength = 7;
+                army.companies = default_composition(7, five_muster.company_defs);
+                five_muster.factions[0].treasury = 500;
+                const int before_arq = army.companies[4];
+                CHECK(recruit_company_at(five_muster, 1, 0, 4, army_index).find("Arquebusiers") != std::string::npos);
+                CHECK(five_muster.armies[static_cast<std::size_t>(army_index)].companies[4] == before_arq + 1);
+                CHECK(five_muster.factions[0].treasury == 490);
+            }
+            std::string five_error;
+            World five_loaded;
+            CHECK(deserialize_world(serialize_world(five_muster), five_loaded, five_error, &five));
+            CHECK(five_loaded.company_defs.size() == 5);
+            CHECK(five_loaded.armies[static_cast<std::size_t>(army_index)].companies.size() == 5);
+            CHECK(five_loaded.armies[static_cast<std::size_t>(army_index)].companies[4] ==
+                  five_muster.armies[static_cast<std::size_t>(army_index)].companies[4]);
+            BattleSetup five_setup;
+            five_setup.company_defs = five_world.company_defs;
+            five_setup.attacker_companies = {1, 0, 0, 0, 1};
+            five_setup.defender_companies = {1, 0, 0, 0, 0};
+            Battle five_battle = make_battle(five_setup);
+            CHECK(five_battle.units.size() == 3);
+            CHECK(five_battle.units[0].type == BattleUnitType::Pikes);
+            CHECK(five_battle.units[1].type == BattleUnitType::Crossbows);
+            CHECK(five_battle.units[1].company == 4);
+            CHECK(five_battle.units[1].name == "Arquebusier Company");
+            CHECK(five_battle.company_defs[4].matchup[2] == 1.0f);
+
+            // A malformed roster field is rejected, not silently replaced.
+            std::string malformed = serialize_world(five_muster);
+            const std::size_t roster_at = malformed.find("arquebusiers=");
+            CHECK(roster_at != std::string::npos);
+            if (roster_at != std::string::npos) {
+                const std::size_t value_at = roster_at + std::string("arquebusiers=").size();
+                const std::size_t comma = malformed.find_first_of(",|\n", value_at);
+                malformed.replace(value_at, comma == std::string::npos ? 1 : comma - value_at, "x");
+            }
+            World malformed_loaded;
+            CHECK(!deserialize_world(malformed, malformed_loaded, five_error, &five));
+            CHECK(five_error.find("malformed army roster") != std::string::npos);
+
+            // A legacy four-count save under a two-company catalogue keeps the
+            // army's strength by rebalancing instead of shrinking it.
+            ScenarioDef two = loaded;
+            two.companies.resize(2);
+            World base_world = make_world(0, loaded);
+            const std::string base_save = serialize_world(base_world);
+            CHECK(base_save.find("infantry=") == std::string::npos);
+            World two_loaded;
+            std::string two_error;
+            CHECK(deserialize_world(base_save, two_loaded, two_error, &two));
+            CHECK(two_loaded.company_defs.size() == 2);
+            bool checked_two_army = false;
+            for (const Army& army : two_loaded.armies) {
+                int two_total = 0;
+                for (int count : army.companies) {
+                    two_total += count;
+                }
+                CHECK(two_total == army.strength);
+                if (army.strength == 9) {
+                    checked_two_army = true;
+                    CHECK(army.companies.size() == 2);
+                }
+            }
+            CHECK(checked_two_army);
+
+            // Recruitment UI and rules share one helper: any unlocking building
+            // outside the capital enables it, not only the legacy Barracks slot.
+            World recruit_world = make_world(0, loaded);
+            CHECK(recruitment_enabled_at(recruit_world, 1, 0));
+            CHECK(!recruitment_enabled_at(recruit_world, 2, 0));
+            set_building_level(recruit_world, recruit_world.provinces[2], kBuildingBarracks, 1);
+            CHECK(recruitment_enabled_at(recruit_world, 2, 0));
+        }
+
         // Phase 2D: company names/costs/roster shares/battle stats/matchups.
         ScenarioDef roster_mod = loaded;
         roster_mod.companies[0].name = "Landsknechts";
@@ -688,7 +808,7 @@ int main() {
         CHECK(std::string(company_name(roster_world, 0)) == "Landsknechts");
         CHECK(recruit_cost(roster_world, 0) == 20);
         CHECK(recruit_cost_at(roster_world, 1, 0) == 20);
-        CHECK((default_composition(8, roster_world.company_defs) == std::array<int, 4>{3, 2, 1, 2}));
+        CHECK((default_composition(8, roster_world.company_defs) == std::vector<int>{3, 2, 1, 2}));
         BattleSetup roster_setup;
         roster_setup.company_defs = roster_world.company_defs;
         roster_setup.attacker_companies = {1, 0, 0, 0};
@@ -810,9 +930,22 @@ int main() {
                 std::ofstream output(temp);
                 output << text;
             }
-            ScenarioDef bad;
-            CHECK(!load_scenario_file(temp.string(), bad, error));
-            CHECK(error.find("id must be 'pikes'") != std::string::npos);
+            ScenarioDef renamed;
+            CHECK(load_scenario_file(temp.string(), renamed, error));
+            CHECK(renamed.companies[0].id == "infantry");
+            CHECK(renamed.companies[0].battle_type == "pikes");
+            // A four-company catalogue that is not the legacy four ids writes
+            // the id-map roster; a save from it is rejected under the base ids.
+            World renamed_world = make_world(0, renamed);
+            const std::string renamed_save = serialize_world(renamed_world);
+            CHECK(renamed_save.find("infantry=") != std::string::npos);
+            World renamed_loaded;
+            std::string renamed_error;
+            CHECK(deserialize_world(renamed_save, renamed_loaded, renamed_error, &renamed));
+            CHECK(renamed_loaded.company_defs[0].id == "infantry");
+            World wrong_catalogue;
+            CHECK(!deserialize_world(renamed_save, wrong_catalogue, renamed_error, &loaded));
+            CHECK(renamed_error.find("unknown company 'infantry'") != std::string::npos);
             std::error_code remove_error;
             std::filesystem::remove(temp, remove_error);
         }
@@ -1075,8 +1208,8 @@ int main() {
             CHECK(total == army.strength);
             CHECK(army.companies == default_composition(army.strength));
         }
-        CHECK((default_composition(4) == std::array<int, 4>{1, 1, 1, 1}));
-        CHECK((default_composition(8) == std::array<int, 4>{2, 2, 2, 2}));
+        CHECK((default_composition(4) == std::vector<int>{1, 1, 1, 1}));
+        CHECK((default_composition(8) == std::vector<int>{2, 2, 2, 2}));
         int total = 0;
         for (int count : default_composition(9)) {
             total += count;
@@ -1110,7 +1243,7 @@ int main() {
     {
         World world = make_world();
         world.factions[0].treasury = 100;
-        const std::array<int, 4> before = world.armies[0].companies;
+        const std::vector<int> before = world.armies[0].companies;
         CHECK(recruit_cost(0) == 8);
         CHECK(recruit_cost(1) == 9);
         CHECK(recruit_cost(2) == 9);
@@ -1325,7 +1458,7 @@ int main() {
         CHECK(new_army.faction == 0);
         CHECK(new_army.province == world.factions[0].capital_province);
         CHECK(new_army.strength == kMusterGain);
-        CHECK((new_army.companies == std::array<int, 4>{1, 1, 1, 1}));
+        CHECK((new_army.companies == std::vector<int>{1, 1, 1, 1}));
         CHECK(new_army.moves_left == 0);
         CHECK(new_army.name == "The Royal Army II");
         CHECK(!new_army.general.empty());
