@@ -8,7 +8,8 @@ Running record of the 2026-12-26/27 night shift (user going to bed; work continu
 - `load_fonts` (primary/fallback), `load_art` (crests/icons/UI textures/title background/corners), `set_window_icon` and `init_audio` now use the overlay-aware `asset_file`/resolver; missing files fall back per file. Fonts/audio/UI can be replaced by a mod without copying base assets. Log reports "asset overlay active" or "no asset overlay".
 - Tests: C++ resolver test (overlay wins, missing falls back, empty overlay); 3/3 C++ + 10/10 tools + GUI self-test. Manual Xvfb: mod with replaced France crest (horse icon) and wood title background showed both; `docs/screenshots/asset-overlay.png`.
 - Limits: one mod; no load order/dependencies/scripts/save metadata; only base asset filename conventions (no model overlay; models remain procedural in-engine). Save v8; WIP save policy.
-- Release steps: docs/version, audit, package, tag/release v1.18.0, installed update, CI, Discussion.
+- Released **v1.18.0** (commit d18010b): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.18.0 — source/Linux/Windows archives + SHA256SUMS; CI green on branch/main/tag; installed copy auto-updated to v1.18.0 and verified `--mod /tmp/asset-mod` reports "asset overlay active"; Windows zip staged; Discussion updated. Share audit: same three pre-existing public upstream e-mail findings.
+- Next: mod load order/dependencies, scripts/save metadata; then feature depth (diplomacy, agents, fleets, events, AI).
 
 ## 2026-12-27 — user note + Phase 2D company/roster data (v1.17.0, branch `night/phase-2d-roster-data`)
 
