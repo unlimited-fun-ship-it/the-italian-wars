@@ -1,6 +1,8 @@
 # Powers and the power count
 
-v1.34.0 is the **sixth content-moddability slice**: the number of powers is now scenario data. A scenario may define **2–8 powers** instead of exactly four, with a new five-power example campaign (`italy_1521`, the Duchy of Milan). The twelve-province Italy map, map geometry, province count and the four engine battle archetypes remain fixed. The power count drives the start screen, family tabs, faction map, locator goals, treasuries, armies, characters and saves.
+**v1.40.0 current state:** powers have a **minimum of 2 and no upper cap**; the 2–8 wording below is the v1.34.0 historical slice. Start-screen cards paginate **four per page**: keys **1–4** choose on the current page, **`[`/`]`** or **Left/Right** page, the pager reads `POWERS a - b of N`, the legend shows the rows that fit then **`+ N more powers`**, and the Goal line lists six rival capitals then **`and N more`**. A 25×19, 9-power, 9-province custom fixture (`tests/data/small_test.json` + `tests/data/small_map`) exercises three pages; see `screenshots/custom-map-powers.png` and `screenshots/custom-map-powers-page2.png`. Provinces/settlements, map size, company and building counts are also uncapped from v1.40.0; the base map still has twelve provinces; one settlement per province and army cap 4 remain. Map/save details: [MAP_DATA.md](MAP_DATA.md).
+
+v1.34.0 was the **sixth content-moddability slice**: it made the number of powers scenario data, then **2–8 powers** instead of exactly four, with a five-power example campaign (`italy_1521`, the Duchy of Milan). The history below describes that slice; v1.40.0 removed the upper cap and made provinces/map data (see the current-state note). At v1.34.0 the twelve-province Italy map, map geometry, province count and the four engine battle archetypes remain fixed. The power count drives the start screen, family tabs, faction map, locator goals, treasuries, armies, characters and saves.
 
 ![The five-power 1521 campaign start screen: five cards, Duchy of Milan with its monogram, a five-entry legend and the "1 - 5 choose" footer](screenshots/powers-five.png)
 
@@ -166,7 +168,7 @@ This fix is why the 1521 example starts with the historical Milanese commander r
 
 The existing test cases continue to cover all four base powers/capitals/victory/defeat. The five-power save is rejected under the base campaign with the exact reason `Save belongs to campaign 'italy_1521'; active campaign is 'italy_1508'.` (campaign mismatch is checked before treasury/power-count validation); the C++ test asserts that string.
 
-**Tools (16/16).** New `test_power_count_range` rejects a one-power copy of the base file with `2-8 powers` and accepts the 1521 file with 5 powers. New `test_power_field_and_character_fallback_validation` rejects a pipe/long `army_name`, an over-long tagline and a non-base power list without `characters`, while accepting base-order four-power data without `characters`. `test_campaign_files_validate` now validates all three shipped campaigns (1508, 1512, 1521). The other 14 tests cover the earlier v1.33 validator/mod/patch cases. GUI `--self-test` passes.
+**Tools (17/17).** New `test_power_count_range` rejects a one-power copy of the base file with `2-8 powers` and accepts the 1521 file with 5 powers. New `test_power_field_and_character_fallback_validation` rejects a pipe/long `army_name`, an over-long tagline and a non-base power list without `characters`, while accepting base-order four-power data without `characters`. `test_campaign_files_validate` now validates all three shipped campaigns (1508, 1512, 1521). The other 14 tests cover the earlier v1.33 validator/mod/patch cases. GUI `--self-test` passes.
 
 **Manual 1600×900 checks.**
 - Start `--campaign italy_1521`: 5 cards, 5-entry legend and `1 - 5 choose`; key 5 then Enter selects and starts the Duchy of Milan. `--faction 9` on 1521 exits 1 with `FACTION: --faction 9 is not one of the 5 power indices (0-4).`; no flag opens the menu. The 8-power layout was also checked at 1600×900, 1920×1080 (2 taglines), 1280×760 and 1024×640 (no seat/taglines; Army detail shifted); 5-power was checked at 1600×900 and 1024×640.
@@ -176,7 +178,7 @@ The existing test cases continue to cover all four base powers/capitals/victory/
 - F5 save inspected: campaign `italy_1521`, player 4, 5 treasuries (170 each), 12 provinces, 5 armies, 46 characters, the Milanese army led by Sforza.
 - Screenshots: [powers-five.png](screenshots/powers-five.png), [family-five.png](screenshots/family-five.png), [faction-map-five.png](screenshots/faction-map-five.png). Base 1508 and 1512 start screens are unchanged.
 
-Verification for v1.34.0: **C++ 3/3**, **tools 16/16**, GUI self-test; base 1508, 1512, 1521 and the sample validate.
+Verification for v1.34.0: **C++ 3/3**, **tools 17/17**, GUI self-test; base 1508, 1512, 1521 and the sample validate.
 
 ## 8. Saves
 

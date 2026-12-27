@@ -1,7 +1,6 @@
 #pragma once
 
 #include "content.hpp"
-#include "italy_map.hpp"
 
 #include <array>
 #include <cstdint>
@@ -73,8 +72,8 @@ struct Character {
 struct Army {
     int faction = -1;
     int province = -1;       // derived from tile_x/tile_z
-    int tile_x = -1;         // campaign land tile (0..kMapW-1)
-    int tile_z = -1;         // campaign land tile (0..kMapH-1)
+    int tile_x = -1;         // campaign land tile (0..map_w-1)
+    int tile_z = -1;         // campaign land tile (0..map_h-1)
     std::string name;
     int strength = 0;
     int moves_left = 1;      // legacy one-province action (old API/tests)
@@ -121,11 +120,9 @@ const Character* army_general_character(const World& world, const Army& army);
 // Yearly character phase: deaths, command succession, marriages and births.
 void advance_characters(World& world);
 
-// The campaign map is the Italian mainland, projected to a 160 x 160 grid.
-// Elevation is stored at (kMapW + 1) x (kMapH + 1) vertices; ownership is per
-// cell. kSeaLevel is the water line.
-constexpr int kMapW = kItalyMapW;
-constexpr int kMapH = kItalyMapH;
+// v1.40: the map grid, elevation, provinces, rivers and map size come from
+// data (ScenarioDef::map). World.map_w/map_h hold the active grid; elevation is
+// stored at (map_w + 1) x (map_h + 1) vertices and ownership per cell.
 constexpr float kTileSize = 1.0f;
 constexpr float kHeightScale = 30.0f;
 constexpr float kSeaLevel = 0.40f;
@@ -163,8 +160,13 @@ enum class GameResult {
 };
 
 struct World {
-    std::vector<float> elevation;  // (kMapW + 1) * (kMapH + 1) vertex heights
-    std::vector<int> province;     // kMapW * kMapH, -1 for sea
+    std::string map_id;
+    std::string map_hash;
+    int map_w = 0;
+    int map_h = 0;
+    std::vector<RiverDef> rivers;
+    std::vector<float> elevation;  // (map_w + 1) * (map_h + 1) vertex heights
+    std::vector<int> province;     // map_w * map_h, -1 for sea
     std::vector<Province> provinces;
     std::vector<Faction> factions;
     std::vector<Army> armies;
@@ -192,7 +194,7 @@ struct World {
 
     int player_faction = 0;
     std::string campaign_id;  // scenario id; saved and checked on load
-    // v1.36: player explored-memory bitmap (kMapW*kMapH bytes; 0/1).
+    // v1.36: player explored-memory bitmap (map_w*map_h bytes; 0/1).
     std::vector<unsigned char> explored;
     int turn = 1;
     int season = 0;  // 0 Spring, 1 Summer, 2 Autumn, 3 Winter
@@ -206,8 +208,8 @@ World make_world(int player_faction = 0);
 // names/colours, capitals, starting strengths, calendar, starting treasury).
 World make_world(int player_faction, const ScenarioDef& scenario);
 
-// Coordinates are in world units: x in [-kMapW/2, kMapW/2],
-// z in [-kMapH/2, kMapH/2], y is up.
+// Coordinates are in world units: x in [-map_w/2, map_w/2],
+// z in [-map_h/2, map_h/2], y is up.
 float terrain_height_at(const World& world, float x, float z);
 int province_at(const World& world, float x, float z);
 
@@ -215,7 +217,7 @@ const std::vector<int>& adjacent_provinces(const World& world, int province);
 bool are_adjacent(const World& world, int a, int b);
 int army_at(const World& world, int province, int faction);
 // Tile campaign helpers. An army's province is derived from its tile.
-bool tile_in_bounds(int x, int z);
+bool tile_in_bounds(const World& world, int x, int z);
 bool tile_is_land(const World& world, int x, int z);
 int province_at_tile(const World& world, int x, int z);
 bool tile_visible_to_faction(const World& world, int faction, int tile_x, int tile_z);
@@ -238,7 +240,7 @@ std::vector<unsigned char> fog_visibility_mask(const World& world, int faction);
 void refresh_explored(World& world);
 bool tile_explored(const World& world, int x, int z);
 std::vector<unsigned char> fog_overlay_mask(const World& world, int faction);
-MapPos tile_center(int x, int z);
+MapPos tile_center(const World& world, int x, int z);
 int army_at_tile(const World& world, int x, int z, int ignore_army = -1);
 bool tile_occupied(const World& world, int x, int z, int ignore_army = -1);
 void place_army_on_tile(World& world, Army& army, int x, int z);

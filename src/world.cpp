@@ -17,10 +17,6 @@
 namespace italianwars {
 namespace {
 
-constexpr float kHalfW = kMapW * 0.5f;
-constexpr float kHalfH = kMapH * 0.5f;
-constexpr int kProvinceCount = kScenarioProvinceCount;
-
 const char* kSeasonNames[4] = {"Spring", "Summer", "Autumn", "Winter"};
 
 std::uint32_t hash2(int x, int y, std::uint32_t seed) {
@@ -34,15 +30,15 @@ float hash01(int x, int y, std::uint32_t seed) {
 }
 
 float sample_elevation(const World& world, float wx, float wz) {
-    float fx = wx / kTileSize + kHalfW;
-    float fz = wz / kTileSize + kHalfH;
-    fx = std::clamp(fx, 0.0f, static_cast<float>(kMapW));
-    fz = std::clamp(fz, 0.0f, static_cast<float>(kMapH));
-    const int ix = std::min(static_cast<int>(fx), kMapW - 1);
-    const int iz = std::min(static_cast<int>(fz), kMapH - 1);
+    float fx = wx / kTileSize + world.map_w * 0.5f;
+    float fz = wz / kTileSize + world.map_h * 0.5f;
+    fx = std::clamp(fx, 0.0f, static_cast<float>(world.map_w));
+    fz = std::clamp(fz, 0.0f, static_cast<float>(world.map_h));
+    const int ix = std::min(static_cast<int>(fx), world.map_w - 1);
+    const int iz = std::min(static_cast<int>(fz), world.map_h - 1);
     const float tx = fx - static_cast<float>(ix);
     const float tz = fz - static_cast<float>(iz);
-    const int stride = kMapW + 1;
+    const int stride = world.map_w + 1;
     const float a = world.elevation[iz * stride + ix];
     const float b = world.elevation[iz * stride + ix + 1];
     const float c = world.elevation[(iz + 1) * stride + ix];
@@ -50,29 +46,29 @@ float sample_elevation(const World& world, float wx, float wz) {
     return (a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * tz;
 }
 
-MapPos cell_center(int cx, int cz) {
-    return {static_cast<float>(cx) + 0.5f - kHalfW, static_cast<float>(cz) + 0.5f - kHalfH};
+MapPos cell_center(const World& world, int cx, int cz) {
+    return {static_cast<float>(cx) + 0.5f - world.map_w * 0.5f, static_cast<float>(cz) + 0.5f - world.map_h * 0.5f};
 }
 
 }  // namespace
 
-bool tile_in_bounds(int x, int z) {
-    return x >= 0 && z >= 0 && x < kMapW && z < kMapH;
+bool tile_in_bounds(const World& world, int x, int z) {
+    return x >= 0 && z >= 0 && x < world.map_w && z < world.map_h;
 }
 
 bool tile_is_land(const World& world, int x, int z) {
-    return tile_in_bounds(x, z) && world.province[static_cast<std::size_t>(z * kMapW + x)] >= 0;
+    return tile_in_bounds(world, x, z) && world.province[static_cast<std::size_t>(z * world.map_w + x)] >= 0;
 }
 
 int province_at_tile(const World& world, int x, int z) {
-    if (!tile_in_bounds(x, z)) {
+    if (!tile_in_bounds(world, x, z)) {
         return -1;
     }
-    return world.province[static_cast<std::size_t>(z * kMapW + x)];
+    return world.province[static_cast<std::size_t>(z * world.map_w + x)];
 }
 
-MapPos tile_center(int x, int z) {
-    return cell_center(x, z);
+MapPos tile_center(const World& world, int x, int z) {
+    return cell_center(world, x, z);
 }
 
 int army_at_tile(const World& world, int x, int z, int ignore_army) {
@@ -96,23 +92,23 @@ void place_army_on_tile(World& world, Army& army, int x, int z) {
     army.tile_x = x;
     army.tile_z = z;
     army.province = province_at_tile(world, x, z);
-    army.pos = tile_center(x, z);
+    army.pos = tile_center(world, x, z);
 }
 
 int settlement_tile_x(const World& world, int province) {
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return -1;
     }
-    return std::clamp(static_cast<int>(std::floor(world.provinces[static_cast<std::size_t>(province)].seed.x + kHalfW)),
-                      0, kMapW - 1);
+    return std::clamp(static_cast<int>(std::floor(world.provinces[static_cast<std::size_t>(province)].seed.x + (world.map_w * 0.5f))),
+                      0, world.map_w - 1);
 }
 
 int settlement_tile_z(const World& world, int province) {
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return -1;
     }
-    return std::clamp(static_cast<int>(std::floor(world.provinces[static_cast<std::size_t>(province)].seed.z + kHalfH)),
-                      0, kMapH - 1);
+    return std::clamp(static_cast<int>(std::floor(world.provinces[static_cast<std::size_t>(province)].seed.z + (world.map_h * 0.5f))),
+                      0, world.map_h - 1);
 }
 
 bool tile_visible_to_faction(const World& world, int faction, int tile_x, int tile_z) {
@@ -171,10 +167,10 @@ unsigned long long fog_visibility_state_key(const World& world, int faction) {
 }
 
 std::vector<unsigned char> fog_visibility_mask(const World& world, int faction) {
-    std::vector<unsigned char> mask(static_cast<std::size_t>(kMapW * kMapH), 1);
-    for (int z = 0; z < kMapH; ++z) {
-        for (int x = 0; x < kMapW; ++x) {
-            const std::size_t index = static_cast<std::size_t>(z * kMapW + x);
+    std::vector<unsigned char> mask(static_cast<std::size_t>(world.map_w * world.map_h), 1);
+    for (int z = 0; z < world.map_h; ++z) {
+        for (int x = 0; x < world.map_w; ++x) {
+            const std::size_t index = static_cast<std::size_t>(z * world.map_w + x);
             if (world.province[index] < 0) {
                 mask[index] = 1;  // sea stays visible; the water shader is untouched
             } else {
@@ -186,12 +182,12 @@ std::vector<unsigned char> fog_visibility_mask(const World& world, int faction) 
 }
 
 void refresh_explored(World& world) {
-    if (world.explored.size() != static_cast<std::size_t>(kMapW * kMapH)) {
-        world.explored.assign(static_cast<std::size_t>(kMapW * kMapH), 0);
+    if (world.explored.size() != static_cast<std::size_t>(world.map_w * world.map_h)) {
+        world.explored.assign(static_cast<std::size_t>(world.map_w * world.map_h), 0);
     }
-    for (int z = 0; z < kMapH; ++z) {
-        for (int x = 0; x < kMapW; ++x) {
-            const std::size_t index = static_cast<std::size_t>(z * kMapW + x);
+    for (int z = 0; z < world.map_h; ++z) {
+        for (int x = 0; x < world.map_w; ++x) {
+            const std::size_t index = static_cast<std::size_t>(z * world.map_w + x);
             if (world.province[index] < 0) {
                 world.explored[index] = 1;
             } else if (tile_visible_to_faction(world, world.player_faction, x, z)) {
@@ -202,18 +198,18 @@ void refresh_explored(World& world) {
 }
 
 bool tile_explored(const World& world, int x, int z) {
-    if (x < 0 || x >= kMapW || z < 0 || z >= kMapH ||
-        world.explored.size() != static_cast<std::size_t>(kMapW * kMapH)) {
+    if (x < 0 || x >= world.map_w || z < 0 || z >= world.map_h ||
+        world.explored.size() != static_cast<std::size_t>(world.map_w * world.map_h)) {
         return false;
     }
-    return world.explored[static_cast<std::size_t>(z * kMapW + x)] != 0;
+    return world.explored[static_cast<std::size_t>(z * world.map_w + x)] != 0;
 }
 
 std::vector<unsigned char> fog_overlay_mask(const World& world, int faction) {
-    std::vector<unsigned char> mask(static_cast<std::size_t>(kMapW * kMapH), 0);
-    for (int z = 0; z < kMapH; ++z) {
-        for (int x = 0; x < kMapW; ++x) {
-            const std::size_t index = static_cast<std::size_t>(z * kMapW + x);
+    std::vector<unsigned char> mask(static_cast<std::size_t>(world.map_w * world.map_h), 0);
+    for (int z = 0; z < world.map_h; ++z) {
+        for (int x = 0; x < world.map_w; ++x) {
+            const std::size_t index = static_cast<std::size_t>(z * world.map_w + x);
             if (world.province[index] < 0 || tile_visible_to_faction(world, faction, x, z)) {
                 mask[index] = 2;  // live (sea stays fully visible)
             } else if (tile_explored(world, x, z)) {
@@ -264,8 +260,8 @@ bool province_visible_to_faction(const World& world, int faction, int province) 
     if (world.provinces[static_cast<std::size_t>(province)].owner == faction) {
         return true;
     }
-    for (int z = 0; z < kMapH; ++z) {
-        for (int x = 0; x < kMapW; ++x) {
+    for (int z = 0; z < world.map_h; ++z) {
+        for (int x = 0; x < world.map_w; ++x) {
             if (province_at_tile(world, x, z) == province && tile_visible_to_faction(world, faction, x, z)) {
                 return true;
             }
@@ -284,9 +280,9 @@ bool find_free_tile_in_province(const World& world, int province, int& x, int& z
         return false;
     }
     std::vector<std::pair<int, int>> queue;
-    std::vector<unsigned char> seen(static_cast<std::size_t>(kMapW * kMapH), 0);
+    std::vector<unsigned char> seen(static_cast<std::size_t>(world.map_w * world.map_h), 0);
     queue.push_back({sx, sz});
-    seen[static_cast<std::size_t>(sz * kMapW + sx)] = 1;
+    seen[static_cast<std::size_t>(sz * world.map_w + sx)] = 1;
     const int dx[4] = {1, -1, 0, 0};
     const int dz[4] = {0, 0, 1, -1};
     std::size_t head = 0;
@@ -302,13 +298,13 @@ bool find_free_tile_in_province(const World& world, int province, int& x, int& z
         for (int d = 0; d < 4; ++d) {
             const int nx = cx + dx[d];
             const int nz = cz + dz[d];
-            if (nx < 0 || nz < 0 || nx >= kMapW || nz >= kMapH) {
+            if (nx < 0 || nz < 0 || nx >= world.map_w || nz >= world.map_h) {
                 continue;
             }
             if (province_at_tile(world, nx, nz) != province) {
                 continue;
             }
-            const std::size_t index = static_cast<std::size_t>(nz * kMapW + nx);
+            const std::size_t index = static_cast<std::size_t>(nz * world.map_w + nx);
             if (seen[index]) {
                 continue;
             }
@@ -330,8 +326,8 @@ MapPos find_settlement_spot(const World& world, int province_id, MapPos desired)
     if (province_at(world, desired.x, desired.z) == province_id && terrain_height_at(world, desired.x, desired.z) > 0.15f) {
         return desired;
     }
-    const int dcx = std::clamp(static_cast<int>(std::floor(desired.x + kHalfW)), 0, kMapW - 1);
-    const int dcz = std::clamp(static_cast<int>(std::floor(desired.z + kHalfH)), 0, kMapH - 1);
+    const int dcx = std::clamp(static_cast<int>(std::floor(desired.x + (world.map_w * 0.5f))), 0, world.map_w - 1);
+    const int dcz = std::clamp(static_cast<int>(std::floor(desired.z + (world.map_h * 0.5f))), 0, world.map_h - 1);
     MapPos best = desired;
     float best_distance = std::numeric_limits<float>::max();
     for (int radius = 1; radius <= 28; ++radius) {
@@ -342,13 +338,13 @@ MapPos find_settlement_spot(const World& world, int province_id, MapPos desired)
                 }
                 const int cx = dcx + dx;
                 const int cz = dcz + dz;
-                if (cx < 0 || cz < 0 || cx >= kMapW || cz >= kMapH) {
+                if (cx < 0 || cz < 0 || cx >= world.map_w || cz >= world.map_h) {
                     continue;
                 }
-                if (world.province[static_cast<std::size_t>(cz * kMapW + cx)] != province_id) {
+                if (world.province[static_cast<std::size_t>(cz * world.map_w + cx)] != province_id) {
                     continue;
                 }
-                const MapPos centre = cell_center(cx, cz);
+                const MapPos centre = cell_center(world, cx, cz);
                 if (terrain_height_at(world, centre.x, centre.z) <= 0.15f) {
                     continue;
                 }
@@ -381,7 +377,7 @@ void refresh_faction_totals(World& world) {
     // Any action that changes ownership/armies calls this; keep remembered
     // geography current for headless callers and saves too. (make_world calls
     // this before explored memory is allocated, hence the size guard.)
-    if (world.explored.size() == static_cast<std::size_t>(kMapW * kMapH)) {
+    if (world.explored.size() == static_cast<std::size_t>(world.map_w * world.map_h)) {
         refresh_explored(world);
     }
 }
@@ -610,9 +606,9 @@ float action_roll(const World& world, int salt_x, int salt_y, std::uint32_t seed
 }  // namespace
 
 float World::elevation_at_vertex(int ix, int iz) const {
-    ix = std::clamp(ix, 0, kMapW);
-    iz = std::clamp(iz, 0, kMapH);
-    return elevation[static_cast<std::size_t>(iz * (kMapW + 1) + ix)];
+    ix = std::clamp(ix, 0, map_w);
+    iz = std::clamp(iz, 0, map_h);
+    return elevation[static_cast<std::size_t>(iz * (map_w + 1) + ix)];
 }
 
 World make_world(int player_faction, const ScenarioDef& scenario) {
@@ -631,24 +627,23 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     // seeded: ages (and therefore command eligibility) depend on the year.
     world.year = scenario.year;
     world.season = scenario.season;
-    world.elevation.resize(static_cast<std::size_t>((kMapW + 1) * (kMapH + 1)));
-    for (int i = 0; i < static_cast<int>(world.elevation.size()); ++i) {
-        world.elevation[static_cast<std::size_t>(i)] = static_cast<float>(kItalyElevation[i]) / 255.0f;
-    }
-    world.province.resize(static_cast<std::size_t>(kMapW * kMapH));
-    for (int i = 0; i < static_cast<int>(world.province.size()); ++i) {
-        world.province[static_cast<std::size_t>(i)] = kItalyProvince[i] == 255 ? -1 : static_cast<int>(kItalyProvince[i]);
-    }
+    world.map_id = scenario.map.id;
+    world.map_hash = scenario.map.hash;
+    world.rivers = scenario.map.rivers;
+    world.map_w = scenario.map.width;
+    world.map_h = scenario.map.height;
+    world.elevation = scenario.map.elevation;
+    world.province = scenario.map.province_cells;
 
-    world.provinces.resize(kProvinceCount);
-    for (int i = 0; i < kProvinceCount; ++i) {
+    world.provinces.resize(scenario.provinces.size());
+    for (int i = 0; i < static_cast<int>(scenario.provinces.size()); ++i) {
         const ProvinceDef& definition = scenario.provinces[static_cast<std::size_t>(i)];
         Province& province = world.provinces[static_cast<std::size_t>(i)];
         province.id = i;
         province.owner = definition.owner;
         province.name = definition.name;
         province.settlement = definition.settlement;
-        province.seed = cell_center(definition.seed_x, definition.seed_y);
+        province.seed = cell_center(world, definition.seed_x, definition.seed_y);
         province.income = definition.income;
         province.garrison = definition.garrison;
         province.river = definition.river;
@@ -682,22 +677,22 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
 
     // Land-border adjacency. Two provinces are neighbours when their cells
     // share an edge, mirroring the way armies can march across the 3D map.
-    world.adjacency.assign(kProvinceCount, {});
-    for (int cz = 0; cz < kMapH; ++cz) {
-        for (int cx = 0; cx < kMapW; ++cx) {
-            const int here = world.province[static_cast<std::size_t>(cz * kMapW + cx)];
+    world.adjacency.assign(static_cast<int>(world.provinces.size()), {});
+    for (int cz = 0; cz < world.map_h; ++cz) {
+        for (int cx = 0; cx < world.map_w; ++cx) {
+            const int here = world.province[static_cast<std::size_t>(cz * world.map_w + cx)];
             if (here < 0) {
                 continue;
             }
-            if (cx + 1 < kMapW) {
-                const int other = world.province[static_cast<std::size_t>(cz * kMapW + cx + 1)];
+            if (cx + 1 < world.map_w) {
+                const int other = world.province[static_cast<std::size_t>(cz * world.map_w + cx + 1)];
                 if (other >= 0 && other != here) {
                     world.adjacency[static_cast<std::size_t>(here)].push_back(other);
                     world.adjacency[static_cast<std::size_t>(other)].push_back(here);
                 }
             }
-            if (cz + 1 < kMapH) {
-                const int other = world.province[static_cast<std::size_t>((cz + 1) * kMapW + cx)];
+            if (cz + 1 < world.map_h) {
+                const int other = world.province[static_cast<std::size_t>((cz + 1) * world.map_w + cx)];
                 if (other >= 0 && other != here) {
                     world.adjacency[static_cast<std::size_t>(here)].push_back(other);
                     world.adjacency[static_cast<std::size_t>(other)].push_back(here);
@@ -740,7 +735,7 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     world.season = scenario.season;
     world.year = scenario.year;
     world.result = GameResult::Ongoing;
-    world.explored.assign(static_cast<std::size_t>(kMapW * kMapH), 0);
+    world.explored.assign(static_cast<std::size_t>(world.map_w * world.map_h), 0);
     refresh_explored(world);
     return world;
 }
@@ -755,12 +750,12 @@ float terrain_height_at(const World& world, float x, float z) {
 }
 
 int province_at(const World& world, float x, float z) {
-    const int cx = static_cast<int>(std::floor(x + kHalfW));
-    const int cz = static_cast<int>(std::floor(z + kHalfH));
-    if (cx < 0 || cz < 0 || cx >= kMapW || cz >= kMapH) {
+    const int cx = static_cast<int>(std::floor(x + (world.map_w * 0.5f)));
+    const int cz = static_cast<int>(std::floor(z + (world.map_h * 0.5f)));
+    if (cx < 0 || cz < 0 || cx >= world.map_w || cz >= world.map_h) {
         return -1;
     }
-    return world.province[static_cast<std::size_t>(cz * kMapW + cx)];
+    return world.province[static_cast<std::size_t>(cz * world.map_w + cx)];
 }
 
 const std::vector<int>& adjacent_provinces(const World& world, int province) {
@@ -1306,7 +1301,7 @@ std::vector<float> campaign_battle_site_tile(const World& world, int tile_x, int
     if (province < 0) {
         return heights;
     }
-    const MapPos center = tile_center(tile_x, tile_z);
+    const MapPos center = tile_center(world, tile_x, tile_z);
     const float span = 10.0f;
     float low = 1.0e9f;
     float high = -1.0e9f;
@@ -1642,13 +1637,13 @@ std::vector<std::pair<int, int>> tile_path(const World& world, int from_x, int f
     if (max_steps == 0) {
         return {};
     }
-    const int cells = kMapW * kMapH;
+    const int cells = world.map_w * world.map_h;
     std::vector<int> parent(static_cast<std::size_t>(cells), -1);
     std::vector<int> distance(static_cast<std::size_t>(cells), -1);
     std::vector<int> queue;
     queue.reserve(static_cast<std::size_t>(cells));
-    const int start = from_z * kMapW + from_x;
-    const int goal = to_z * kMapW + to_x;
+    const int start = from_z * world.map_w + from_x;
+    const int goal = to_z * world.map_w + to_x;
     parent[static_cast<std::size_t>(start)] = start;
     distance[static_cast<std::size_t>(start)] = 0;
     queue.push_back(start);
@@ -1662,8 +1657,8 @@ std::vector<std::pair<int, int>> tile_path(const World& world, int from_x, int f
             found = true;
             break;
         }
-        const int cx = current % kMapW;
-        const int cz = current / kMapW;
+        const int cx = current % world.map_w;
+        const int cz = current / world.map_w;
         if (distance[static_cast<std::size_t>(current)] >= max_steps) {
             continue;
         }
@@ -1673,7 +1668,7 @@ std::vector<std::pair<int, int>> tile_path(const World& world, int from_x, int f
             if (!tile_is_land(world, nx, nz)) {
                 continue;
             }
-            const int next = nz * kMapW + nx;
+            const int next = nz * world.map_w + nx;
             if (parent[static_cast<std::size_t>(next)] != -1) {
                 continue;
             }
@@ -1703,7 +1698,7 @@ std::vector<std::pair<int, int>> tile_path(const World& world, int from_x, int f
     std::vector<std::pair<int, int>> path;
     int current = goal;
     while (current != start) {
-        path.push_back({current % kMapW, current / kMapW});
+        path.push_back({current % world.map_w, current / world.map_w});
         current = parent[static_cast<std::size_t>(current)];
     }
     path.push_back({from_x, from_z});
@@ -2872,20 +2867,30 @@ std::string serialize_world(const World& world) {
     std::ostringstream out;
     out << "ITALIAN_WARS_SAVE 8\n";
     out << "campaign " << (world.campaign_id.empty() ? "italy_1508" : world.campaign_id) << "\n";
+    if (world.map_w > 0 && world.map_h > 0) {
+        out << "map " << (world.map_id.empty() ? "custom" : world.map_id) << ' ' << world.map_w << ' ' << world.map_h << ' '
+            << world.provinces.size() << ' ' << (world.map_hash.empty() ? "0" : world.map_hash) << "\n";
+    }
     out << "player " << world.player_faction << "\n";
-    if (world.explored.size() == static_cast<std::size_t>(kMapW * kMapH)) {
+    if (world.explored.size() == static_cast<std::size_t>(world.map_w * world.map_h)) {
         // Save remembered geography plus anything currently live, so a save
         // written between actions (or by a headless caller) never loses cells
         // the player can see right now.
         out << "explored ";
-        for (int byte = 0; byte < kMapW * kMapH / 8; ++byte) {
+        const int cells = world.map_w * world.map_h;
+        const int bytes = (cells + 7) / 8;
+        for (int byte = 0; byte < bytes; ++byte) {
             unsigned int value = 0;
             for (int bit = 0; bit < 8; ++bit) {
-                const std::size_t cell = static_cast<std::size_t>(byte * 8 + bit);
+                const int cell_index = byte * 8 + bit;
+                if (cell_index >= cells) {
+                    continue;
+                }
+                const std::size_t cell = static_cast<std::size_t>(cell_index);
                 bool explored = world.explored[cell] != 0;
                 if (!explored) {
-                    const int x = static_cast<int>(cell % static_cast<std::size_t>(kMapW));
-                    const int z = static_cast<int>(cell / static_cast<std::size_t>(kMapW));
+                    const int x = static_cast<int>(cell % static_cast<std::size_t>(world.map_w));
+                    const int z = static_cast<int>(cell / static_cast<std::size_t>(world.map_w));
                     explored = world.province[cell] < 0 || tile_visible_to_faction(world, world.player_faction, x, z);
                 }
                 value |= (explored ? 1u : 0u) << bit;
@@ -3022,6 +3027,12 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
 
     int player = 0;
     std::string campaign;
+    std::string save_map_id;
+    std::string save_map_hash;
+    int save_map_w = 0;
+    int save_map_h = 0;
+    int save_map_count = 0;
+    bool has_map_identity = false;
     std::string explored_hex;
     bool has_explored = false;
     int turn = 1;
@@ -3102,6 +3113,17 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
             row >> player;
         } else if (key == "campaign") {
             row >> campaign;
+        } else if (key == "map") {
+            if (has_map_identity) {
+                error = "Save file has a duplicate map field.";
+                return false;
+            }
+            std::string extra;
+            if (!(row >> save_map_id >> save_map_w >> save_map_h >> save_map_count >> save_map_hash) || (row >> extra)) {
+                error = "Save file has a malformed map field.";
+                return false;
+            }
+            has_map_identity = true;
         } else if (key == "explored") {
             if (has_explored) {
                 error = "Save file has a duplicate explored-memory field.";
@@ -3389,6 +3411,19 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         error = "Save belongs to campaign '" + campaign + "'; active campaign is '" + active_scenario.id + "'.";
         return false;
     }
+    if (has_map_identity) {
+        if (save_map_id != active_scenario.map.id || save_map_w != active_scenario.map.width ||
+            save_map_h != active_scenario.map.height ||
+            save_map_count != static_cast<int>(active_scenario.provinces.size()) ||
+            (!active_scenario.map.hash.empty() && save_map_hash != active_scenario.map.hash)) {
+            error = "Save was made for map '" + save_map_id + "' (" + std::to_string(save_map_w) + "x" +
+                    std::to_string(save_map_h) + ", " + std::to_string(save_map_count) + " provinces), but the active map is '" +
+                    active_scenario.map.id + "' (" + std::to_string(active_scenario.map.width) + "x" +
+                    std::to_string(active_scenario.map.height) + ", " + std::to_string(active_scenario.provinces.size()) +
+                    " provinces).";
+            return false;
+        }
+    }
     const std::size_t power_count = active_scenario.powers.size();
     if (player < 0 || player >= static_cast<int>(power_count)) {
         error = "Save file has an invalid player faction.";
@@ -3406,7 +3441,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         error = "Save file has the wrong number of treasuries.";
         return false;
     }
-    if (provinces.size() != static_cast<std::size_t>(kProvinceCount)) {
+    if (provinces.size() != active_scenario.provinces.size()) {
         error = "Save file has the wrong number of provinces.";
         return false;
     }
@@ -3421,8 +3456,9 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
 
     World world = make_world(player, active_scenario);
     if (has_explored) {
-        const std::size_t cells = static_cast<std::size_t>(kMapW * kMapH);
-        if (explored_hex.size() != (cells / 8) * 2) {
+        const std::size_t cells = static_cast<std::size_t>(world.map_w * world.map_h);
+        const std::size_t bytes = (cells + 7) / 8;
+        if (explored_hex.size() != bytes * 2) {
             error = "Save file has a malformed explored-memory field.";
             return false;
         }
@@ -3433,7 +3469,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
             if (c >= 'A' && c <= 'F') return c - 'A' + 10;
             return -1;
         };
-        for (std::size_t byte = 0; byte < cells / 8; ++byte) {
+        for (std::size_t byte = 0; byte < bytes; ++byte) {
             const int high = hex_value(explored_hex[byte * 2]);
             const int low = hex_value(explored_hex[byte * 2 + 1]);
             if (high < 0 || low < 0) {
@@ -3442,7 +3478,10 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
             }
             const unsigned int value = static_cast<unsigned int>((high << 4) | low);
             for (int bit = 0; bit < 8; ++bit) {
-                explored[byte * 8 + static_cast<std::size_t>(bit)] = (value >> bit) & 1u;
+                const std::size_t cell = byte * 8 + static_cast<std::size_t>(bit);
+                if (cell < cells) {
+                    explored[cell] = (value >> bit) & 1u;
+                }
             }
         }
         world.explored = std::move(explored);
@@ -3451,7 +3490,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         world.factions[i].treasury = std::max(0, treasuries[i]);
     }
     for (const ProvinceSave& save : provinces) {
-        if (save.id < 0 || save.id >= kProvinceCount) {
+        if (save.id < 0 || save.id >= static_cast<int>(world.provinces.size())) {
             error = "Save file has an invalid province id.";
             return false;
         }
@@ -3540,7 +3579,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
             error = "Save file has an invalid army faction.";
             return false;
         }
-        if (save.province < 0 || save.province >= kProvinceCount) {
+        if (save.province < 0 || save.province >= static_cast<int>(world.provinces.size())) {
             error = "Save file has an invalid army province.";
             return false;
         }
@@ -3690,7 +3729,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         army.movement = save.has_movement ? std::clamp(save.movement, 0, kArmyMovementPoints) : kArmyMovementPoints;
         // A siege investment needs the army's tile, so validate it only after
         // the tile has been established.
-        if (save.has_siege_target && save.siege_target >= 0 && save.siege_target < kProvinceCount &&
+        if (save.has_siege_target && save.siege_target >= 0 && save.siege_target < static_cast<int>(world.provinces.size()) &&
             world.provinces[static_cast<std::size_t>(save.siege_target)].owner != army.faction &&
             army_adjacent_to_settlement(world, army, save.siege_target)) {
             army.siege_target = save.siege_target;

@@ -1,0 +1,49 @@
+{
+  "id": "small_map",
+  "width": 25,
+  "height": 19,
+  "province_ids": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8"
+  ],
+  "palette": [
+    "#c9b27c",
+    "#8fb3c9",
+    "#d9a066",
+    "#9fbf8f",
+    "#c98b8b",
+    "#b9a0c9",
+    "#e0c56e",
+    "#7fb0a8",
+    "#d48f6a"
+  ],
+  "sea": "#000000",
+  "elevation": "elevation.png",
+  "province_map": "provinces.png",
+  "rivers": [
+    {
+      "name": "Test",
+      "points": [
+        [
+          2,
+          9
+        ],
+        [
+          10,
+          9
+        ],
+        [
+          20,
+          9
+        ]
+      ]
+    }
+  ]
+}

@@ -144,6 +144,25 @@ struct CharacterDef {
     bool has_ancillaries = false;
 };
 
+// v1.40: map geometry is data. The map files (JSON plus PNG grids) define
+// the grid size, cell elevation, cell-to-province mapping, palette and rivers;
+// provinces and powers are no longer fixed counts.
+struct RiverDef {
+    std::string name;
+    std::vector<std::pair<float, float>> points;
+};
+
+struct MapDef {
+    std::string id;
+    int width = 0;
+    int height = 0;
+    std::vector<std::string> province_ids;
+    std::vector<float> elevation;   // (width + 1) * (height + 1) vertex heights, 0..1
+    std::vector<int> province_cells;  // width * height; -1 = sea
+    std::vector<RiverDef> rivers;
+    std::string hash;               // content hash for save identity
+};
+
 struct ScenarioDef {
     int schema_version = 1;
     std::string id = "italy_1508";
@@ -152,7 +171,8 @@ struct ScenarioDef {
     int season = 0;
     int starting_treasury = 160;
     std::vector<PowerDef> powers;
-    std::array<ProvinceDef, 12> provinces{};
+    std::vector<ProvinceDef> provinces;
+    MapDef map;
     std::vector<BuildingDef> building_types;
     std::vector<CharacterDef> characters;
     std::vector<CompanyDef> companies;
@@ -169,10 +189,7 @@ struct ScenarioDef {
     bool ancillaries_supplied = false;
 };
 
-constexpr int kScenarioPowerMin = 2;
-constexpr int kScenarioPowerMax = 8;
-constexpr int kScenarioProvinceCount = 12;
-constexpr int kScenarioCompanyLimit = 16;
+constexpr int kScenarioPowerMin = 2;  // at least two sides; no upper cap
 
 // Built-in/base company definitions (also the fallback for old scenario files).
 std::vector<CompanyDef> default_company_defs();
@@ -250,6 +267,10 @@ ScenarioDef default_scenario();
 
 // Load a scenario JSON file. Validation is strict: errors name the field.
 bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& error);
+// Load a map definition (JSON + PNG grids) from a path/directory. Used by the
+// scenario loader and by tools/tests; search roots include the path itself,
+// ./assets/data, and the scenario directory for relative references.
+bool load_map_def(const std::string& reference, const std::string& base_dir, MapDef& out, std::string& error);
 // v1.33: load a scenario and apply additive content patches (data/patches/*.json
 // on mods) in order. Patch arrays of entries merge by id/name/command; new
 // entries append; other values replace. Character entries merge by name.

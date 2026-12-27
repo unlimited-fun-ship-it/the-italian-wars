@@ -880,9 +880,40 @@ def validate_scenario(path: Path) -> dict:
         errors.append("season must be 0-3")
     if isinstance(data.get("starting_treasury"), int) and data["starting_treasury"] < 0:
         errors.append("starting_treasury must not be negative")
+    # v1.40: the map definition (JSON + PNG grids) supplies map size, province
+    # ids and count; provinces, powers, companies and buildings have no cap.
+    map_ids: list[str] = []
+    map_dims = (160, 160)
+    map_ref = data.get("map", "maps/italy_1508")
+    if not isinstance(map_ref, str) or not map_ref.strip():
+        errors.append("map must be a non-empty reference to a map directory or map.json")
+    else:
+        candidates = [path.parent / map_ref, path.parent / ".." / map_ref, Path.cwd() / "assets" / "data" / map_ref,
+                      ROOT / "assets" / "data" / map_ref]
+        map_file = None
+        for candidate in candidates:
+            if candidate.is_dir():
+                candidate = candidate / "map.json"
+            if candidate.is_file():
+                map_file = candidate
+                break
+        if map_file is None:
+            errors.append(f"map {map_ref!r} was not found (expected map.json next to the scenario or under assets/data)")
+        else:
+            try:
+                map_data = json.loads(map_file.read_text(encoding="utf-8"))
+                map_ids = [str(x) for x in map_data.get("province_ids", [])]
+                map_dims = (int(map_data.get("width", 0)), int(map_data.get("height", 0)))
+                if not map_ids:
+                    errors.append(f"map {map_ref!r}: province_ids must be non-empty")
+                if map_dims[0] < 1 or map_dims[1] < 1:
+                    errors.append(f"map {map_ref!r}: width and height must be positive")
+            except (OSError, ValueError, TypeError) as exc:
+                errors.append(f"map {map_ref!r} could not be read: {exc}")
+    province_count = len(map_ids) if map_ids else 12
     powers = data.get("powers")
-    if not isinstance(powers, list) or not 2 <= len(powers) <= 8:
-        errors.append("powers must be an array of 2-8 powers")
+    if not isinstance(powers, list) or len(powers) < 2:
+        errors.append("powers must be an array of at least 2 powers")
         powers = powers if isinstance(powers, list) else []
     seen_ids: set[str] = set()
     seen_capitals: set[int] = set()
@@ -904,7 +935,8 @@ def validate_scenario(path: Path) -> dict:
             value = power.get(key)
             if isinstance(value, str) and (len(value) > limit or any(ord(ch) < 32 or ch in "|\x7f" for ch in value)):
                 errors.append(f"{where}.{key} must be at most {limit} characters and free of pipes/control characters")
-        for key, lo, hi in (("capital_province", 0, 11), ("starting_strength", 1, 14), ("starting_provinces", 1, 12)):
+        for key, lo, hi in (("capital_province", 0, max(0, province_count - 1)), ("starting_strength", 1, 14),
+                            ("starting_provinces", 1, max(1, province_count))):
             value = power.get(key)
             if not isinstance(value, int) or isinstance(value, bool):
                 errors.append(f"{where}.{key} must be an integer")
@@ -923,8 +955,8 @@ def validate_scenario(path: Path) -> dict:
         elif any(len(t) > 80 or any(ord(ch) < 32 or ch in "|\x7f" for ch in t) for t in tags):
             errors.append(f"{where}.taglines entries must be at most 80 characters and free of pipes/control characters")
     provinces = data.get("provinces")
-    if not isinstance(provinces, list) or len(provinces) != 12:
-        errors.append("provinces must be an array of exactly 12 provinces")
+    if not isinstance(provinces, list) or len(provinces) != province_count:
+        errors.append(f"provinces must be an array of exactly {province_count} provinces (the map defines {province_count})")
         provinces = provinces if isinstance(provinces, list) else []
     province_ids: set[str] = set()
     province_owner: list[str] = []
@@ -943,6 +975,8 @@ def validate_scenario(path: Path) -> dict:
             if pid in province_ids:
                 errors.append(f"{where}.id duplicates {pid!r}")
             province_ids.add(pid)
+            if map_ids and index < len(map_ids) and pid != map_ids[index]:
+                errors.append(f"{where}.id must match map province_ids[{index}] ({map_ids[index]!r})")
         owner = province.get("owner")
         if isinstance(owner, str):
             province_owner.append(owner)
@@ -986,8 +1020,8 @@ def validate_scenario(path: Path) -> dict:
             if province_owner[capital] != pid:
                 errors.append(f"powers[{index}].capital_province {capital} is not owned by {pid!r}")
     building_types = data.get("building_types")
-    if not isinstance(building_types, list) or not 1 <= len(building_types) <= 32:
-        errors.append("building_types must be an array of 1-32 buildings")
+    if not isinstance(building_types, list) or len(building_types) < 1:
+        errors.append("building_types must be an array of at least 1 building")
         building_types = building_types if isinstance(building_types, list) else []
     building_levels: dict[str, int] = {}
     seen_buildings: set[str] = set()
@@ -1197,8 +1231,8 @@ def validate_scenario(path: Path) -> dict:
     companies = data.get("companies")
     if companies is None:
         warnings.append("companies is absent; the built-in base company stats will be used")
-    elif not isinstance(companies, list) or not 1 <= len(companies) <= 16:
-        errors.append("companies must be an array of 1-16 companies")
+    elif not isinstance(companies, list) or len(companies) < 1:
+        errors.append("companies must be an array of at least 1 company")
     else:
         company_count = len(companies)
         share_sum = 0.0
@@ -1270,7 +1304,7 @@ def validate_scenario(path: Path) -> dict:
                     errors.append(f"{where}.matchup references unknown company {target!r}")
         if share_sum <= 0:
             errors.append("companies default_share values must sum to more than 0")
-    warnings.append("this scenario format supports 2-8 powers, 12 provinces, a variable building catalogue, 1-16 company types and data-driven traits/ancillaries/name pools/characters/campaigns; map geometry and the twelve-province map are still engine-side.")
+    warnings.append("this scenario format supports any number of powers, provinces, company types and building types through data; map geometry, map size, river courses and province seeds/palettes are data files (map.json + PNG grids). Map images and full geometry are validated by the engine loaders, not this JSON validator.")
     return {"ok": not errors, "errors": errors, "warnings": warnings, "path": str(path),
             "id": data.get("id"), "year": data.get("year"),
             "powers": [p.get("id") for p in powers if isinstance(p, dict)],

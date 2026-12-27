@@ -1,0 +1,725 @@
+{
+  "schema_version": 1,
+  "id": "small_test",
+  "title": "Small Test",
+  "year": 1508,
+  "season": 0,
+  "starting_treasury": 100,
+  "map": "small_map",
+  "powers": [
+    {
+      "id": "p0",
+      "name": "Red League",
+      "army_name": "The Red Army",
+      "seat": "Seat 0",
+      "color": [
+        200,
+        80,
+        80
+      ],
+      "capital_province": 0,
+      "starting_strength": 3,
+      "starting_provinces": 1,
+      "taglines": [
+        "A test power.",
+        "Nine sides on a small map.",
+        "No power cap."
+      ]
+    },
+    {
+      "id": "p1",
+      "name": "Green League",
+      "army_name": "The Green Army",
+      "seat": "Seat 1",
+      "color": [
+        80,
+        160,
+        100
+      ],
+      "capital_province": 1,
+      "starting_strength": 3,
+      "starting_provinces": 1,
+      "taglines": [
+        "A test power.",
+        "Nine sides on a small map.",
+        "No power cap."
+      ]
+    },
+    {
+      "id": "p2",
+      "name": "Blue League",
+      "army_name": "The Blue Army",
+      "seat": "Seat 2",
+      "color": [
+        90,
+        120,
+        200
+      ],
+      "capital_province": 2,
+      "starting_strength": 3,
+      "starting_provinces": 1,
+      "taglines": [
+        "A test power.",
+        "Nine sides on a small map.",
+        "No power cap."
+      ]
+    },
+    {
+      "id": "p3",
+      "name": "Gold League",
+      "army_name": "The Gold Army",
+      "seat": "Seat 3",
+      "color": [
+        200,
+        170,
+        70
+      ],
+      "capital_province": 3,
+      "starting_strength": 3,
+      "starting_provinces": 1,
+      "taglines": [
+        "A test power.",
+        "Nine sides on a small map.",
+        "No power cap."
+      ]
+    },
+    {
+      "id": "p4",
+      "name": "Violet League",
+      "army_name": "The Violet Army",
+      "seat": "Seat 4",
+      "color": [
+        160,
+        90,
+        170
+      ],
+      "capital_province": 4,
+      "starting_strength": 3,
+      "starting_provinces": 1,
+      "taglines": [
+        "A test power.",
+        "Nine sides on a small map.",
+        "No power cap."
+      ]
+    },
+    {
+      "id": "p5",
+      "name": "Teal League",
+      "army_name": "The Teal Army",
+      "seat": "Seat 5",
+      "color": [
+        70,
+        170,
+        170
+      ],
+      "capital_province": 5,
+      "starting_strength": 3,
+      "starting_provinces": 1,
+      "taglines": [
+        "A test power.",
+        "Nine sides on a small map.",
+        "No power cap."
+      ]
+    },
+    {
+      "id": "p6",
+      "name": "Orange League",
+      "army_name": "The Orange Army",
+      "seat": "Seat 6",
+      "color": [
+        210,
+        120,
+        60
+      ],
+      "capital_province": 6,
+      "starting_strength": 3,
+      "starting_provinces": 1,
+      "taglines": [
+        "A test power.",
+        "Nine sides on a small map.",
+        "No power cap."
+      ]
+    },
+    {
+      "id": "p7",
+      "name": "Grey League",
+      "army_name": "The Grey Army",
+      "seat": "Seat 7",
+      "color": [
+        130,
+        130,
+        130
+      ],
+      "capital_province": 7,
+      "starting_strength": 3,
+      "starting_provinces": 1,
+      "taglines": [
+        "A test power.",
+        "Nine sides on a small map.",
+        "No power cap."
+      ]
+    },
+    {
+      "id": "p8",
+      "name": "Rose League",
+      "army_name": "The Rose Army",
+      "seat": "Seat 8",
+      "color": [
+        190,
+        90,
+        140
+      ],
+      "capital_province": 8,
+      "starting_strength": 3,
+      "starting_provinces": 1,
+      "taglines": [
+        "A test power.",
+        "Nine sides on a small map.",
+        "No power cap."
+      ]
+    }
+  ],
+  "provinces": [
+    {
+      "id": "p0",
+      "name": "Province 0",
+      "settlement": "Town 0",
+      "owner": "p0",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        4,
+        3
+      ],
+      "river": "",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "p1",
+      "name": "Province 1",
+      "settlement": "Town 1",
+      "owner": "p1",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        12,
+        3
+      ],
+      "river": "",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "p2",
+      "name": "Province 2",
+      "settlement": "Town 2",
+      "owner": "p2",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        20,
+        3
+      ],
+      "river": "",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "p3",
+      "name": "Province 3",
+      "settlement": "Town 3",
+      "owner": "p3",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        4,
+        9
+      ],
+      "river": "",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "p4",
+      "name": "Province 4",
+      "settlement": "Town 4",
+      "owner": "p4",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        12,
+        9
+      ],
+      "river": "",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "p5",
+      "name": "Province 5",
+      "settlement": "Town 5",
+      "owner": "p5",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        20,
+        9
+      ],
+      "river": "",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "p6",
+      "name": "Province 6",
+      "settlement": "Town 6",
+      "owner": "p6",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        4,
+        15
+      ],
+      "river": "",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "p7",
+      "name": "Province 7",
+      "settlement": "Town 7",
+      "owner": "p7",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        12,
+        15
+      ],
+      "river": "",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "p8",
+      "name": "Province 8",
+      "settlement": "Town 8",
+      "owner": "p8",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        20,
+        15
+      ],
+      "river": "",
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    }
+  ],
+  "building_types": [
+    {
+      "id": "market",
+      "name": "Market",
+      "costs": [
+        40,
+        80,
+        140
+      ],
+      "turns": [
+        2,
+        3,
+        4
+      ],
+      "income_per_level": 3,
+      "defence_per_level": 0,
+      "recruitment_discount_per_level": 0,
+      "description": "A market adds income each turn."
+    },
+    {
+      "id": "walls",
+      "name": "Walls",
+      "costs": [
+        50,
+        95,
+        160
+      ],
+      "turns": [
+        2,
+        3,
+        4
+      ],
+      "income_per_level": 0,
+      "defence_per_level": 2,
+      "recruitment_discount_per_level": 0,
+      "description": "Walls add defence and must be breached before a siege can starve the garrison.",
+      "fortification_per_level": 1
+    },
+    {
+      "id": "barracks",
+      "name": "Barracks",
+      "costs": [
+        35,
+        75,
+        125
+      ],
+      "turns": [
+        2,
+        3,
+        4
+      ],
+      "income_per_level": 0,
+      "defence_per_level": 0,
+      "recruitment_discount_per_level": 1,
+      "description": "Enables recruitment away from the capital and discounts companies.",
+      "recruitment_unlock_level": 1
+    }
+  ],
+  "companies": [
+    {
+      "id": "pikes",
+      "name": "Pikes",
+      "short_name": "PIKE",
+      "unit_name": "Pike Block",
+      "recruit_cost": 8,
+      "default_share": 0.32,
+      "speed": 2.5,
+      "melee_dps": 1.9,
+      "ranged_dps": 0,
+      "range": 0,
+      "reload": 0,
+      "morale": 88,
+      "charge": 1.0,
+      "matchup": [
+        1,
+        0.92,
+        1,
+        1.75
+      ],
+      "battle_type": "pikes",
+      "description": "Pike companies are the backbone of a Renaissance army. Their long hedge of pikes holds off horse and breaks an enemy front; they are steady in the press but slow to manoeuvre and vulnerable to shot."
+    },
+    {
+      "id": "swords",
+      "name": "Swords",
+      "short_name": "SWORD",
+      "unit_name": "Sword Company",
+      "recruit_cost": 9,
+      "default_share": 0.28,
+      "speed": 3.2,
+      "melee_dps": 2.2,
+      "ranged_dps": 0,
+      "range": 0,
+      "reload": 0,
+      "morale": 83,
+      "charge": 1.05,
+      "matchup": [
+        1,
+        1,
+        1.2,
+        1
+      ],
+      "battle_type": "swords",
+      "description": "Sword companies are armoured men-at-arms and veteran infantry who close with the enemy and fight hand to hand. Their stout armour and heavy blades make them formidable in a melee, though they must cross the killing ground to get there."
+    },
+    {
+      "id": "crossbows",
+      "name": "Crossbows",
+      "short_name": "CROSSBOW",
+      "unit_name": "Crossbow Company",
+      "recruit_cost": 9,
+      "default_share": 0.2,
+      "speed": 2.6,
+      "melee_dps": 0.55,
+      "ranged_dps": 2.1,
+      "range": 17,
+      "reload": 2.8,
+      "morale": 70,
+      "charge": 0.95,
+      "matchup": [
+        0.55,
+        0.55,
+        1,
+        0.55
+      ],
+      "battle_type": "crossbows",
+      "description": "Crossbow companies are professional missile troops. Their steel bows need little training and punch through mail, but reloading is slow and they cannot withstand a charge alone."
+    },
+    {
+      "id": "cavalry",
+      "name": "Cavalry",
+      "short_name": "HORSE",
+      "unit_name": "Horse",
+      "recruit_cost": 12,
+      "default_share": 0.2,
+      "speed": 5.2,
+      "melee_dps": 2.4,
+      "ranged_dps": 0,
+      "range": 0,
+      "reload": 0,
+      "morale": 81,
+      "charge": 1.55,
+      "matchup": [
+        0.72,
+        1,
+        1.35,
+        1
+      ],
+      "battle_type": "cavalry",
+      "description": "Cavalry are mounted men-at-arms and light horsemen. Their charge can shatter a wavering line and ride down missile troops, but they are costly, few and unsuited to holding ground."
+    }
+  ],
+  "characters": [
+    {
+      "name": "Lord Red",
+      "faction": "p0",
+      "birth_year": 1470,
+      "command": 3,
+      "can_command": true,
+      "female": false,
+      "father": -1,
+      "mother": -1,
+      "spouse": -1,
+      "children": []
+    },
+    {
+      "name": "Lord Green",
+      "faction": "p1",
+      "birth_year": 1470,
+      "command": 3,
+      "can_command": true,
+      "female": false,
+      "father": -1,
+      "mother": -1,
+      "spouse": -1,
+      "children": []
+    },
+    {
+      "name": "Lord Blue",
+      "faction": "p2",
+      "birth_year": 1470,
+      "command": 3,
+      "can_command": true,
+      "female": false,
+      "father": -1,
+      "mother": -1,
+      "spouse": -1,
+      "children": []
+    },
+    {
+      "name": "Lord Gold",
+      "faction": "p3",
+      "birth_year": 1470,
+      "command": 3,
+      "can_command": true,
+      "female": false,
+      "father": -1,
+      "mother": -1,
+      "spouse": -1,
+      "children": []
+    },
+    {
+      "name": "Lord Violet",
+      "faction": "p4",
+      "birth_year": 1470,
+      "command": 3,
+      "can_command": true,
+      "female": false,
+      "father": -1,
+      "mother": -1,
+      "spouse": -1,
+      "children": []
+    },
+    {
+      "name": "Lord Teal",
+      "faction": "p5",
+      "birth_year": 1470,
+      "command": 3,
+      "can_command": true,
+      "female": false,
+      "father": -1,
+      "mother": -1,
+      "spouse": -1,
+      "children": []
+    },
+    {
+      "name": "Lord Orange",
+      "faction": "p6",
+      "birth_year": 1470,
+      "command": 3,
+      "can_command": true,
+      "female": false,
+      "father": -1,
+      "mother": -1,
+      "spouse": -1,
+      "children": []
+    },
+    {
+      "name": "Lord Grey",
+      "faction": "p7",
+      "birth_year": 1470,
+      "command": 3,
+      "can_command": true,
+      "female": false,
+      "father": -1,
+      "mother": -1,
+      "spouse": -1,
+      "children": []
+    },
+    {
+      "name": "Lord Rose",
+      "faction": "p8",
+      "birth_year": 1470,
+      "command": 3,
+      "can_command": true,
+      "female": false,
+      "father": -1,
+      "mother": -1,
+      "spouse": -1,
+      "children": []
+    }
+  ],
+  "traits": [
+    {
+      "name": "Bold",
+      "description": "A fiery temper in the press of battle.",
+      "command": 0,
+      "morale": 4
+    },
+    {
+      "name": "Cautious",
+      "description": "Weighs the ground before committing.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Drillmaster",
+      "description": "Keeps the companies steady under fire.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Sickly",
+      "description": "A constitution that rarely keeps the saddle.",
+      "command": -1,
+      "morale": 0
+    },
+    {
+      "name": "Pious",
+      "description": "The soldiers trust a God-fearing captain.",
+      "command": 0,
+      "morale": 2
+    }
+  ],
+  "ancillaries": [
+    {
+      "name": "Warhorse",
+      "description": "A destrier bred for the charge.",
+      "command": 0,
+      "morale": 3
+    },
+    {
+      "name": "Spyglass",
+      "description": "Reads the field and the enemy's order.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Chronicler",
+      "description": "Keeps a careful account of the campaign.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Reliquary",
+      "description": "A talisman carried into the line.",
+      "command": 0,
+      "morale": 2
+    }
+  ],
+  "trait_rules": [
+    {
+      "command": 5,
+      "traits": [
+        "Bold",
+        "Drillmaster"
+      ],
+      "ancillaries": [
+        "Warhorse"
+      ]
+    },
+    {
+      "command": 4,
+      "traits": [
+        "Cautious",
+        "Bold"
+      ],
+      "ancillaries": [
+        "Spyglass"
+      ]
+    },
+    {
+      "command": 3,
+      "traits": [
+        "Cautious",
+        "Pious"
+      ],
+      "ancillaries": [
+        "Chronicler"
+      ]
+    },
+    {
+      "command": 2,
+      "traits": [
+        "Sickly",
+        "Pious"
+      ],
+      "ancillaries": [
+        "Reliquary"
+      ]
+    },
+    {
+      "command": 1,
+      "traits": [
+        "Sickly"
+      ],
+      "ancillaries": [
+        "Reliquary"
+      ]
+    }
+  ],
+  "name_pools": {
+    "male": [
+      "Test"
+    ],
+    "female": [
+      "Testine"
+    ]
+  }
+}

@@ -3,7 +3,6 @@
 #include "updater.hpp"
 #include "family.hpp"
 #include "scripting.hpp"
-#include "rivers.hpp"
 
 #include "raylib.h"
 #include "raymath.h"
@@ -83,6 +82,11 @@ struct CameraRig {
     float yaw = -0.42f;
     float pitch = 0.77f;
     float distance = 164.0f;
+    float min_distance = kMinCameraDistance;
+    float max_distance = kMaxCameraDistance;
+    float max_target_x = 74.0f;
+    float max_target_z = 54.0f;
+    float pan_speed = 30.0f;
     Camera3D camera = {};
 };
 
@@ -777,7 +781,7 @@ float vertex_height(const World& world, int ix, int iz) {
 }
 
 Color terrain_color(const World& world, int cx, int cz) {
-    const int province_id = world.province[static_cast<std::size_t>(cz * kMapW + cx)];
+    const int province_id = world.province[static_cast<std::size_t>(cz * world.map_w + cx)];
     const float e = (world.elevation_at_vertex(cx, cz) + world.elevation_at_vertex(cx + 1, cz) +
                      world.elevation_at_vertex(cx, cz + 1) + world.elevation_at_vertex(cx + 1, cz + 1)) * 0.25f;
     if (province_id < 0 || e <= kSeaLevel + 0.01f) {
@@ -812,7 +816,7 @@ Color terrain_color(const World& world, int cx, int cz) {
 }
 
 Model build_terrain(const World& world, Shader shader) {
-    const std::size_t triangle_count = static_cast<std::size_t>(kMapW) * kMapH * 2;
+    const std::size_t triangle_count = static_cast<std::size_t>(world.map_w) * world.map_h * 2;
     const std::size_t vertex_count = triangle_count * 3;
 
     std::vector<float> vertices;
@@ -832,8 +836,8 @@ Model build_terrain(const World& world, Shader shader) {
     };
 
     auto push_vertex = [&](int ix, int iz, Color color) {
-        const float x = static_cast<float>(ix) - kMapW * 0.5f;
-        const float z = static_cast<float>(iz) - kMapH * 0.5f;
+        const float x = static_cast<float>(ix) - world.map_w * 0.5f;
+        const float z = static_cast<float>(iz) - world.map_h * 0.5f;
         const Vector3 n = normal_at(ix, iz);
         vertices.push_back(x);
         vertices.push_back(vertex_height(world, ix, iz));
@@ -847,8 +851,8 @@ Model build_terrain(const World& world, Shader shader) {
         colors.push_back(255);
     };
 
-    for (int cz = 0; cz < kMapH; ++cz) {
-        for (int cx = 0; cx < kMapW; ++cx) {
+    for (int cz = 0; cz < world.map_h; ++cz) {
+        for (int cx = 0; cx < world.map_w; ++cx) {
             const Color color = terrain_color(world, cx, cz);
             // Two triangles per cell, each vertex duplicated so each cell keeps
             // its own political colour while the height field stays continuous.
@@ -897,13 +901,13 @@ void sync_terrain_ownership(const World& world) {
         return;
     }
     Mesh& mesh = g_scene.terrain.meshes[0];
-    const int expected = kMapW * kMapH * 6;
+    const int expected = world.map_w * world.map_h * 6;
     if (mesh.vertexCount != expected || mesh.colors == nullptr) {
         return;
     }
     std::size_t vertex = 0;
-    for (int cz = 0; cz < kMapH; ++cz) {
-        for (int cx = 0; cx < kMapW; ++cx) {
+    for (int cz = 0; cz < world.map_h; ++cz) {
+        for (int cx = 0; cx < world.map_w; ++cx) {
             const Color color = terrain_color(world, cx, cz);
             for (int corner = 0; corner < 6; ++corner) {
                 mesh.colors[vertex * 4 + 0] = color.r;
@@ -1047,7 +1051,7 @@ void set_float(Shader shader, int location, float value) {
     }
 }
 
-void update_shader_common(const CameraRig& rig, const Color& fog, bool fog_of_war = false) {
+void update_shader_common(const CameraRig& rig, const Color& fog, bool fog_of_war, int map_width) {
     const Vector3 light = Vector3Normalize(Vector3{-0.44f, 0.84f, 0.32f});
     const Vector3 fog_color = {static_cast<float>(fog.r) / 255.0f, static_cast<float>(fog.g) / 255.0f, static_cast<float>(fog.b) / 255.0f};
     const float fog_start = 105.0f;
@@ -1060,7 +1064,7 @@ void update_shader_common(const CameraRig& rig, const Color& fog, bool fog_of_wa
     set_float(g_scene.terrain_shader, g_scene.loc_fog_start, fog_start);
     set_float(g_scene.terrain_shader, g_scene.loc_fog_end, fog_end);
     set_float(g_scene.terrain_shader, g_scene.loc_fog_enabled, fog_of_war ? 1.0f : 0.0f);
-    set_float(g_scene.terrain_shader, g_scene.loc_fog_map_size, static_cast<float>(kMapW));
+    set_float(g_scene.terrain_shader, g_scene.loc_fog_map_size, static_cast<float>(map_width));
 
     // The water shader reuses the same location ids for its shared uniforms.
     set_vec3(g_scene.water_shader, GetShaderLocation(g_scene.water_shader, "lightDir"), light);
@@ -1089,10 +1093,10 @@ void update_fog_mask(World& world) {
     // is built (the state key changes whenever live vision changes).
     refresh_explored(world);
     const std::vector<unsigned char> mask = fog_overlay_mask(world, world.player_faction);
-    Image image = GenImageColor(kMapW, kMapH, Color{255, 255, 255, 255});
-    for (int z = 0; z < kMapH; ++z) {
-        for (int x = 0; x < kMapW; ++x) {
-            const unsigned char state = mask[static_cast<std::size_t>(z * kMapW + x)];
+    Image image = GenImageColor(world.map_w, world.map_h, Color{255, 255, 255, 255});
+    for (int z = 0; z < world.map_h; ++z) {
+        for (int x = 0; x < world.map_w; ++x) {
+            const unsigned char state = mask[static_cast<std::size_t>(z * world.map_w + x)];
             if (state == 0) {
                 ImageDrawPixel(&image, x, z, Color{0, 0, 0, 255});
             } else if (state == 1) {
@@ -1119,9 +1123,9 @@ void update_fog_mask(World& world) {
 
 void update_camera(CameraRig& rig) {
     rig.pitch = std::clamp(rig.pitch, kMinCameraPitch, kMaxCameraPitch);
-    rig.distance = std::clamp(rig.distance, kMinCameraDistance, kMaxCameraDistance);
-    rig.target.x = std::clamp(rig.target.x, -74.0f, 74.0f);
-    rig.target.z = std::clamp(rig.target.z, -54.0f, 54.0f);
+    rig.distance = std::clamp(rig.distance, rig.min_distance, rig.max_distance);
+    rig.target.x = std::clamp(rig.target.x, -rig.max_target_x, rig.max_target_x);
+    rig.target.z = std::clamp(rig.target.z, -rig.max_target_z, rig.max_target_z);
 
     const float horizontal = std::cos(rig.pitch) * rig.distance;
     rig.camera.position = Vector3{
@@ -1144,7 +1148,7 @@ void pan_camera(CameraRig& rig, float dt) {
     // Screen-right for a camera looking along `forward`: with forward = (0,0,-1)
     // this is (1,0,0), so D/Right pans the view right and A/Left pans left.
     const Vector3 right = Vector3Normalize(Vector3{-forward.z, 0.0f, forward.x});
-    const float speed = 30.0f * dt;
+    const float speed = rig.pan_speed * dt;
 
     if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP)) {
         rig.target.x += forward.x * speed;
@@ -1165,18 +1169,31 @@ void pan_camera(CameraRig& rig, float dt) {
 }
 
 
+void configure_camera_for_map(CameraRig& rig, const World& world) {
+    const float map_w = static_cast<float>(std::max(1, world.map_w));
+    const float map_h = static_cast<float>(std::max(1, world.map_h));
+    const float largest = std::max(map_w, map_h);
+    rig.min_distance = std::max(58.0f, largest * 0.36f);
+    rig.max_distance = std::max(150.0f, largest * 1.55f);
+    rig.max_target_x = std::max(2.0f, map_w * 0.46f);
+    rig.max_target_z = std::max(2.0f, map_h * 0.34f);
+    rig.pan_speed = std::max(8.0f, largest * 0.18f);
+    rig.distance = std::clamp(std::max(58.0f, largest * 1.025f), rig.min_distance, rig.max_distance);
+    rig.target = Vector3{0.0f, 1.7f, 0.0f};
+}
+
 bool pick_tile(const World& world, const CameraRig& rig, Vector2 mouse, int& tile_x, int& tile_z, int& province,
                bool& hit_hidden) {
     hit_hidden = false;
     const Ray ray = GetScreenToWorldRay(mouse, rig.camera);
-    for (float distance = 0.0f; distance < 520.0f; distance += 0.35f) {
+    for (float distance = 0.0f; distance < std::max(120.0f, rig.max_distance * 2.6f); distance += 0.35f) {
         const Vector3 point = Vector3Add(ray.position, Vector3Scale(ray.direction, distance));
         if (point.y <= terrain_height_at(world, point.x, point.z) + 0.25f) {
-            if (point.x < -kMapW * 0.5f || point.x > kMapW * 0.5f || point.z < -kMapH * 0.5f || point.z > kMapH * 0.5f) {
+            if (point.x < -world.map_w * 0.5f || point.x > world.map_w * 0.5f || point.z < -world.map_h * 0.5f || point.z > world.map_h * 0.5f) {
                 return false;
             }
-            tile_x = std::clamp(static_cast<int>(std::floor(point.x + kMapW * 0.5f)), 0, kMapW - 1);
-            tile_z = std::clamp(static_cast<int>(std::floor(point.z + kMapH * 0.5f)), 0, kMapH - 1);
+            tile_x = std::clamp(static_cast<int>(std::floor(point.x + world.map_w * 0.5f)), 0, world.map_w - 1);
+            tile_z = std::clamp(static_cast<int>(std::floor(point.z + world.map_h * 0.5f)), 0, world.map_h - 1);
             province = province_at_tile(world, tile_x, tile_z);
             if (province < 0) {
                 return false;
@@ -1213,17 +1230,17 @@ void draw_border_segment(const World& world, float x0, float z0, float x1, float
 }
 
 void draw_rivers_3d(const World& world) {
-    for (const RiverDef& river : italy_rivers()) {
+    for (const RiverDef& river : world.rivers) {
         for (std::size_t i = 0; i + 1 < river.points.size(); ++i) {
-            const RiverPoint& a = river.points[i];
-            const RiverPoint& b = river.points[i + 1];
+            const std::pair<float, float>& a = river.points[i];
+            const std::pair<float, float>& b = river.points[i + 1];
             constexpr int kSteps = 4;
             for (int step = 0; step < kSteps; ++step) {
                 const auto river_point = [&](float t) {
-                    const float gx = a.x + (b.x - a.x) * t;
-                    const float gy = a.y + (b.y - a.y) * t;
-                    const float wx = gx - static_cast<float>(kMapW) * 0.5f;
-                    const float wz = gy - static_cast<float>(kMapH) * 0.5f;
+                    const float gx = a.first + (b.first - a.first) * t;
+                    const float gy = a.second + (b.second - a.second) * t;
+                    const float wx = gx - static_cast<float>(world.map_w) * 0.5f;
+                    const float wz = gy - static_cast<float>(world.map_h) * 0.5f;
                     return Vector3{wx, terrain_height_at(world, wx, wz) + 0.28f, wz};
                 };
                 const Vector3 p0 = river_point(static_cast<float>(step) / static_cast<float>(kSteps));
@@ -1242,26 +1259,26 @@ void draw_borders(const World& world, int selected) {
     // other boundary.
     for (int pass = 0; pass < 2; ++pass) {
         const bool highlight = pass == 1;
-        for (int cz = 0; cz < kMapH; ++cz) {
-            for (int cx = 0; cx < kMapW; ++cx) {
-                const int here = world.province[static_cast<std::size_t>(cz * kMapW + cx)];
+        for (int cz = 0; cz < world.map_h; ++cz) {
+            for (int cx = 0; cx < world.map_w; ++cx) {
+                const int here = world.province[static_cast<std::size_t>(cz * world.map_w + cx)];
                 if (here < 0) {
                     continue;
                 }
-                if (cx + 1 < kMapW) {
-                    const int other = world.province[static_cast<std::size_t>(cz * kMapW + cx + 1)];
+                if (cx + 1 < world.map_w) {
+                    const int other = world.province[static_cast<std::size_t>(cz * world.map_w + cx + 1)];
                     if (other >= 0 && other != here) {
-                        const float x = static_cast<float>(cx + 1) - kMapW * 0.5f;
-                        draw_border_segment(world, x, static_cast<float>(cz) - kMapH * 0.5f,
-                                            x, static_cast<float>(cz + 1) - kMapH * 0.5f, here, other, highlight, selected);
+                        const float x = static_cast<float>(cx + 1) - world.map_w * 0.5f;
+                        draw_border_segment(world, x, static_cast<float>(cz) - world.map_h * 0.5f,
+                                            x, static_cast<float>(cz + 1) - world.map_h * 0.5f, here, other, highlight, selected);
                     }
                 }
-                if (cz + 1 < kMapH) {
-                    const int other = world.province[static_cast<std::size_t>((cz + 1) * kMapW + cx)];
+                if (cz + 1 < world.map_h) {
+                    const int other = world.province[static_cast<std::size_t>((cz + 1) * world.map_w + cx)];
                     if (other >= 0 && other != here) {
-                        const float z = static_cast<float>(cz + 1) - kMapH * 0.5f;
-                        draw_border_segment(world, static_cast<float>(cx) - kMapW * 0.5f, z,
-                                            static_cast<float>(cx + 1) - kMapW * 0.5f, z, here, other, highlight, selected);
+                        const float z = static_cast<float>(cz + 1) - world.map_h * 0.5f;
+                        draw_border_segment(world, static_cast<float>(cx) - world.map_w * 0.5f, z,
+                                            static_cast<float>(cx + 1) - world.map_w * 0.5f, z, here, other, highlight, selected);
                     }
                 }
             }
@@ -1269,9 +1286,13 @@ void draw_borders(const World& world, int selected) {
     }
 }
 
+float map_marker_scale(const World& world) {
+    return std::clamp(std::max(world.map_w, world.map_h) / 160.0f, 0.35f, 2.5f);
+}
+
 void draw_town(const World& world, const Province& province, Color faction) {
     const float base_y = terrain_height_at(world, province.seed.x, province.seed.z);
-    const float s = province.capital ? 1.20f : 0.92f;
+    const float s = (province.capital ? 1.20f : 0.92f) * map_marker_scale(world);
     const Vector3 base{province.seed.x, base_y, province.seed.z};
     const Color stone{146, 135, 111, 255};
     const Color stone_dark{102, 96, 83, 255};
@@ -1311,26 +1332,28 @@ void draw_army(const World& world, const Army& army, bool selected, const Camera
     const Color color = to_color(world.factions[static_cast<std::size_t>(army.faction)].color);
     const float base_y = terrain_height_at(world, army.pos.x, army.pos.z);
     const Vector3 base{army.pos.x, base_y, army.pos.z};
+    const float s = map_marker_scale(world);
 
     if (selected) {
-        DrawCircle3D(Vector3{base.x, base.y + 0.18f, base.z}, 2.2f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmberBright);
+        DrawCircle3D(Vector3{base.x, base.y + 0.18f * s, base.z}, 2.2f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmberBright);
     }
-    DrawCylinderEx(base + Vector3{0.0f, 0.05f, 0.0f}, base + Vector3{0.0f, 2.0f, 0.0f}, 0.34f, 0.23f, 7, shade(color, 0.70f));
-    DrawSphere(Vector3{base.x, base.y + 2.42f, base.z}, 0.40f, shade(color, 1.20f));
-    const Vector3 pole_base{base.x - 0.95f, base.y + 0.3f, base.z + 0.55f};
-    const float pole_top = pole_base.y + 4.8f;
-    DrawCylinderEx(pole_base, Vector3{pole_base.x, pole_top, pole_base.z}, 0.06f, 0.04f, 5, Color{45, 39, 30, 255});
-    DrawCube(Vector3{pole_base.x - 0.55f, pole_top - 0.55f, pole_base.z}, 1.05f, 0.72f, 0.05f, color);
+    DrawCylinderEx(base + Vector3{0.0f, 0.05f * s, 0.0f}, base + Vector3{0.0f, 2.0f * s, 0.0f}, 0.34f * s, 0.23f * s, 7, shade(color, 0.70f));
+    DrawSphere(Vector3{base.x, base.y + 2.42f * s, base.z}, 0.40f * s, shade(color, 1.20f));
+    const Vector3 pole_base{base.x - 0.95f * s, base.y + 0.3f * s, base.z + 0.55f * s};
+    const float pole_top = pole_base.y + 4.8f * s;
+    DrawCylinderEx(pole_base, Vector3{pole_base.x, pole_top, pole_base.z}, 0.06f * s, 0.04f * s, 5, Color{45, 39, 30, 255});
+    DrawCube(Vector3{pole_base.x - 0.55f * s, pole_top - 0.55f * s, pole_base.z}, 1.05f * s, 0.72f * s, 0.05f * s, color);
     if (army.faction >= 0 && army.faction < 4 && IsTextureValid(g_art.crests[army.faction])) {
-        DrawBillboard(rig.camera, g_art.crests[army.faction], Vector3{pole_base.x, pole_top + 0.95f, pole_base.z}, 1.35f, WHITE);
+        DrawBillboard(rig.camera, g_art.crests[army.faction], Vector3{pole_base.x, pole_top + 0.95f * s, pole_base.z}, 1.35f * s, WHITE);
     }
 }
 
 void draw_selected_marker(const World& world, const Province& province) {
     const float base_y = terrain_height_at(world, province.seed.x, province.seed.z);
-    const Vector3 center{province.seed.x, base_y + 0.22f, province.seed.z};
-    DrawCircle3D(center, 4.2f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmberBright);
-    DrawCircle3D(Vector3{center.x, center.y + 0.08f, center.z}, 4.65f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, Fade(kAmber, 0.55f));
+    const float s = map_marker_scale(world);
+    const Vector3 center{province.seed.x, base_y + 0.22f * s, province.seed.z};
+    DrawCircle3D(center, 4.2f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmberBright);
+    DrawCircle3D(Vector3{center.x, center.y + 0.08f, center.z}, 4.65f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, Fade(kAmber, 0.55f));
 }
 
 void draw_world_labels(const World& world, const CameraRig& rig, int selected, const std::vector<int>& reachable) {
@@ -1358,7 +1381,8 @@ void draw_world_labels(const World& world, const CameraRig& rig, int selected, c
             continue;  // label marks the settlement itself; hide it until seen or remembered
         }
         const float ground = terrain_height_at(world, province.seed.x, province.seed.z);
-        const Vector2 anchor = GetWorldToScreen(Vector3{province.seed.x, ground + 7.4f, province.seed.z}, rig.camera);
+        const float anchor_height = ground + 7.4f * map_marker_scale(world);
+        const Vector2 anchor = GetWorldToScreen(Vector3{province.seed.x, anchor_height, province.seed.z}, rig.camera);
         if (anchor.x < -80.0f || anchor.x > screen_w + 80.0f || anchor.y < 74.0f || anchor.y > screen_h + 40.0f) {
             continue;
         }
@@ -1538,7 +1562,7 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
     ui.bottom_bar = Rectangle{10.0f, static_cast<float>(height) - bar_h - 4.0f, bar_w, bar_h};
     ui.top_bar = ui.bottom_bar;
     ui.shortcuts_button = Rectangle{ui.bottom_bar.x + ui.bottom_bar.width - 92.0f, ui.bottom_bar.y + 12.0f, 80.0f, 30.0f};
-    ui.end_turn = Rectangle{static_cast<float>(width) - 190.0f, static_cast<float>(height) - bar_h - 4.0f, 182.0f, 50.0f};
+    ui.end_turn = Rectangle{static_cast<float>(width) - 78.0f, static_cast<float>(height) - bar_h - 4.0f, 68.0f, 50.0f};
     ui.game_over = world.result != GameResult::Ongoing;
     ui.restart_button = Rectangle{static_cast<float>(width) * 0.5f - 112.0f, static_cast<float>(height) * 0.5f + 62.0f, 224.0f, 50.0f};
     if (!ui.game_over) {
@@ -1755,13 +1779,17 @@ void draw_ui_tooltip(Rectangle anchor, const std::string& text, Vector2 mouse);
 
 void draw_end_turn_button(const UiState& ui, Vector2 mouse, bool& hovered) {
     hovered = point_in(ui.end_turn, mouse);
-    const Color fill = hovered ? kAmberBright : kAmber;
-    DrawRectangleRounded(Rectangle{ui.end_turn.x, ui.end_turn.y + 3.0f, ui.end_turn.width, ui.end_turn.height}, 0.18f, 8, Fade(Color{0, 0, 0, 255}, 0.30f));
-    DrawRectangleRounded(ui.end_turn, 0.18f, 8, fill);
-    DrawRectangleRoundedLinesEx(ui.end_turn, 0.18f, 8, 1.6f, hovered ? kSand : Fade(kAmberBright, 0.65f));
-    DrawLineEx(Vector2{ui.end_turn.x + 18.0f, ui.end_turn.y + 7.0f}, Vector2{ui.end_turn.x + ui.end_turn.width - 18.0f, ui.end_turn.y + 7.0f}, 1.0f, Fade(kSand, 0.55f));
+    // A compact dark ink button with a bright hourglass: the icon stands out
+    // against the button instead of sitting in a solid amber block.
+    const Color fill = hovered ? kAmberBright : Color{34, 23, 17, 245};
+    DrawRectangleRounded(Rectangle{ui.end_turn.x, ui.end_turn.y + 3.0f, ui.end_turn.width, ui.end_turn.height}, 0.24f, 8, Fade(Color{0, 0, 0, 255}, 0.35f));
+    DrawRectangleRounded(ui.end_turn, 0.24f, 8, fill);
+    DrawRectangleRoundedLinesEx(ui.end_turn, 0.24f, 8, hovered ? 2.2f : 1.8f, hovered ? kSand : kAmberBright);
+    DrawCircleLines(static_cast<int>(ui.end_turn.x + ui.end_turn.width * 0.5f),
+                    static_cast<int>(ui.end_turn.y + ui.end_turn.height * 0.5f), 19.0f,
+                    hovered ? Fade(kSepiaInk, 0.55f) : Fade(kAmberBright, 0.28f));
     draw_ui_icon(UiIcon::Hourglass, Vector2{ui.end_turn.x + ui.end_turn.width * 0.5f, ui.end_turn.y + ui.end_turn.height * 0.5f},
-                 27.0f, kInkText);
+                 33.0f, hovered ? kInkText : kAmberBright);
     if (hovered) {
         draw_ui_tooltip(ui.end_turn, "End Turn  (finish the season)", mouse);
     }
@@ -2340,7 +2368,7 @@ bool run_shortcuts_overlay() {
         {"B / S", "Bombard walls / begin a siege, when offered"},
         {"Esc", "Cancel the current order, close an overlay or leave a battle"},
         {"M", "Mute or unmute music and sound"},
-        {"Hourglass", "End Turn: finish the season; the AI powers then take their moves"},
+        {"Hourglass", "End Turn (compact dark button, bottom-right): finish the season; the AI powers then take their moves"},
         {"Heraldic crests", "Each power has a crest; beyond the four base crests a monogram is used"},
         {"Settlement tabs", "Build shows standing buildings and upgrades; Repairs lists fortifications below full strength"},
         {"Recruit / Retrain", "Recruit adds a company to the selected army; Retrain rebalances it to the standard companies for its strength (25 gold)"},
@@ -3719,7 +3747,7 @@ void run_battle_screen(Battle& battle, const BattleScreenInfo& info) {
         ClearBackground(kWaterTop);
         DrawRectangleGradientV(0, 0, width, height, sky_top, sky_bottom);
         BeginMode3D(rig.camera);
-        update_shader_common(rig, fog_color);
+        update_shader_common(rig, fog_color, false, 0);
         DrawModel(terrain, Vector3{0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
         for (const BattleUnit& unit : battle.units) {
             if (unit.destroyed) {
@@ -4325,16 +4353,18 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
 }
 
 
-Texture2D build_faction_map_texture(const std::array<int, kScenarioProvinceCount>& owners,
+Texture2D build_faction_map_texture(int map_w, int map_h, const std::vector<float>& elevation,
+                                    const std::vector<int>& province_cells, const std::vector<int>& owners,
                                     const std::vector<Rgb>& colors, int selected, bool dim_others) {
-    Image image = GenImageColor(kMapW, kMapH, Color{13, 30, 37, 255});
+    Image image = GenImageColor(map_w, map_h, Color{13, 30, 37, 255});
     const Color sea = Color{15, 35, 43, 255};
-    for (int y = 0; y < kMapH; ++y) {
-        for (int x = 0; x < kMapW; ++x) {
-            const int index = y * kMapW + x;
-            const int province = static_cast<int>(kItalyProvince[index]);
-            if (province < 0 || province >= kScenarioProvinceCount) {
-                const float depth = static_cast<float>(kItalyElevation[index]) / 255.0f;
+    for (int y = 0; y < map_h; ++y) {
+        for (int x = 0; x < map_w; ++x) {
+            const std::size_t index = static_cast<std::size_t>(y * map_w + x);
+            const int province = province_cells[index];
+            const std::size_t elevation_index = static_cast<std::size_t>(y * (map_w + 1) + x);
+            const float depth = elevation_index < elevation.size() ? elevation[elevation_index] : 0.4f;
+            if (province < 0 || province >= static_cast<int>(owners.size())) {
                 Color c = mix_color(sea, Color{8, 18, 24, 255}, 0.35f + 0.35f * (1.0f - depth));
                 ImageDrawPixel(&image, x, y, c);
                 continue;
@@ -4342,14 +4372,13 @@ Texture2D build_faction_map_texture(const std::array<int, kScenarioProvinceCount
             const int owner = owners[static_cast<std::size_t>(province)];
             Color color = to_color(colors.empty() ? Rgb{90, 90, 90}
                                                   : colors[static_cast<std::size_t>(std::clamp(owner, 0, static_cast<int>(colors.size()) - 1))]);
-            const float elevation = std::clamp(static_cast<float>(kItalyElevation[index]) / 255.0f, 0.0f, 1.0f);
-            color = shade(color, 0.62f + 0.42f * elevation);
+            color = shade(color, 0.62f + 0.42f * std::clamp(depth, 0.0f, 1.0f));
             if (selected >= 0 && dim_others && owner != selected) {
                 color = mix_color(color, Color{17, 21, 22, 255}, 0.62f);
             }
             bool border = false;
-            if (x + 1 < kMapW && kItalyProvince[index + 1] != kItalyProvince[index]) border = true;
-            if (y + 1 < kMapH && kItalyProvince[index + kMapW] != kItalyProvince[index]) border = true;
+            if (x + 1 < map_w && province_cells[index + 1] != province_cells[index]) border = true;
+            if (y + 1 < map_h && province_cells[index + static_cast<std::size_t>(map_w)] != province_cells[index]) border = true;
             if (border) {
                 color = shade(color, 0.55f);
             }
@@ -4364,10 +4393,11 @@ Texture2D build_faction_map_texture(const std::array<int, kScenarioProvinceCount
     return texture;
 }
 
-std::array<int, kScenarioProvinceCount> scenario_map_owners(const ScenarioDef& scenario) {
-    std::array<int, kScenarioProvinceCount> owners{};
-    for (int i = 0; i < kScenarioProvinceCount; ++i) {
-        owners[static_cast<std::size_t>(i)] = scenario.provinces[static_cast<std::size_t>(i)].owner;
+std::vector<int> scenario_map_owners(const ScenarioDef& scenario) {
+    std::vector<int> owners;
+    owners.reserve(scenario.provinces.size());
+    for (const ProvinceDef& province : scenario.provinces) {
+        owners.push_back(province.owner);
     }
     return owners;
 }
@@ -4401,23 +4431,24 @@ Texture2D start_map_texture(const ScenarioDef& scenario, int selected) {
         if (IsTextureValid(g_start_map_cache.texture)) {
             UnloadTexture(g_start_map_cache.texture);
         }
-        g_start_map_cache.texture = build_faction_map_texture(scenario_map_owners(scenario), scenario_map_colors(scenario),
-                                                             selected, true);
+        g_start_map_cache.texture = build_faction_map_texture(
+            scenario.map.width, scenario.map.height, scenario.map.elevation, scenario.map.province_cells,
+            scenario_map_owners(scenario), scenario_map_colors(scenario), selected, true);
         g_start_map_cache.key = key.str();
     }
     return g_start_map_cache.texture;
 }
 
-void draw_map_rivers(Rectangle map, bool labels) {
-    for (const RiverDef& river : italy_rivers()) {
+void draw_map_rivers(Rectangle map, bool labels, int map_w, int map_h, const std::vector<RiverDef>& rivers) {
+    for (const RiverDef& river : rivers) {
         if (river.points.size() < 2) {
             continue;
         }
         std::vector<Vector2> points;
         points.reserve(river.points.size());
-        for (const RiverPoint& point : river.points) {
-            points.push_back(Vector2{map.x + point.x / static_cast<float>(kMapW) * map.width,
-                                     map.y + point.y / static_cast<float>(kMapH) * map.height});
+        for (const std::pair<float, float>& point : river.points) {
+            points.push_back(Vector2{map.x + point.first / static_cast<float>(map_w) * map.width,
+                                     map.y + point.second / static_cast<float>(map_h) * map.height});
         }
         for (std::size_t i = 0; i + 1 < points.size(); ++i) {
             DrawLineEx(points[i], points[i + 1], std::max(1.8f, map.width / 180.0f), Color{18, 48, 62, 235});
@@ -4433,14 +4464,14 @@ void draw_map_rivers(Rectangle map, bool labels) {
     }
 }
 
-Vector2 seed_on_map(Rectangle map, int seed_x, int seed_y) {
-    return Vector2{map.x + (static_cast<float>(seed_x) + 0.5f) * map.width / static_cast<float>(kMapW),
-                   map.y + (static_cast<float>(seed_y) + 0.5f) * map.height / static_cast<float>(kMapH)};
+Vector2 seed_on_map(Rectangle map, int seed_x, int seed_y, int map_w, int map_h) {
+    return Vector2{map.x + (static_cast<float>(seed_x) + 0.5f) * map.width / static_cast<float>(map_w),
+                   map.y + (static_cast<float>(seed_y) + 0.5f) * map.height / static_cast<float>(map_h)};
 }
 
 void draw_map_settlement_label(Rectangle map, const ProvinceDef& province, const std::string& text, Color color,
-                               float size, bool goal) {
-    const Vector2 point = seed_on_map(map, province.seed_x, province.seed_y);
+                               float size, bool goal, int map_w, int map_h) {
+    const Vector2 point = seed_on_map(map, province.seed_x, province.seed_y, map_w, map_h);
     if (goal) {
         DrawRing(point, 5.0f, 7.5f, 0.0f, 360.0f, 24, kAmberBright);
         DrawRing(point, 7.5f, 9.0f, 0.0f, 360.0f, 24, Fade(kInk, 0.8f));
@@ -4498,34 +4529,35 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
     DrawRectangleLinesEx(map, 1.5f, Fade(kOldGold, 0.85f));
     DrawRectangleLinesEx(Rectangle{map.x + 3.0f, map.y + 3.0f, map.width - 6.0f, map.height - 6.0f}, 1.0f,
                          Fade(kOldGold, 0.35f));
-    draw_map_rivers(map, false);
+    draw_map_rivers(map, false, scenario.map.width, scenario.map.height, scenario.map.rivers);
 
     const PowerDef& chosen =
         scenario.powers[static_cast<std::size_t>(std::clamp(selected, 0, static_cast<int>(scenario.powers.size()) - 1))];
     const float label_size = narrow ? 9.5f : (map_size > 500.0f ? 12.0f : 10.5f);
     if (campaign) {
         const int player = world != nullptr ? world->player_faction : selected;
-        for (int i = 0; i < kScenarioProvinceCount; ++i) {
+        for (int i = 0; i < static_cast<int>(scenario.provinces.size()); ++i) {
             const ProvinceDef& province = scenario.provinces[static_cast<std::size_t>(i)];
             const bool is_player_capital = province.owner == player && world != nullptr &&
                                           world->factions[static_cast<std::size_t>(player)].capital_province == i;
             draw_map_settlement_label(map, province, province.settlement, is_player_capital ? kAmberBright : kSand,
-                                      label_size, is_player_capital);
+                                      label_size, is_player_capital, scenario.map.width, scenario.map.height);
         }
     } else {
-        for (int i = 0; i < kScenarioProvinceCount; ++i) {
+        for (int i = 0; i < static_cast<int>(scenario.provinces.size()); ++i) {
             const ProvinceDef& province = scenario.provinces[static_cast<std::size_t>(i)];
             if (province.owner == selected) {
-                draw_map_settlement_label(map, province, province.settlement, kSand, label_size, false);
+                draw_map_settlement_label(map, province, province.settlement, kSand, label_size, false,
+                                          scenario.map.width, scenario.map.height);
             }
         }
         for (int p = 0; p < static_cast<int>(scenario.powers.size()); ++p) {
             if (p == selected) continue;
             const int capital = scenario.powers[static_cast<std::size_t>(p)].capital_province;
-            if (capital >= 0 && capital < kScenarioProvinceCount) {
+            if (capital >= 0 && capital < static_cast<int>(scenario.provinces.size())) {
                 draw_map_settlement_label(map, scenario.provinces[static_cast<std::size_t>(capital)],
                                           scenario.provinces[static_cast<std::size_t>(capital)].settlement, kAmberBright,
-                                          label_size, true);
+                                          label_size, true, scenario.map.width, scenario.map.height);
             }
         }
     }
@@ -4538,7 +4570,7 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
     draw_text(g_fonts.sans, "Seat: " + chosen.seat, Vector2{info_x, info_y + row * 1.35f}, body_size,
               to_color(chosen.color), 0.2f);
     std::string start_list;
-    for (int i = 0; i < kScenarioProvinceCount; ++i) {
+    for (int i = 0; i < static_cast<int>(scenario.provinces.size()); ++i) {
         const ProvinceDef& province = scenario.provinces[static_cast<std::size_t>(i)];
         if (province.owner == selected) {
             if (!start_list.empty()) start_list += ", ";
@@ -4547,20 +4579,30 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
     }
     draw_text(g_fonts.sans, "Start: " + start_list, Vector2{info_x, info_y + row * 2.7f}, body_size, kSand, 0.2f);
     std::string goal_list;
+    int goal_total = 0;
     for (int p = 0; p < static_cast<int>(scenario.powers.size()); ++p) {
         if (p == selected) continue;
         const int capital = scenario.powers[static_cast<std::size_t>(p)].capital_province;
-        if (capital >= 0 && capital < kScenarioProvinceCount) {
-            if (!goal_list.empty()) goal_list += ", ";
-            goal_list += scenario.provinces[static_cast<std::size_t>(capital)].settlement;
+        if (capital >= 0 && capital < static_cast<int>(scenario.provinces.size())) {
+            if (goal_total < 6) {
+                if (!goal_list.empty()) goal_list += ", ";
+                goal_list += scenario.provinces[static_cast<std::size_t>(capital)].settlement;
+            }
+            ++goal_total;
         }
     }
-    draw_text(g_fonts.sans, "Goal: hold " + goal_list, Vector2{info_x, info_y + row * 4.0f}, body_size, kSandDim, 0.2f);
+    if (goal_total > 6) {
+        goal_list += " and " + std::to_string(goal_total - 6) + " more";
+    }
+    const std::string goal_text = "Goal: hold " + goal_list;
+    draw_text(g_fonts.sans, goal_text,
+              Vector2{info_x, info_y + row * 4.0f}, fit_text_size(g_fonts.sans, goal_text, body_size, info_w, 0.2f, 9.0f),
+              kSandDim, 0.2f);
 
     float legend_y = info_y + row * 5.30f;
     if (!campaign && !narrow) {
         std::string selected_rivers;
-        for (int i = 0; i < kScenarioProvinceCount; ++i) {
+        for (int i = 0; i < static_cast<int>(scenario.provinces.size()); ++i) {
             const ProvinceDef& province = scenario.provinces[static_cast<std::size_t>(i)];
             if (province.owner == selected && !province.river.empty() &&
                 selected_rivers.find(province.river) == std::string::npos) {
@@ -4588,7 +4630,9 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
                             10.0f);
         }
     } else {
-        for (int p = 0; p < power_count; ++p) {
+        const int max_legend_rows = std::max(1, static_cast<int>((panel.y + panel.height - 70.0f - legend_y - 22.0f) / 21.0f));
+        const int shown_powers = std::min(power_count, max_legend_rows);
+        for (int p = 0; p < shown_powers; ++p) {
             const float y = legend_y + 22.0f + static_cast<float>(p) * 21.0f;
             std::string label = scenario.powers[static_cast<std::size_t>(p)].name;
             if (campaign && world != nullptr) {
@@ -4602,11 +4646,16 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
             draw_legend_row(info_x, y, to_color(scenario.powers[static_cast<std::size_t>(p)].color), label,
                             p == (campaign ? (world != nullptr ? world->player_faction : selected) : selected), 11.5f);
         }
+        if (power_count > shown_powers) {
+            const float y = legend_y + 22.0f + static_cast<float>(shown_powers) * 21.0f;
+            draw_text(g_fonts.sans, "+ " + std::to_string(power_count - shown_powers) + " more powers (see the choose-power pages)",
+                      Vector2{info_x, y}, 11.5f, kSandDim, 0.2f);
+        }
         if (campaign) {
             std::string river_line = "Rivers: ";
-            for (std::size_t r = 0; r < italy_rivers().size(); ++r) {
+            for (std::size_t r = 0; r < scenario.map.rivers.size(); ++r) {
                 if (r != 0) river_line += ", ";
-                river_line += italy_rivers()[r].name;
+                river_line += scenario.map.rivers[r].name;
             }
             draw_wrapped_text(g_fonts.sans, river_line, Vector2{info_x, legend_y + 22.0f + static_cast<float>(power_count) * 21.0f + 12.0f},
                               info_w, 11.5f, Color{126, 188, 204, 255}, 0.2f, 3.0f);
@@ -4619,16 +4668,18 @@ void draw_faction_map_panel(Rectangle panel, const ScenarioDef& scenario, const 
 }
 
 void run_faction_map_overlay(const World& world, const ScenarioDef& scenario) {
-    std::array<int, kScenarioProvinceCount> owners{};
-    for (int i = 0; i < kScenarioProvinceCount; ++i) {
-        owners[static_cast<std::size_t>(i)] = world.provinces[static_cast<std::size_t>(i)].owner;
+    std::vector<int> owners;
+    owners.reserve(world.provinces.size());
+    for (const Province& province : world.provinces) {
+        owners.push_back(province.owner);
     }
     std::vector<Rgb> colors;
     colors.reserve(world.factions.size());
     for (const Faction& faction : world.factions) {
         colors.push_back(faction.color);
     }
-    Texture2D map_texture = build_faction_map_texture(owners, colors, -1, false);
+    Texture2D map_texture = build_faction_map_texture(world.map_w, world.map_h, world.elevation, world.province, owners,
+                                                      colors, -1, false);
     bool first_frame = true;
     while (!WindowShouldClose()) {
         update_audio();
@@ -4654,14 +4705,23 @@ struct StartLayout {
     std::vector<Rectangle> cards;
     Rectangle begin = {};
     Rectangle map = {};
+    int first_power = 0;
+    int page = 0;
+    int page_count = 1;
+    int per_page = 4;
     bool compact = false;
     float offset = 0.0f;
 };
 
-StartLayout start_layout(int width, int height, int power_count) {
+StartLayout start_layout(int width, int height, int power_count, int page) {
     StartLayout layout;
     power_count = std::max(1, power_count);
-    const int rows = (power_count + 1) / 2;
+    layout.per_page = 4;
+    layout.page_count = std::max(1, (power_count + layout.per_page - 1) / layout.per_page);
+    layout.page = std::clamp(page, 0, layout.page_count - 1);
+    layout.first_power = layout.page * layout.per_page;
+    const int page_cards = std::min(layout.per_page, power_count - layout.first_power);
+    const int rows = layout.page_count > 1 ? 2 : (power_count + 1) / 2;
     // Two-column power selection: the cards on the left and a locator map on
     // the right. Four powers keep the original 2x2 geometry; larger catalogs
     // add rows and shrink each card to fit.
@@ -4675,8 +4735,8 @@ StartLayout start_layout(int width, int height, int power_count) {
         const float left_w = std::clamp(static_cast<float>(width) * 0.42f, 560.0f, 780.0f);
         const float card_w = (left_w - gap) * 0.5f;
         const float card_h = (content_h - gap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
-        layout.cards.resize(static_cast<std::size_t>(power_count));
-        for (int i = 0; i < power_count; ++i) {
+        layout.cards.resize(static_cast<std::size_t>(page_cards));
+        for (int i = 0; i < page_cards; ++i) {
             const int column = i % 2;
             const int row = i / 2;
             layout.cards[static_cast<std::size_t>(i)] =
@@ -4697,8 +4757,8 @@ StartLayout start_layout(int width, int height, int power_count) {
         const float left_w = std::clamp(static_cast<float>(width) * 0.60f, 560.0f, 660.0f);
         const float card_w = (left_w - gap) * 0.5f;
         const float card_h = (content_h - gap * static_cast<float>(rows - 1)) / static_cast<float>(rows);
-        layout.cards.resize(static_cast<std::size_t>(power_count));
-        for (int i = 0; i < power_count; ++i) {
+        layout.cards.resize(static_cast<std::size_t>(page_cards));
+        for (int i = 0; i < page_cards; ++i) {
             const int column = i % 2;
             const int row = i / 2;
             layout.cards[static_cast<std::size_t>(i)] =
@@ -4737,11 +4797,23 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, c
     draw_text_centered(g_fonts.sans_bold, "CHOOSE A POWER", static_cast<float>(width) * 0.5f,
                        layout.compact ? 108.0f : subtitle_y + 40.0f,
                        layout.compact ? 14.0f : 17.0f, kSand, 2.2f);
+    if (layout.page_count > 1) {
+        const int first_shown = layout.first_power + 1;
+        const int last_shown = layout.first_power + static_cast<int>(layout.cards.size());
+        const std::string pager = "POWERS " + std::to_string(first_shown) + " - " + std::to_string(last_shown) + " of " +
+                                  std::to_string(scenario.powers.size()) + "   [ ] or Left / Right to page";
+        draw_text_centered(g_fonts.sans, pager, static_cast<float>(width) * 0.5f,
+                           layout.compact ? 130.0f : subtitle_y + 64.0f, 11.5f, kAmber, 0.5f);
+    }
 
-    for (int i = 0; i < static_cast<int>(scenario.powers.size()) && i < static_cast<int>(layout.cards.size()); ++i) {
-        const PowerDef& card = scenario.powers[static_cast<std::size_t>(i)];
+    for (int i = 0; i < static_cast<int>(layout.cards.size()); ++i) {
+        const int power_index = layout.first_power + i;
+        if (power_index >= static_cast<int>(scenario.powers.size())) {
+            break;
+        }
+        const PowerDef& card = scenario.powers[static_cast<std::size_t>(power_index)];
         const Rectangle rect = layout.cards[static_cast<std::size_t>(i)];
-        const bool chosen = i == selected;
+        const bool chosen = power_index == selected;
         const bool hovered = point_in(rect, mouse);
         const Color faction = to_color(card.color);
         const Color border = chosen ? kAmberBright : (hovered ? kOldGold : Color{105, 82, 51, 255});
@@ -4758,7 +4830,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, c
         const float crest_x = rect.x + (small ? 32.0f : 42.0f);
         const float crest_y = rect.y + (small ? 42.0f : 54.0f);
         const float crest_r = small ? 16.0f : 22.0f;
-        if (!draw_crest(i, crest_x, crest_y, small ? 50.0f : 68.0f)) {
+        if (!draw_crest(power_index, crest_x, crest_y, small ? 50.0f : 68.0f)) {
             DrawCircleV(Vector2{crest_x, crest_y}, crest_r, faction);
             DrawRing(Vector2{crest_x, crest_y}, crest_r + 1.0f, crest_r + 3.5f, 0.0f, 360.0f, 40,
                      chosen ? kAmberBright : Fade(faction, 0.8f));
@@ -4820,8 +4892,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, c
     draw_text_centered(g_fonts.sans_bold, "BEGIN CAMPAIGN", layout.begin.x + layout.begin.width * 0.5f,
                        layout.begin.y + (layout.begin.height - begin_extent.y) * 0.5f, begin_size, kInkText, 1.8f);
 
-    std::string footer = "1 - " + std::to_string(scenario.powers.size()) +
-                         " choose   |   Enter begin   |   Esc quit   |   M mute   |   W more works   -   original game, original assets   v" +
+    std::string footer = "1 - 4 choose on this page   |   [ ] or Left / Right page   |   Enter begin   |   Esc quit   |   M mute   |   W more works   -   original game, original assets   v" +
                          current_version();
     Color footer_color = Fade(kSandDim, 0.85f);
     const UpdateStatus update = update_status();
@@ -4880,7 +4951,9 @@ void draw_more_works_overlay() {
 
 int run_start_screen(const ScenarioDef& scenario, bool check_updates) {
     int selected = 0;
+    int power_page = 0;
     const int power_count = static_cast<int>(scenario.powers.size());
+    const int power_page_count = std::max(1, (power_count + 3) / 4);
     if (check_updates) {
         begin_update_check();
     }
@@ -4893,8 +4966,11 @@ int run_start_screen(const ScenarioDef& scenario, bool check_updates) {
         const int width = GetScreenWidth();
         const int height = GetScreenHeight();
         const Vector2 mouse = GetMousePosition();
-        const StartLayout layout = start_layout(width, height, power_count);
+        const StartLayout layout = start_layout(width, height, power_count, power_page);
         selected = std::clamp(selected, 0, std::max(0, power_count - 1));
+        if (selected < layout.first_power || selected >= layout.first_power + static_cast<int>(layout.cards.size())) {
+            power_page = selected / 4;
+        }
 
         const bool more_was_open = show_more_works;
         if (IsKeyPressed(KEY_W)) {
@@ -4912,12 +4988,19 @@ int run_start_screen(const ScenarioDef& scenario, bool check_updates) {
             }
         }
         else {
-            const int select_keys[8] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR,
-                                        KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT};
-            for (int i = 0; i < std::min(8, power_count); ++i) {
+            const int select_keys[4] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR};
+            for (int i = 0; i < static_cast<int>(layout.cards.size()); ++i) {
                 if (IsKeyPressed(select_keys[i])) {
-                    selected = i;
+                    selected = layout.first_power + i;
                 }
+            }
+            if (IsKeyPressed(KEY_LEFT_BRACKET) || IsKeyPressed(KEY_LEFT)) {
+                power_page = std::max(0, layout.page - 1);
+                selected = power_page * 4;
+            }
+            if (IsKeyPressed(KEY_RIGHT_BRACKET) || IsKeyPressed(KEY_RIGHT)) {
+                power_page = std::min(power_page_count - 1, layout.page + 1);
+                selected = power_page * 4;
             }
             if (IsKeyPressed(KEY_U) && update_status().state == UpdateState::Ready) {
                 const char* directory = GetApplicationDirectory();
@@ -4934,10 +5017,10 @@ int run_start_screen(const ScenarioDef& scenario, bool check_updates) {
             if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
                 for (int i = 0; i < static_cast<int>(layout.cards.size()); ++i) {
                     if (point_in(layout.cards[static_cast<std::size_t>(i)], mouse)) {
-                        if (selected != i) {
+                        if (selected != layout.first_power + i) {
                             play_click();
                         }
-                        selected = i;
+                        selected = layout.first_power + i;
                     }
                 }
                 if (point_in(layout.begin, mouse)) {
@@ -5236,12 +5319,14 @@ int main(int argc, char** argv) {
     const CameraRig initial_camera;
     CameraRig rig = initial_camera;
     rig.camera.projection = CAMERA_PERSPECTIVE;
+    configure_camera_for_map(rig, world);
 
     g_scene.terrain = build_terrain(world, g_scene.terrain_shader);
     g_terrain_owners.clear();
     sync_terrain_ownership(world);
     {
-        Mesh water_mesh = GenMeshPlane(520.0f, 520.0f, 1, 1);
+        const float water_span = std::max(200.0f, static_cast<float>(std::max(world.map_w, world.map_h)) * 3.25f);
+        Mesh water_mesh = GenMeshPlane(water_span, water_span, 1, 1);
         g_scene.water = LoadModelFromMesh(water_mesh);
         g_scene.water.materials[0].shader = g_scene.water_shader;
     }
@@ -5530,6 +5615,7 @@ int main(int argc, char** argv) {
                     if (point_in(ui.restart_button, mouse)) {
                         const int faction = world.player_faction;
                         world = make_world(faction, scenario);
+                        configure_camera_for_map(rig, world);
                         if (!script_engine.run_scenario_start(world, script_error)) {
                             std::fprintf(stderr, "SCRIPT: %s\n", script_error.c_str());
                         }
@@ -5883,7 +5969,7 @@ int main(int argc, char** argv) {
         const bool fog_active = IsTextureValid(g_scene.fog_mask) && g_scene.loc_fog_mask >= 0 &&
                                 g_scene.loc_fog_map_size >= 0 && g_scene.loc_fog_enabled >= 0;
         BeginMode3D(rig.camera);
-        update_shader_common(rig, fog_color, fog_active);
+        update_shader_common(rig, fog_color, fog_active, world.map_w);
         if (fog_active) {
             SetShaderValueTexture(g_scene.terrain_shader, g_scene.loc_fog_mask, g_scene.fog_mask);
         }

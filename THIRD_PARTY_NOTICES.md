@@ -38,16 +38,22 @@ The Italian Wars' own code, writing, models, textures, UI and audio are licensed
 - Used for: mod event scripting (API 1) in `src/scripting.*`. Only the language core is built; the `sqstdlib` file/IO/system/time libraries are not compiled or registered.
 - Local modifications (see `README.italian-wars.md`): an abort flag/API and a per-instruction execution budget (`sq_abortvm`, `sq_setexecutionbudget`) so the engine can stop a runaway script. No upstream code was removed; no REX or Total War code is used.
 
+## stb_image (map data loading)
+
+- Project: https://github.com/nothings/stb — `stb_image.h` (public domain / MIT dual licence; see the header).
+- Used for: reading the elevation and province-map PNG data grids in the headless map loader (v1.40.0), compiled with `STB_IMAGE_STATIC`; no image decoding is added to the client for these grids.
+- Vendored as `third_party/stb_image.h`; its licence text is in the header. See [docs/MAP_DATA.md](docs/MAP_DATA.md).
+
 ## Natural Earth map data
 
 - Dataset: Natural Earth 1:50m Admin 0 – Countries (`ne_50m_admin_0_countries`), https://www.naturalearthdata.com/ — public domain.
-- Used for: the Italian mainland coastline in `src/italy_map.hpp` (largest polygon of Italy, rasterised to a 160 x 160 grid). The coastline is the only Natural Earth-derived element; terrain relief, province boundaries, seeds and all game logic are original.
-- The source data is not vendored; the generated header is in the repository. The generation script is `tools/build_italy_map.py`. See [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
+- Used for: the Italian mainland coastline in the base map data `assets/data/maps/italy_1508/` (largest polygon of Italy, rasterised to a 160×160 grid; the elevation PNG is a grayscale vertex grid). The coastline is the only Natural Earth-derived element; terrain relief, province boundaries, seeds and all game logic are original.
+- The source data is not vendored; the generated map data files are in the repository. The generation script is `tools/build_italy_map.py`; map PNGs are data grids, not hand-painted art. See [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) and [docs/MAP_DATA.md](docs/MAP_DATA.md).
 - Natural Earth asks for no attribution but it is credited here and in the README.
 
 ## Map-generation tools (development only)
 
-- `tools/build_italy_map.py` uses NumPy (BSD-3-Clause), SciPy (BSD-3-Clause) and Shapely (BSD-3-Clause) when regenerating the map header. These packages are not shipped with the game and do not affect the game's licence.
+- `tools/build_italy_map.py` uses NumPy (BSD-3-Clause), SciPy (BSD-3-Clause) and Shapely (BSD-3-Clause) when regenerating the map data files. These packages are not shipped with the game and do not affect the game's licence.
 - The Natural Earth GeoJSON is downloaded from the Natural Earth Vector repository at generation time; it is not committed.
 
 ## Original 2D art and UI textures
@@ -64,6 +70,14 @@ The Italian Wars' own code, writing, models, textures, UI and audio are licensed
 - Source: Wikimedia Commons, [File:San Romano Battle (Paolo Uccello, London) 01.jpg](https://commons.wikimedia.org/wiki/File:San_Romano_Battle_(Paolo_Uccello,_London)_01.jpg); original is 6074 x 3435. The crop/resize can be reproduced with `tools/build_title_art.py`.
 - Status: **public domain** (the artist died in 1475; the Wikimedia Commons metadata records "Public domain"). The painting is a third-party visual asset and is not relicensed under CC BY-NC-SA 4.0; the original painting remains public domain.
 - Used only as a darkened background on the main menu. It is a 15th-century Italian painting, not a depiction of the exact 1508 campaign.
+
+## Unit and building art (v1.40.0)
+
+- **Files:** `assets/ui/units/{pikes,swords,crossbows,cavalry}.png` and `assets/ui/cards/building_{market,walls,barracks}.png`.
+- **Works:** Cesare Vecellio, *Habiti antichi, et moderni di tutto il mondo* (“Huomo di Alsatia”, “Habito d'un armato dipinto del naturale”, “Cavallo leggiero armato”; 1860 woodcut edition); Anonymous 16th-century engraving, *French Mounted Crossbowman*; Canaletto, *The Piazza San Marco in Venice* (c. 1723–24); *Figures Beneath the Walls of a City* (Italian; Walters Art Museum 37.749); *A Military Camp in Slovenia* from the 1553 frieze “Ces Moeurs et fachons de faire de Turcz”.
+- **Source:** Wikimedia Commons; individual file links, crops and tone settings are in [docs/UNIT_ART.md](docs/UNIT_ART.md), [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) and the build scripts `tools/build_unit_art.py` / `tools/build_building_art.py`.
+- **Status:** all public domain; they are third-party historical visual assets and are not relicensed under CC BY-NC-SA 4.0. Used as period unit/building card art, not exact depictions of the game's companies or settlements. No Total War or other game art is used.
+- **Fallbacks:** the older cartoon unit cards in `assets/ui/cards/unit_*.png` remain fallback assets when a unit portrait is missing; further catalogue building types use the existing coloured fallback card.
 
 ## Original audio
 

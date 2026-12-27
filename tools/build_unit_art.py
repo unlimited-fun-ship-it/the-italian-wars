@@ -9,8 +9,9 @@ Sources (all public domain; no Total War or other game art is used):
   https://commons.wikimedia.org/wiki/File:Habito_d%27un_armato_dipinto_del_naturale_-_Vecellio_Cesare_-_1860.jpg
 - Cavalry: same book, "Cavallo leggiero armato".
   https://commons.wikimedia.org/wiki/File:Cavallo_leggiero_armato_-_Vecellio_Cesare_-_1860.jpg
-- Crossbows: Lorenzo Lotto, *Portrait of a Crossbowman* (1551-52), public domain.
-  https://commons.wikimedia.org/wiki/File:Lorenzo_Lotto_-_Portrait_of_a_Crossbowman.JPG
+- Crossbows: anonymous 16th-century engraving, *French Mounted Crossbowman*,
+  public domain (a single crossbowman with his crossbow clearly in hand).
+  https://commons.wikimedia.org/wiki/File:FrenchMountedCrossbowman.JPG
 
 The script crops the single figure out of each plate and tones the engravings
 to aged paper/ink. Re-run with: python3 tools/build_unit_art.py (needs Pillow
@@ -46,9 +47,9 @@ SOURCES = {
         True,
     ),
     "crossbows": (
-        "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Lorenzo_Lotto_-_Portrait_of_a_Crossbowman.JPG/960px-Lorenzo_Lotto_-_Portrait_of_a_Crossbowman.JPG",
-        (0, 0, 960, 1242),
-        False,
+        "https://upload.wikimedia.org/wikipedia/commons/2/22/FrenchMountedCrossbowman.JPG",
+        (0, 0, 446, 561),
+        True,
     ),
 }
 

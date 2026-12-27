@@ -17,6 +17,11 @@
 
 namespace {
 
+// Base-map dimensions for the existing test fixtures (custom maps are tested
+// separately through ScenarioDef::map).
+constexpr int kMapW = 160;
+constexpr int kMapH = 160;
+
 int failures = 0;
 
 void check(bool condition, const char* expression, int line) {
@@ -353,7 +358,7 @@ int main() {
             CHECK(loaded.powers[static_cast<std::size_t>(i)].starting_strength ==
                   builtin.powers[static_cast<std::size_t>(i)].starting_strength);
         }
-        for (int i = 0; i < kScenarioProvinceCount; ++i) {
+        for (int i = 0; i < static_cast<int>(loaded.provinces.size()); ++i) {
             const ProvinceDef& a = loaded.provinces[static_cast<std::size_t>(i)];
             const ProvinceDef& b = builtin.provinces[static_cast<std::size_t>(i)];
             CHECK(a.id == b.id);
@@ -363,8 +368,8 @@ int main() {
             CHECK(a.owner == b.owner);
             CHECK(a.income == b.income);
             CHECK(a.garrison == b.garrison);
-            CHECK(a.seed_x == kItalySeeds[i][0]);
-            CHECK(a.seed_y == kItalySeeds[i][1]);
+            CHECK(a.seed_x == b.seed_x);
+            CHECK(a.seed_y == b.seed_y);
             CHECK(a.buildings == b.buildings);
         }
         CHECK(loaded.building_types.size() == builtin.building_types.size());
@@ -1075,6 +1080,88 @@ int main() {
                                   missing, error));
     }
 
+    // v1.40: a custom map (24x18 cells), nine provinces and nine powers with
+    // explicit characters. Map geometry, province count, power count and map
+    // size are data; saves carry the map identity and reject a mismatch.
+    {
+        const std::string small_path = std::string(ITALIAN_WARS_SOURCE_DIR) + "/tests/data/small_test.json";
+        ScenarioDef small;
+        std::string small_error;
+        CHECK(load_scenario_file(small_path, small, small_error));
+        CHECK(small.map.id == "small_map");
+        CHECK(small.map.width == 25);
+        CHECK(small.map.height == 19);
+        CHECK(small.map.province_ids.size() == 9);
+        CHECK(small.map.elevation.size() == static_cast<std::size_t>(26 * 20));
+        CHECK(small.powers.size() == 9);
+        CHECK(small.provinces.size() == 9);
+        ScenarioDef small_again;
+        CHECK(load_scenario_file(small_path, small_again, small_error));
+        CHECK(small_again.map.hash == small.map.hash);
+        World small_world = make_world(0, small);
+        CHECK(small_world.map_w == 25);
+        CHECK(small_world.map_h == 19);
+        CHECK(small_world.provinces.size() == 9);
+        CHECK(small_world.factions.size() == 9);
+        CHECK(small_world.armies.size() == 9);
+        CHECK(small_world.province.size() == static_cast<std::size_t>(25 * 19));
+        CHECK(small_world.elevation.size() == static_cast<std::size_t>(26 * 20));
+        const std::string small_save = serialize_world(small_world);
+        CHECK(small_save.find("map small_map 25 19 9 ") != std::string::npos);
+        World small_loaded;
+        CHECK(deserialize_world(small_save, small_loaded, small_error, &small));
+        CHECK(small_loaded.map_w == 25 && small_loaded.map_h == 19);
+        CHECK(small_loaded.provinces.size() == 9 && small_loaded.factions.size() == 9);
+        CHECK(small_loaded.map_hash == small.map.hash);
+        CHECK(small_loaded.explored.size() == static_cast<std::size_t>(25 * 19));
+        CHECK(small_save.find("explored ") != std::string::npos);
+        World round_trip;
+        CHECK(deserialize_world(serialize_world(small_loaded), round_trip, small_error, &small));
+        CHECK(round_trip.explored == small_loaded.explored);
+        // A save from this map must not load under the base Italy map.
+        std::string swapped = small_save;
+        const std::size_t map_at = swapped.find("map small_map ");
+        if (map_at != std::string::npos) {
+            const std::size_t line_end = swapped.find('\n', map_at);
+            swapped.replace(map_at, line_end - map_at, "map small_map 25 19 9 0000000000000000");
+        }
+        World wrong_map;
+        CHECK(!deserialize_world(swapped, wrong_map, small_error, &small));
+        CHECK(small_error.find("Save was made for map") != std::string::npos);
+        // An old save without the map line still loads under the active map.
+        std::string no_map_line = small_save;
+        const std::size_t map_line = no_map_line.find("map small_map ");
+        if (map_line != std::string::npos) {
+            const std::size_t end = no_map_line.find('\n', map_line);
+            no_map_line.erase(map_line, end - map_line + 1);
+        }
+        World old_small;
+        CHECK(deserialize_world(no_map_line, old_small, small_error, &small));
+        CHECK(old_small.map_w == 25 && old_small.provinces.size() == 9);
+        // A missing map file is a clear load error, not a crash or an empty map.
+        {
+            const std::filesystem::path bad_scenario =
+                std::filesystem::temp_directory_path() / "italian_wars_bad_map_ref.json";
+            std::ifstream input(small_path);
+            std::ostringstream buffer;
+            buffer << input.rdbuf();
+            std::string text = buffer.str();
+            const std::string needle = "\"map\": \"small_map\"";
+            const std::size_t at = text.find(needle);
+            CHECK(at != std::string::npos);
+            if (at != std::string::npos) {
+                text.replace(at, needle.size(), "\"map\": \"no_such_map\"");
+            }
+            std::ofstream output(bad_scenario);
+            output << text;
+            ScenarioDef bad;
+            CHECK(!load_scenario_file(bad_scenario.string(), bad, small_error));
+            CHECK(small_error.find("was not found") != std::string::npos);
+            std::error_code remove_error;
+            std::filesystem::remove(bad_scenario, remove_error);
+        }
+    }
+
     // Phase 3C scripting: embedded Squirrel, sandbox base library only, the
     // small read/action API and event hooks. Script state is not saved.
     {
@@ -1140,8 +1227,8 @@ int main() {
     CHECK(first.factions.size() == 4);
     CHECK(first.armies.size() == 4);
     CHECK(first.adjacency.size() == 12);
-    CHECK(first.province.size() == static_cast<std::size_t>(kMapW * kMapH));
-    CHECK(first.elevation.size() == static_cast<std::size_t>((kMapW + 1) * (kMapH + 1)));
+    CHECK(first.province.size() == static_cast<std::size_t>(first.map_w * first.map_h));
+    CHECK(first.elevation.size() == static_cast<std::size_t>((first.map_w + 1) * (first.map_h + 1)));
     CHECK(first.elevation == second.elevation);
     CHECK(first.province == second.province);
     CHECK(first.result == GameResult::Ongoing);
@@ -2521,7 +2608,7 @@ int main() {
     // 64x64 site grid, and no site is a flat all-sea field.
     {
         World site_world = make_world();
-        for (int province = 0; province < kScenarioProvinceCount; ++province) {
+        for (int province = 0; province < static_cast<int>(site_world.provinces.size()); ++province) {
             const std::vector<float> site = campaign_battle_site(site_world, province);
             CHECK(site.size() == static_cast<std::size_t>((kBattlefieldCells + 1) * (kBattlefieldCells + 1)));
             float low = site.empty() ? 0.0f : site.front();

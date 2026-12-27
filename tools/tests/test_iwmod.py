@@ -45,6 +45,7 @@ army 0 9 1 1
         text = """ITALIAN_WARS_SAVE 8
 campaign italy_1508
 player 0
+map small_map 25 19 9 abcd
 explored abcd
 turn 2
 season 1
@@ -60,6 +61,7 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
         self.assertEqual(parsed["format_version"], 8)
         self.assertEqual(parsed["campaign"], "italy_1508")
         self.assertIn("explored", parsed.get("unknown_keys", []))  # v1.36 memory line tolerated by inspect-save
+        self.assertIn("map", parsed.get("unknown_keys", []))  # v1.40 map identity line tolerated by inspect-save
         army = parsed["armies"][0]
         self.assertEqual(army["companies"], [3, 2, 2, 2])
         self.assertEqual(army["general_id"], 0)
@@ -202,6 +204,25 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             self.assertFalse(report["ok"])
             self.assertTrue(any("companies[4].id must be a non-empty string" in e for e in report["errors"]))
 
+    def test_custom_map_no_caps(self):
+        # v1.40: a 25x19 map with nine provinces and nine powers validates; the
+        # map JSON supplies the province ids/count, with no power or map cap.
+        scenario_path = ROOT / "tests" / "data" / "small_test.json"
+        report = iwmod.validate_scenario(scenario_path)
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(len(report["powers"]), 9)
+        self.assertEqual(len(report["provinces"]), 9)
+        # A scenario whose provinces do not match its map is rejected.
+        with tempfile.TemporaryDirectory() as tmp:
+            data = json.loads(scenario_path.read_text(encoding="utf-8"))
+            data["map"] = str((ROOT / "tests" / "data" / "small_map").resolve())
+            data["provinces"] = data["provinces"][:8]
+            path = Path(tmp) / "short.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            bad = iwmod.validate_scenario(path)
+            self.assertFalse(bad["ok"])
+            self.assertTrue(any("exactly 9 provinces" in e for e in bad["errors"]), bad)
+
     def test_power_count_range(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = json.loads((ROOT / "assets" / "data" / "italy_1508.json").read_text())
@@ -210,7 +231,7 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             path.write_text(json.dumps(data), encoding="utf-8")
             report = iwmod.validate_scenario(path)
             self.assertFalse(report["ok"])
-            self.assertTrue(any("2-8 powers" in e for e in report["errors"]))
+            self.assertTrue(any("at least 2 powers" in e for e in report["errors"]))
             data = json.loads((ROOT / "assets" / "data" / "campaigns" / "italy_1521.json").read_text())
             report = iwmod.validate_scenario(ROOT / "assets" / "data" / "campaigns" / "italy_1521.json")
             self.assertTrue(report["ok"], report)
