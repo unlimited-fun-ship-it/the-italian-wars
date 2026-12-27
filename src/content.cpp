@@ -238,16 +238,45 @@ bool load_mod_manifest(const std::string& mod_dir, ModManifest& out, std::string
                 engine_version() + ")";
         return false;
     }
-    for (const char* key : {"dependencies", "load_after", "load_before"}) {
-        if (root.contains(key)) {
-            if (!root[key].is_array()) {
-                error = std::string("mod.json: field '") + key + "' must be an array";
+    // Phase 3B: dependencies/load order. Dependencies may be plain ids or
+    // objects with an "id" field; load_after/load_before are ids of other mods.
+    if (root.contains("dependencies")) {
+        if (!root["dependencies"].is_array()) {
+            error = "mod.json: field 'dependencies' must be an array";
+            return false;
+        }
+        for (const nlohmann::json& entry : root["dependencies"]) {
+            std::string id;
+            if (entry.is_string()) {
+                id = entry.get<std::string>();
+            } else if (entry.is_object() && entry.contains("id") && entry["id"].is_string()) {
+                id = entry["id"].get<std::string>();
+            } else {
+                error = "mod.json: dependencies entries must be mod-id strings or objects with an id";
                 return false;
             }
-            if (!root[key].empty()) {
-                error = std::string("mod.json: '") + key + "' is not supported in this mod-loader phase";
+            if (id.empty()) {
+                error = "mod.json: dependency id must not be empty";
                 return false;
             }
+            manifest.dependencies.push_back(id);
+        }
+    }
+    for (const char* key : {"load_after", "load_before"}) {
+        if (!root.contains(key)) {
+            continue;
+        }
+        if (!root[key].is_array()) {
+            error = std::string("mod.json: field '") + key + "' must be an array";
+            return false;
+        }
+        std::vector<std::string>& target = std::string(key) == "load_after" ? manifest.load_after : manifest.load_before;
+        for (const nlohmann::json& entry : root[key]) {
+            if (!entry.is_string() || entry.get<std::string>().empty()) {
+                error = std::string("mod.json: '") + key + "' entries must be non-empty mod ids";
+                return false;
+            }
+            target.push_back(entry.get<std::string>());
         }
     }
     for (const char* key : {"data", "assets"}) {
@@ -274,20 +303,151 @@ bool load_mod_manifest(const std::string& mod_dir, ModManifest& out, std::string
         return false;
     }
     manifest.scenario_path = scenario_path.string();
+    manifest.mod_dir = directory.string();
     out = std::move(manifest);
     return true;
 }
 
 std::string resolve_asset_file(const std::string& base_root, const std::string& overlay_root,
                                const std::string& relative) {
-    namespace fs = std::filesystem;
+    std::vector<std::string> overlays;
     if (!overlay_root.empty()) {
-        const fs::path candidate = fs::path(overlay_root) / relative;
+        overlays.push_back(overlay_root);
+    }
+    return resolve_asset_file(base_root, overlays, relative);
+}
+
+std::string resolve_asset_file(const std::string& base_root, const std::vector<std::string>& overlay_roots,
+                               const std::string& relative) {
+    namespace fs = std::filesystem;
+    for (auto it = overlay_roots.rbegin(); it != overlay_roots.rend(); ++it) {
+        if (it->empty()) {
+            continue;
+        }
+        const fs::path candidate = fs::path(*it) / relative;
         if (fs::is_regular_file(candidate)) {
             return candidate.string();
         }
     }
     return (fs::path(base_root) / relative).string();
+}
+
+bool resolve_mod_chain(const std::vector<std::string>& mod_dirs, std::vector<ModManifest>& out,
+                       std::string& error) {
+    error.clear();
+    namespace fs = std::filesystem;
+    std::vector<ModManifest> loaded;
+    std::vector<std::string> dirs;
+    auto find_id = [&](const std::string& id) {
+        for (std::size_t i = 0; i < loaded.size(); ++i) {
+            if (loaded[i].id == id) {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
+    };
+    auto add_dir = [&](const std::string& directory) {
+        const std::string normalized = fs::absolute(fs::path(directory)).lexically_normal().string();
+        for (const std::string& known : dirs) {
+            if (known == normalized) {
+                return true;
+            }
+        }
+        ModManifest manifest;
+        std::string load_error;
+        if (!load_mod_manifest(directory, manifest, load_error)) {
+            error = load_error;
+            return false;
+        }
+        if (find_id(manifest.id) >= 0) {
+            error = "duplicate mod id '" + manifest.id + "'";
+            return false;
+        }
+        loaded.push_back(manifest);
+        dirs.push_back(normalized);
+        return true;
+    };
+    for (const std::string& directory : mod_dirs) {
+        if (!add_dir(directory)) {
+            return false;
+        }
+    }
+    // Auto-load missing dependencies from a sibling folder (same parent as the
+    // mod) or ./mods/<id>. Selected mods are never reloaded by dependency id.
+    for (std::size_t i = 0; i < loaded.size(); ++i) {
+        const std::vector<std::string> dependencies = loaded[i].dependencies;
+        for (const std::string& dependency : dependencies) {
+            if (find_id(dependency) >= 0) {
+                continue;
+            }
+            const fs::path parent = fs::path(dirs[i]).parent_path();
+            const fs::path candidates[2] = {parent / dependency, fs::path("mods") / dependency};
+            bool discovered = false;
+            for (const fs::path& candidate : candidates) {
+                if (fs::is_regular_file(candidate / "mod.json")) {
+                    if (!add_dir(candidate.string())) {
+                        return false;
+                    }
+                    discovered = true;
+                    break;
+                }
+            }
+            if (!discovered) {
+                error = "mod '" + loaded[i].id + "': missing dependency '" + dependency +
+                        "' (pass it with --mod or place it in a sibling folder / mods/<id>)";
+                return false;
+            }
+        }
+    }
+    const int count = static_cast<int>(loaded.size());
+    std::vector<std::vector<int>> edges(static_cast<std::size_t>(count));
+    std::vector<int> indegree(static_cast<std::size_t>(count), 0);
+    auto add_edge = [&](int from, int to) {
+        if (from < 0 || to < 0 || from == to) {
+            return;
+        }
+        edges[static_cast<std::size_t>(from)].push_back(to);
+        indegree[static_cast<std::size_t>(to)]++;
+    };
+    for (int i = 0; i < count; ++i) {
+        const ModManifest& manifest = loaded[static_cast<std::size_t>(i)];
+        for (const std::string& dependency : manifest.dependencies) {
+            add_edge(find_id(dependency), i);
+        }
+        for (const std::string& after : manifest.load_after) {
+            add_edge(find_id(after), i);  // absent optional mods are ignored
+        }
+        for (const std::string& before : manifest.load_before) {
+            add_edge(i, find_id(before));
+        }
+    }
+    std::vector<bool> done(static_cast<std::size_t>(count), false);
+    std::vector<int> order;
+    order.reserve(static_cast<std::size_t>(count));
+    for (int step = 0; step < count; ++step) {
+        int pick = -1;
+        for (int i = 0; i < count; ++i) {
+            if (!done[static_cast<std::size_t>(i)] && indegree[static_cast<std::size_t>(i)] == 0) {
+                pick = i;
+                break;
+            }
+        }
+        if (pick < 0) {
+            error = "mod load order has a dependency/load-order cycle";
+            return false;
+        }
+        done[static_cast<std::size_t>(pick)] = true;
+        order.push_back(pick);
+        for (int next : edges[static_cast<std::size_t>(pick)]) {
+            indegree[static_cast<std::size_t>(next)]--;
+        }
+    }
+    out.clear();
+    out.reserve(order.size());
+    for (int index : order) {
+        out.push_back(loaded[static_cast<std::size_t>(index)]);
+    }
+    return true;
 }
 
 ScenarioDef default_scenario() {

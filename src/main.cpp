@@ -131,10 +131,10 @@ AudioState g_audio;
 ArtState g_art;
 TerrainScene g_scene;
 std::string g_asset_root = "assets";
-std::string g_mod_asset_root;
+std::vector<std::string> g_mod_asset_roots;
 
 std::string asset_file(const std::string& relative) {
-    return resolve_asset_file(g_asset_root, g_mod_asset_root, relative);
+    return resolve_asset_file(g_asset_root, g_mod_asset_roots, relative);
 }
 std::vector<int> g_terrain_owners;
 
@@ -186,11 +186,11 @@ void load_fonts() {
     // Period faces (SIL OFL) for the Renaissance-dispatch look; fall back to
     // the earlier DejaVu faces if a font is missing.
     const auto load_with_fallback = [&](const std::string& primary, const std::string& fallback, int size) {
-        const std::string primary_path = resolve_asset_file(root, g_mod_asset_root, "fonts/" + primary);
+        const std::string primary_path = resolve_asset_file(root, g_mod_asset_roots, "fonts/" + primary);
         if (FileExists(primary_path.c_str())) {
             return load_font_file(primary_path, size);
         }
-        return load_font_file(resolve_asset_file(root, g_mod_asset_root, "fonts/" + fallback), size);
+        return load_font_file(resolve_asset_file(root, g_mod_asset_roots, "fonts/" + fallback), size);
     };
     g_fonts.display = load_with_fallback("CinzelDecorative-Bold.ttf", "DejaVuSerif-Bold.ttf", 96);
     g_fonts.serif = load_with_fallback("Cinzel.ttf", "DejaVuSerif-Bold.ttf", 64);
@@ -2775,7 +2775,7 @@ int main(int argc, char** argv) {
     bool no_audio = false;
     bool no_update = false;
     std::string scenario_argument;
-    std::string mod_argument;
+    std::vector<std::string> mod_arguments;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshot_path = argv[++i];
@@ -2792,43 +2792,56 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) {
             scenario_argument = argv[++i];
         } else if (std::strcmp(argv[i], "--mod") == 0 && i + 1 < argc) {
-            mod_argument = argv[++i];
+            mod_arguments.push_back(argv[++i]);
         }
     }
 
     ScenarioDef scenario;
     bool scenario_preloaded = false;
-    if (!mod_argument.empty()) {
+    if (!mod_arguments.empty()) {
         if (!scenario_argument.empty()) {
             std::fprintf(stderr, "MOD: --mod and --scenario cannot be used together.\n");
             return 1;
         }
-        ModManifest manifest;
+        std::vector<ModManifest> mods;
         std::string error;
-        if (!load_mod_manifest(mod_argument, manifest, error)) {
+        if (!resolve_mod_chain(mod_arguments, mods, error)) {
             std::fprintf(stderr, "MOD: %s\n", error.c_str());
             return 1;
         }
-        if (!load_scenario_file(manifest.scenario_path, scenario, error)) {
+        for (const ModManifest& mod : mods) {
+            bool found_assets = false;
+            for (const std::string& relative : mod.asset_paths) {
+                const std::filesystem::path candidate = std::filesystem::path(mod.mod_dir) / relative;
+                if (std::filesystem::is_directory(candidate)) {
+                    g_mod_asset_roots.push_back(candidate.string());
+                    found_assets = true;
+                    break;
+                }
+            }
+            if (!found_assets) {
+                const std::filesystem::path candidate = std::filesystem::path(mod.mod_dir) / "assets";
+                if (std::filesystem::is_directory(candidate)) {
+                    g_mod_asset_roots.push_back(candidate.string());
+                }
+            }
+        }
+        // Full-scenario mods: the last mod in resolved load order supplies the
+        // scenario. Dependencies load first; later asset overlays win.
+        if (!load_scenario_file(mods.back().scenario_path, scenario, error)) {
             std::fprintf(stderr, "MOD: %s\n", error.c_str());
             return 1;
         }
         scenario_preloaded = true;
-        for (const std::string& relative : manifest.asset_paths) {
-            const std::filesystem::path candidate = std::filesystem::path(mod_argument) / relative;
-            if (std::filesystem::is_directory(candidate)) {
-                g_mod_asset_root = candidate.string();
-                break;
+        std::string names;
+        for (const ModManifest& mod : mods) {
+            if (!names.empty()) {
+                names += " -> ";
             }
+            names += mod.id;
         }
-        if (g_mod_asset_root.empty()) {
-            const std::filesystem::path candidate = std::filesystem::path(mod_argument) / "assets";
-            if (std::filesystem::is_directory(candidate)) {
-                g_mod_asset_root = candidate.string();
-            }
-        }
-        std::fprintf(stderr, "MOD: loaded '%s' (%s); scenario data%s\n", manifest.title.c_str(), manifest.id.c_str(),
-                     g_mod_asset_root.empty() ? "; no asset overlay" : "; asset overlay active");
+        std::fprintf(stderr, "MOD: loaded %zu mod(s) [%s]; scenario from '%s'; asset overlays: %zu\n", mods.size(),
+                     names.c_str(), mods.back().id.c_str(), g_mod_asset_roots.size());
     }
 
     SetTraceLogLevel(LOG_WARNING);

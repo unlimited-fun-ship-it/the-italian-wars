@@ -27,7 +27,9 @@ Three kinds of modification, in order of support:
 
 ## 2. Current mod route (v1.10.0)
 
-**Phase 1 (v1.12.0):** scenario metadata and the four powers' names, army names, seats, colours, capitals, starting strengths/province counts, taglines, year and starting treasury are now data in `assets/data/italy_1508.json`; run another file with `--scenario <path>`, and validate it with `iwmod validate-scenario`. **Phase 3B (v1.18.0):** a mod's `assets/` files overlay base fonts/UI/audio per file (mod first, base fallback); `--mod` log reports overlay active. Dependencies/load order/scripts/save metadata remain future work.
+**Phase 1 (v1.12.0):** scenario metadata and the four powers' names, army names, seats, colours, capitals, starting strengths/province counts, taglines, year and starting treasury are now data in `assets/data/italy_1508.json`; run another file with `--scenario <path>`, and validate it with `iwmod validate-scenario`. **Phase 3B (v1.19.0):** multiple mods: every mod ships a complete scenario; dependencies/load_after/load_before determine order; the last-loaded scenario wins; asset overlays layer in order. Dependencies auto-load from sibling folders or `mods/<id>`. Scripts/save metadata remain future work.
+
+**Phase 3B (v1.18.0):** a mod's `assets/` files overlay base fonts/UI/audio per file (mod first, base fallback); `--mod` log reports overlay active. Dependencies/load order/scripts/save metadata remain future work.
 
 **Phase 2D (v1.17.0):** the scenario's `companies` array controls the four fixed company types' names, labels, costs, default shares, battle stats and matchup rows; absent falls back to base. Adding a fifth company type is not supported yet.
 

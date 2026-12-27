@@ -2,6 +2,15 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — Phase 3B load order/dependencies (v1.19.0, branch `night/phase-3b-load-order`)
+
+- User chose option 1: full-scenario mods, **last loaded scenario wins**; dependencies/load order for assets and scenario precedence.
+- `ModManifest` gains `dependencies`, `load_after`, `load_before`, `mod_dir`; loader parses them (dependencies as ids or objects with `id`). `resolve_mod_chain(mod_dirs, chain, error)` loads selected mods, auto-discovers missing dependencies from sibling folders or `mods/<id>`, rejects duplicate ids/missing deps, builds dependency/load_after/load_before edges and returns a deterministic topological order (cycle error).
+- `resolve_asset_file(base, overlay_roots, relative)` layers overlays in reverse load order (later wins, base fallback); main `g_mod_asset_roots` vector. `--mod` is repeatable; main resolves chain, builds asset roots, loads the last mod's scenario, logs `loaded N mod(s) [a -> b]; scenario from 'b'; asset overlays: M`.
+- Tests: C++ dependency auto-discovery, selected order, topological reorder, load_before, missing dependency, cycle; layered asset precedence/fallback. 3/3 C++ + 10/10 tools + GUI self-test. Manual Xvfb with `/tmp/mods/lib` + `/tmp/mods/total` (only `total` passed; lib auto-discovered): `[lib -> total]`, year 1530/Total France scenario from total, horse crest from lib asset and wood background from total asset (`docs/screenshots/mod-load-order.png`).
+- Limits: scripts/save metadata still future; each mod needs a complete scenario; missing load_after/load_before hints are ignored. Save v8 unchanged; WIP save policy.
+- Release steps: docs/version, audit, package, tag/release v1.19.0, installed update, CI, Discussion.
+
 ## 2026-12-27 — Phase 3B mod asset overlay (v1.18.0, branch `night/phase-3b-asset-overlay`)
 
 - Added `resolve_asset_file(base_root, overlay_root, relative)` (pure filesystem) to content; returns mod copy when present else base path. `g_mod_asset_root` set from `--mod` manifest asset paths/`assets/`.

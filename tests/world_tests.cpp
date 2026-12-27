@@ -251,8 +251,57 @@ int main() {
                   (base / "ui" / "wood.jpg").string());
             CHECK(resolve_asset_file(base.string(), "", "ui/crest_france.png") ==
                   (base / "ui" / "crest_france.png").string());
+            const std::filesystem::path overlay2 = std::filesystem::temp_directory_path() / "italian_wars_assets_overlay2";
+            std::filesystem::remove_all(overlay2, ec);
+            std::filesystem::create_directories(overlay2 / "ui");
+            { std::ofstream(overlay2 / "ui" / "crest_france.png") << "mod2"; }
+            CHECK(resolve_asset_file(base.string(), std::vector<std::string>{overlay.string(), overlay2.string()},
+                                     "ui/crest_france.png") == (overlay2 / "ui" / "crest_france.png").string());
+            CHECK(resolve_asset_file(base.string(), std::vector<std::string>{overlay.string(), overlay2.string()},
+                                     "ui/wood.jpg") == (base / "ui" / "wood.jpg").string());
+            std::filesystem::remove_all(overlay2, ec);
             std::filesystem::remove_all(base, ec);
             std::filesystem::remove_all(overlay, ec);
+        }
+        // Phase 3B load order: dependency auto-discovery, topological order,
+        // explicit load_before and cycle/missing-dependency errors.
+        {
+            const std::filesystem::path root = std::filesystem::temp_directory_path() / "italian_wars_modchain";
+            std::error_code ec;
+            std::filesystem::remove_all(root, ec);
+            auto make_mod = [&](const char* directory, const char* id, const std::string& extra) {
+                const std::filesystem::path dir = root / directory;
+                std::filesystem::create_directories(dir / "data");
+                std::filesystem::create_directories(dir / "assets");
+                { std::ofstream(dir / "data" / "scenario.json") << "{}"; }
+                std::ofstream(dir / "mod.json")
+                    << "{\"schema_version\":1,\"id\":\"" << id << "\",\"title\":\"" << id
+                    << "\",\"version\":\"1.0.0\",\"engine_version\":\">=0.0.0\",\"license\":\"CC BY-NC-SA 4.0\","
+                       "\"data\":[\"data\"],\"assets\":[\"assets\"]" << extra << "}";
+                return dir.string();
+            };
+            const std::string lib = make_mod("lib", "lib", "");
+            const std::string total = make_mod("total", "total", ",\"dependencies\":[\"lib\"]");
+            const std::string first = make_mod("first", "first", "");
+            const std::string second = make_mod("second", "second", ",\"load_before\":[\"first\"]");
+            std::vector<ModManifest> chain;
+            std::string chain_error;
+            CHECK(resolve_mod_chain({total}, chain, chain_error));
+            CHECK(chain.size() == 2);
+            CHECK(chain[0].id == "lib");
+            CHECK(chain[1].id == "total");
+            CHECK(resolve_mod_chain({total, lib}, chain, chain_error));
+            CHECK(chain.size() == 2 && chain[0].id == "lib" && chain[1].id == "total");
+            CHECK(resolve_mod_chain({second, first}, chain, chain_error));
+            CHECK(chain.size() == 2 && chain[0].id == "second" && chain[1].id == "first");
+            const std::string cycle_a = make_mod("cycle_a", "cycle_a", ",\"dependencies\":[\"cycle_b\"]");
+            const std::string cycle_b = make_mod("cycle_b", "cycle_b", ",\"dependencies\":[\"cycle_a\"]");
+            CHECK(!resolve_mod_chain({cycle_a, cycle_b}, chain, chain_error));
+            CHECK(chain_error.find("cycle") != std::string::npos);
+            const std::string missing = make_mod("missing", "missing", ",\"dependencies\":[\"nowhere\"]");
+            CHECK(!resolve_mod_chain({missing}, chain, chain_error));
+            CHECK(chain_error.find("missing dependency") != std::string::npos);
+            std::filesystem::remove_all(root, ec);
         }
     }
 

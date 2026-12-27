@@ -131,11 +131,24 @@ struct ModManifest {
     std::string version;
     std::string engine_version;
     std::string license;
+    std::string mod_dir;
     std::string scenario_path;
     std::vector<std::string> data_paths;
     std::vector<std::string> asset_paths;
+    std::vector<std::string> dependencies;
+    std::vector<std::string> load_after;
+    std::vector<std::string> load_before;
     bool experimental = false;
 };
+
+// Phase 3B: resolve a set of mods into load order. Dependencies are loaded
+// automatically from a sibling folder (same parent directory as the mod, by
+// dependency id) if they were not passed explicitly; dependencies and
+// load_after/load_before edges are honoured. Full-scenario mods: the caller
+// uses the last mod's data/scenario.json; every selected/auto-loaded mod has a
+// complete scenario. Dependencies/load order must not form a cycle.
+bool resolve_mod_chain(const std::vector<std::string>& mod_dirs, std::vector<ModManifest>& out,
+                       std::string& error);
 
 std::string engine_version();
 
@@ -149,6 +162,9 @@ bool load_mod_manifest(const std::string& mod_dir, ModManifest& out, std::string
 // Phase 3B asset overlay: return the mod's copy of a relative asset path when it
 // exists, otherwise the base asset path. Base/overlay may be empty or relative.
 std::string resolve_asset_file(const std::string& base_root, const std::string& overlay_root,
+                               const std::string& relative);
+// Layered version: overlay_roots are in load order; later roots win.
+std::string resolve_asset_file(const std::string& base_root, const std::vector<std::string>& overlay_roots,
                                const std::string& relative);
 
 // The built-in scenario is the fallback when assets/data/italy_1508.json is
