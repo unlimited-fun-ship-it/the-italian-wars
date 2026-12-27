@@ -30,7 +30,7 @@ The **Workshops of Italy** overlay (BUILD) now places an illustrated card beside
 - **Unit cards:** four illustrations — pikes, swords, crossbows, cavalry — are shown in:
   - the **battle selected-company panel**, replacing the old square company icon with a framed illustrated card;
   - the new **Army Roster** overlay.
-- **Army Roster:** open with **R**, or the **ARMY ROSTER** button that appears above FACTION MAP when the selected province holds one of your armies.
+- **Army Roster:** open with **R**, or the **roster rail icon** on the right edge when the selected province holds one of your armies (the pre-v1.38 ARMY ROSTER button is historical).
   - Left: the commanding general's portrait, name, command, traits and ancillaries.
   - Right: unit cards in pages of four (one per data company type from v1.32.0) with illustration, company count, men, melee/range, morale and charge. Empty company types are dimmed but still shown. `[` / `]` change pages and `Page x / y` shows when the catalogue has more than four types; with the base four there is one page. The footer includes `[ ] page` in all cases. From v1.32.0 each card uses the company's `name` and the artwork for its `battle_type`, so a custom unit such as Arquebusiers uses the crossbow card.
   - Close with R or Esc. It is a read-only viewer; no reorganisation or recruitment happens in it.

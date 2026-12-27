@@ -313,6 +313,10 @@ const char* company_name(const World& world, int type);
 int company_battle_type(const World& world, int type);
 std::string recruit_company(World& world, int faction, int type);
 std::string recruit_company_at(World& world, int province, int faction, int type, int army_index = -1);
+// v1.38: retrain an army in place to the catalogue's default company mix for
+// its current strength (same strength, no new companies); costs kRetrainCost.
+constexpr int kRetrainCost = 25;
+std::string retrain_army(World& world, int province, int faction, int army_index);
 
 // Move the army to an adjacent province. If the target is owned by another
 // faction, resolve an auto-battle. Returns a player-facing message; an empty

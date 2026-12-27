@@ -672,6 +672,63 @@ int main() {
             CHECK(stall_world.armies[static_cast<std::size_t>(venice)].siege_target == -1);
         }
 
+        // v1.38: retrain rebalances an army to the data default mix for its
+        // current strength at kRetrainCost, keeping its strength.
+        {
+            World retrain_world = make_world(0, loaded);
+            int army = -1;
+            for (int i = 0; i < static_cast<int>(retrain_world.armies.size()); ++i) {
+                if (retrain_world.armies[static_cast<std::size_t>(i)].faction == 0 &&
+                    retrain_world.armies[static_cast<std::size_t>(i)].province == 1) {
+                    army = i;
+                    break;
+                }
+            }
+            CHECK(army >= 0);
+            if (army >= 0) {
+                retrain_world.armies[static_cast<std::size_t>(army)].companies = {9, 0, 0, 0};
+                retrain_world.factions[0].treasury = 100;
+                CHECK(retrain_army(retrain_world, 1, 0, army).find("retrained") != std::string::npos);
+                CHECK(retrain_world.factions[0].treasury == 100 - kRetrainCost);
+                CHECK(retrain_world.armies[static_cast<std::size_t>(army)].companies ==
+                      default_composition(9, retrain_world.company_defs));
+                CHECK(retrain_world.armies[static_cast<std::size_t>(army)].strength == 9);
+                CHECK(retrain_army(retrain_world, 1, 0, army).find("already drilled") != std::string::npos);
+                retrain_world.armies[static_cast<std::size_t>(army)].companies = {9, 0, 0, 0};
+                retrain_world.factions[0].treasury = 5;
+                CHECK(retrain_army(retrain_world, 1, 0, army).find("Not enough gold") != std::string::npos);
+            }
+        }
+
+        // v1.38 retrain boundaries: invalid ids, wrong owner, recruitment
+        // disabled away from the capital, and a finished campaign.
+        {
+            World boundary = make_world(0, loaded);
+            int army = -1;
+            for (int i = 0; i < static_cast<int>(boundary.armies.size()); ++i) {
+                if (boundary.armies[static_cast<std::size_t>(i)].faction == 0) {
+                    army = i;
+                    break;
+                }
+            }
+            CHECK(army >= 0);
+            if (army >= 0) {
+                CHECK(retrain_army(boundary, 1, 99, army).find("no such power") != std::string::npos);
+                CHECK(retrain_army(boundary, 99, 0, army).find("no such province") != std::string::npos);
+                CHECK(retrain_army(boundary, 1, 0, 99).find("no army") != std::string::npos);
+                int free_x = 0;
+                int free_z = 0;
+                CHECK(find_free_tile_in_province(boundary, 3, free_x, free_z));
+                place_army_on_tile(boundary, boundary.armies[static_cast<std::size_t>(army)], free_x, free_z);
+                CHECK(retrain_army(boundary, 3, 0, army).find("not ours") != std::string::npos);
+                CHECK(find_free_tile_in_province(boundary, 0, free_x, free_z));
+                place_army_on_tile(boundary, boundary.armies[static_cast<std::size_t>(army)], free_x, free_z);
+                CHECK(retrain_army(boundary, 0, 0, army).find("needs a building") != std::string::npos);
+                boundary.result = GameResult::Victory;
+                CHECK(retrain_army(boundary, 0, 0, army).find("campaign is over") != std::string::npos);
+            }
+        }
+
         // v1.31.1: a fifth company type with its own cost/stats/share and a
         // sparse matchup row; it recruits, saves, and fights alongside the base
         // four using the engine crossbow behaviour.

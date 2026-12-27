@@ -26,7 +26,7 @@ The layout works at 1600×900, 1920×1080 and the 1024×640 compact fallback. Th
 
 ## 2. Campaign faction map
 
-Open it with **V**, or the **FACTION MAP** button above BUILD. It shows a parchment-style 2D map of Italy with every province coloured by its current owner, every settlement labelled, the player's capital marked, a `POWERS` legend with each power's province count and treasury (all 2–8 powers), and the selected power's Seat/Start/Goal information. A fifth power (v1.34.0 1521 example: Duchy of Milan) uses its data colour/name; the four base crest textures are not involved in the 2D map. The nine stylised rivers are drawn as light-blue lines with no river labels, and on wide layouts the legend ends with a wrapped `Rivers:` list of all nine names. Close with V or Esc.
+Open it with **V**, or the **folded-map** rail icon on the right edge of the campaign (the pre-v1.38 FACTION MAP button is historical). It shows a parchment-style 2D map of Italy with every province coloured by its current owner, every settlement labelled, the player's capital marked, a `POWERS` legend with each power's province count and treasury (all 2–8 powers), and the selected power's Seat/Start/Goal information. A fifth power (v1.34.0 1521 example: Duchy of Milan) uses its data colour/name; the four base crest textures are not involved in the 2D map. The nine stylised rivers are drawn as light-blue lines with no river labels, and on wide layouts the legend ends with a wrapped `Rivers:` list of all nine names. Close with V or Esc.
 
 Ownership is read when the overlay opens, so it reflects province captures after reopening.
 
@@ -58,6 +58,7 @@ The river rule effects and text lines come from the optional province `river` fi
 - At compact window widths the map is smaller and settlement labels are dense; the Start/Goal list carries the selected-power detail, and both maps omit their `Rivers:` lists (the river lines remain).
 - Rivers are fixed stylised lines, not data-driven paths; there are no river labels on the 2D maps and no bridges/ferries/crossing movement (see [RIVERS.md](RIVERS.md) for the campaign battle-site and river-band notes).
 - The 2D faction map remains fully visible under the fog overlay (v1.28.0 slice, v1.35.0 terrain overlay, v1.36.0 explored-memory fog); its colours/legend/goals use the power count (v1.34.0). The 3D fog uses three states (live bright, remembered dim, unseen dark): campaign labels and 3D towns/flags are shown live or remembered (dim when remembered-only), and unseen ones stay hidden; enemy field-army banners and hidden enemy army details stay live-only. The explored memory is 3D-only; this strategic overlay is unaffected (see [FOG_OF_WAR.md](FOG_OF_WAR.md)).
+- **v1.38.0 shell:** the faction map is still read-only and opened by **V** or the **folded-map rail icon**; the old top-bar FACTION MAP button is replaced by the rail icon. The F1 field manual lists V; no map/mode rule changed. See [SETTLEMENT_UI.md](SETTLEMENT_UI.md).
 - Future: world/Europe locator when the map expands; more map modes (goals, terrain, supply); a fogged/explored-history 2D map mode (explored memory is currently shown on the 3D campaign map only).
 
 ## 6. Index

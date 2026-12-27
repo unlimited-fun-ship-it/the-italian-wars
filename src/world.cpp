@@ -1211,6 +1211,43 @@ std::string recruit_company_at(World& world, int province, int faction, int type
     return f.name + " recruited " + company_name(world, type) + " at " + p.name + ".";
 }
 
+std::string retrain_army(World& world, int province, int faction, int army_index) {
+    if (world.result != GameResult::Ongoing) {
+        return "The campaign is over.";
+    }
+    if (faction < 0 || faction >= static_cast<int>(world.factions.size())) {
+        return "There is no such power.";
+    }
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return "There is no such province.";
+    }
+    if (army_index < 0 || army_index >= static_cast<int>(world.armies.size()) ||
+        world.armies[static_cast<std::size_t>(army_index)].faction != faction ||
+        world.armies[static_cast<std::size_t>(army_index)].province != province ||
+        world.armies[static_cast<std::size_t>(army_index)].strength <= 0) {
+        return "There is no army here to retrain.";
+    }
+    const Province& p = world.provinces[static_cast<std::size_t>(province)];
+    if (p.owner != faction) {
+        return "That province is not ours.";
+    }
+    if (!recruitment_enabled_at(world, province, faction)) {
+        return "Retraining needs a building that enables recruitment outside the capital.";
+    }
+    Army& army = world.armies[static_cast<std::size_t>(army_index)];
+    const std::vector<int> target = default_composition(army.strength, world.company_defs);
+    if (army.companies == target) {
+        return army.name + " is already drilled to the standard companies.";
+    }
+    Faction& f = world.factions[static_cast<std::size_t>(faction)];
+    if (f.treasury < kRetrainCost) {
+        return "Not enough gold to retrain.";
+    }
+    f.treasury -= kRetrainCost;
+    army.companies = target;
+    return army.name + " retrained to the standard companies for " + std::to_string(kRetrainCost) + " gold.";
+}
+
 int defense_strength(const World& world, int province) {
     if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
         return 0;

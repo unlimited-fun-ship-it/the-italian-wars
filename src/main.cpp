@@ -89,6 +89,20 @@ struct UiState {
     Rectangle end_turn = {};
     Rectangle province_panel = {};
     Rectangle top_bar = {};
+    Rectangle bottom_bar = {};
+    // v1.38 settlement tabs.
+    Rectangle tab_buttons[4] = {};
+    Rectangle building_cards[3] = {};
+    Rectangle building_buttons[3] = {};
+    Rectangle build_new_button = {};
+    Rectangle unit_cards[4] = {};
+    Rectangle retrain_button = {};
+    Rectangle shortcuts_button = {};
+    int settlement_tab = 0;
+    int building_page = 0;
+    int building_page_count = 1;
+    int unit_page = 0;
+    int unit_page_count = 1;
     Rectangle army_button = {};
     Rectangle muster_button = {};
     Rectangle family_button = {};
@@ -1493,57 +1507,113 @@ std::string group_battle_name(const World& world, int primary_index, const std::
     return name;
 }
 
-UiState layout_ui(int width, int height, int selected, const World& world, int selected_army, int recruit_page) {
+UiState layout_ui(int width, int height, int selected, const World& world, int selected_army, int recruit_page,
+                  int settlement_tab, int building_page) {
     UiState ui;
-    ui.top_bar = Rectangle{0.0f, 0.0f, static_cast<float>(width), 76.0f};
-    ui.end_turn = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 74.0f, 184.0f, 50.0f};
+    const float bar_h = 54.0f;
+    const float bar_w = std::min(760.0f, static_cast<float>(width) - 184.0f - 34.0f);
+    ui.bottom_bar = Rectangle{10.0f, static_cast<float>(height) - bar_h - 4.0f, bar_w, bar_h};
+    ui.top_bar = ui.bottom_bar;
+    ui.shortcuts_button = Rectangle{ui.bottom_bar.x + ui.bottom_bar.width - 92.0f, ui.bottom_bar.y + 12.0f, 80.0f, 30.0f};
+    ui.end_turn = Rectangle{static_cast<float>(width) - 190.0f, static_cast<float>(height) - bar_h - 4.0f, 182.0f, 50.0f};
     ui.game_over = world.result != GameResult::Ongoing;
     ui.restart_button = Rectangle{static_cast<float>(width) * 0.5f - 112.0f, static_cast<float>(height) * 0.5f + 62.0f, 224.0f, 50.0f};
     if (!ui.game_over) {
-        ui.family_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 122.0f, 184.0f, 40.0f};
-        ui.build_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 170.0f, 184.0f, 40.0f};
-        ui.map_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 218.0f, 184.0f, 40.0f};
-        ui.roster_button = Rectangle{static_cast<float>(width) - 208.0f, static_cast<float>(height) - 266.0f, 184.0f, 40.0f};
+        // Edge-pinned icon rail above the bottom bar.
+        const float rail_x = static_cast<float>(width) - 52.0f;
+        const float rail_y = static_cast<float>(height) - bar_h - 14.0f;
+        ui.roster_button = Rectangle{rail_x, rail_y - 44.0f, 44.0f, 44.0f};
+        ui.family_button = Rectangle{rail_x, rail_y - 44.0f - 50.0f, 44.0f, 44.0f};
+        ui.map_button = Rectangle{rail_x, rail_y - 44.0f - 100.0f, 44.0f, 44.0f};
+        ui.build_button = Rectangle{rail_x, rail_y - 44.0f - 150.0f, 44.0f, 44.0f};
     }
 
+    ui.settlement_tab = settlement_tab;
     if (selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
         ui.show_province_panel = true;
-        ui.province_panel = Rectangle{24.0f, static_cast<float>(height) - 370.0f, 418.0f, 346.0f};
+        const float panel_w = std::min(560.0f, static_cast<float>(width));
+        const float panel_h = std::min(430.0f, static_cast<float>(height) - bar_h - 18.0f);
+        ui.province_panel = Rectangle{0.0f, static_cast<float>(height) - bar_h - 8.0f - panel_h, panel_w, panel_h};
+        const float tab_gap = 6.0f;
+        const float tab_w = (panel_w - 24.0f - tab_gap * 3.0f) / 4.0f;
+        for (int i = 0; i < 4; ++i) {
+            ui.tab_buttons[i] = Rectangle{ui.province_panel.x + 12.0f + static_cast<float>(i) * (tab_w + tab_gap),
+                                          ui.province_panel.y + 58.0f, tab_w, 30.0f};
+        }
+        const float content_y = ui.province_panel.y + 100.0f;
+        const float card_h = std::max(120.0f, ui.province_panel.height - 100.0f - 90.0f);
         if (!ui.game_over) {
             const int player = world.player_faction;
             const int army_index = army_in_province_for_ui(world, selected, selected_army, player);
+            const bool owned_here = world.provinces[static_cast<std::size_t>(selected)].owner == player;
+            const bool at_capital = selected == world.factions[static_cast<std::size_t>(player)].capital_province;
             if (army_index >= 0) {
                 ui.show_roster_button = true;
             }
             if (army_index >= 0 && selected_army != army_index) {
                 ui.show_army_button = true;
-                ui.army_button = Rectangle{ui.province_panel.x + 22.0f, ui.province_panel.y + 246.0f, 170.0f, 32.0f};
+                ui.army_button = Rectangle{ui.province_panel.x + ui.province_panel.width - 190.0f,
+                                           ui.province_panel.y + ui.province_panel.height - 38.0f, 178.0f, 28.0f};
             }
-            const bool owned_here = world.provinces[static_cast<std::size_t>(selected)].owner == player;
-            const bool at_capital = selected == world.factions[static_cast<std::size_t>(player)].capital_province;
             if (at_capital && owned_here && can_muster(world, player)) {
                 ui.show_muster_button = true;
-                ui.muster_button = Rectangle{ui.province_panel.x + ui.province_panel.width - 20.0f - 184.0f,
-                                             ui.province_panel.y + 246.0f, 184.0f, 32.0f};
+                ui.muster_button = Rectangle{ui.province_panel.x + 12.0f,
+                                             ui.province_panel.y + ui.province_panel.height - 38.0f, 178.0f, 28.0f};
             }
-            const bool can_recruit_here = owned_here && recruitment_enabled_at(world, selected, player);
-            if (can_recruit_here && army_index >= 0 && !world.company_defs.empty()) {
-                ui.show_recruit_row = true;
-                ui.recruit_page_count = (static_cast<int>(world.company_defs.size()) + 3) / 4;
-                ui.recruit_page = std::clamp(recruit_page, 0, ui.recruit_page_count - 1);
-                const float width_each = (ui.province_panel.width - 44.0f - 18.0f) / 4.0f;
-                for (int i = 0; i < 4; ++i) {
-                    const int type = ui.recruit_page * 4 + i;
-                    if (type < static_cast<int>(world.company_defs.size())) {
-                        ui.recruit_buttons[i] = Rectangle{ui.province_panel.x + 22.0f + static_cast<float>(i) * (width_each + 6.0f),
-                                                          ui.province_panel.y + 304.0f, width_each, 30.0f};
-                        ui.recruit_costs[i] = recruit_cost_at(world, selected, type);
-                    } else {
-                        ui.recruit_buttons[i] = Rectangle{};
-                        ui.recruit_costs[i] = 0;
-                    }
+            // Existing built buildings (built and not destroyed) for the
+            // Construction/Repair tabs: three cards per page.
+            std::vector<int> built;
+            for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+                if (building_level(world, world.provinces[static_cast<std::size_t>(selected)], type) > 0) {
+                    built.push_back(type);
                 }
             }
+            ui.building_page_count = std::max(1, (static_cast<int>(built.size()) + 2) / 3);
+            ui.building_page = std::clamp(building_page, 0, ui.building_page_count - 1);
+            const int first_building = ui.building_page * 3;
+            const float building_gap = 8.0f;
+            const float building_w = (panel_w - 24.0f - building_gap * 2.0f) / 3.0f;
+            for (int slot = 0; slot < 3; ++slot) {
+                const int index = first_building + slot;
+                if (index < static_cast<int>(built.size())) {
+                    ui.building_cards[slot] = Rectangle{ui.province_panel.x + 12.0f +
+                                                            static_cast<float>(slot) * (building_w + building_gap),
+                                                        content_y, building_w, card_h};
+                    ui.building_buttons[slot] = Rectangle{ui.building_cards[slot].x + 6.0f,
+                                                          ui.building_cards[slot].y + card_h + 6.0f,
+                                                          building_w - 12.0f, 28.0f};
+                } else {
+                    ui.building_cards[slot] = Rectangle{};
+                    ui.building_buttons[slot] = Rectangle{};
+                }
+            }
+            ui.build_new_button = Rectangle{ui.province_panel.x + 12.0f,
+                                            ui.province_panel.y + ui.province_panel.height - 38.0f, 178.0f, 28.0f};
+            // Unit cards for Recruitment/Retrain: four per page.
+            const int unit_count = static_cast<int>(world.company_defs.size());
+            ui.unit_page_count = std::max(1, (unit_count + 3) / 4);
+            ui.unit_page = std::clamp(recruit_page, 0, ui.unit_page_count - 1);
+            ui.recruit_page = ui.unit_page;
+            ui.recruit_page_count = ui.unit_page_count;
+            const float unit_gap = 8.0f;
+            const float unit_w = (panel_w - 24.0f - unit_gap * 3.0f) / 4.0f;
+            for (int slot = 0; slot < 4; ++slot) {
+                const int type = ui.unit_page * 4 + slot;
+                if (type < unit_count) {
+                    ui.unit_cards[slot] = Rectangle{ui.province_panel.x + 12.0f + static_cast<float>(slot) * (unit_w + unit_gap),
+                                                    content_y + 22.0f, unit_w, card_h - 22.0f};
+                    ui.recruit_buttons[slot] = Rectangle{ui.unit_cards[slot].x + 4.0f,
+                                                         content_y + card_h + 6.0f,
+                                                         unit_w - 8.0f, 28.0f};
+                    ui.recruit_costs[slot] = recruit_cost_at(world, selected, type);
+                } else {
+                    ui.unit_cards[slot] = Rectangle{};
+                    ui.recruit_buttons[slot] = Rectangle{};
+                    ui.recruit_costs[slot] = 0;
+                }
+            }
+            ui.retrain_button = Rectangle{ui.province_panel.x + 12.0f,
+                                          ui.province_panel.y + ui.province_panel.height - 38.0f, 210.0f, 28.0f};
         }
     }
     return ui;
@@ -1637,6 +1707,29 @@ void draw_top_bar(const World& world, int width) {
     draw_text(g_fonts.sans_bold, std::to_string(faction.province_count) + " / 12", Vector2{provinces_x, 29.0f}, 26.0f, kSand, 0.2f);
 }
 
+enum class UiIcon {
+    Build,
+    Recruit,
+    Repair,
+    Retrain,
+    Roster,
+    Map,
+    Family,
+    Coin,
+    Shield,
+    Capital,
+    Scroll,
+    Arrow,
+    Hourglass,
+    Sword,
+    Bow,
+    Heart,
+    Boot,
+};
+
+void draw_ui_icon(UiIcon icon, Vector2 c, float s, Color color);
+void draw_ui_tooltip(Rectangle anchor, const std::string& text, Vector2 mouse);
+
 void draw_end_turn_button(const UiState& ui, Vector2 mouse, bool& hovered) {
     hovered = point_in(ui.end_turn, mouse);
     const Color fill = hovered ? kAmberBright : kAmber;
@@ -1644,9 +1737,628 @@ void draw_end_turn_button(const UiState& ui, Vector2 mouse, bool& hovered) {
     DrawRectangleRounded(ui.end_turn, 0.18f, 8, fill);
     DrawRectangleRoundedLinesEx(ui.end_turn, 0.18f, 8, 1.6f, hovered ? kSand : Fade(kAmberBright, 0.65f));
     DrawLineEx(Vector2{ui.end_turn.x + 18.0f, ui.end_turn.y + 7.0f}, Vector2{ui.end_turn.x + ui.end_turn.width - 18.0f, ui.end_turn.y + 7.0f}, 1.0f, Fade(kSand, 0.55f));
-    const Vector2 end_extent = measure(g_fonts.sans_bold, "END TURN", 19.0f, 1.6f);
-    draw_text_centered(g_fonts.sans_bold, "END TURN", ui.end_turn.x + ui.end_turn.width * 0.5f,
-                       ui.end_turn.y + (ui.end_turn.height - end_extent.y) * 0.5f, 19.0f, kInkText, 1.6f);
+    draw_ui_icon(UiIcon::Hourglass, Vector2{ui.end_turn.x + ui.end_turn.width * 0.5f, ui.end_turn.y + ui.end_turn.height * 0.5f},
+                 27.0f, kInkText);
+    if (hovered) {
+        draw_ui_tooltip(ui.end_turn, "End Turn  (finish the season)", mouse);
+    }
+}
+
+
+
+
+// Original, code-drawn line icons for the campaign shell (no third-party art).
+void draw_ui_icon(UiIcon icon, Vector2 c, float s, Color color) {
+    const float h = s * 0.5f;
+    switch (icon) {
+        case UiIcon::Build:
+            DrawLineEx(Vector2{c.x - h * 0.62f, c.y + h * 0.62f}, Vector2{c.x + h * 0.28f, c.y - h * 0.28f}, s * 0.16f, color);
+            DrawRectangleRec(Rectangle{c.x - h * 0.07f, c.y - h * 0.72f, h * 0.92f, h * 0.34f}, color);
+            break;
+        case UiIcon::Recruit:
+            DrawLineEx(Vector2{c.x - h * 0.48f, c.y - h * 0.75f}, Vector2{c.x - h * 0.48f, c.y + h * 0.8f}, s * 0.11f, color);
+            DrawTriangle(Vector2{c.x - h * 0.38f, c.y - h * 0.7f}, Vector2{c.x + h * 0.6f, c.y - h * 0.36f},
+                         Vector2{c.x - h * 0.38f, c.y - h * 0.02f}, color);
+            break;
+        case UiIcon::Repair:
+            DrawCircleLines(static_cast<int>(c.x - h * 0.38f), static_cast<int>(c.y - h * 0.38f), h * 0.33f, color);
+            DrawLineEx(Vector2{c.x + h * 0.05f, c.y - h * 0.05f}, Vector2{c.x + h * 0.62f, c.y + h * 0.62f}, s * 0.17f, color);
+            break;
+        case UiIcon::Retrain:
+            DrawRing(c, h * 0.62f, h * 0.62f + s * 0.10f, 40.0f, 320.0f, 22, color);
+            DrawTriangle(Vector2{c.x + h * 0.25f, c.y - h * 0.94f}, Vector2{c.x + h * 0.78f, c.y - h * 0.58f},
+                         Vector2{c.x + h * 0.2f, c.y - h * 0.38f}, color);
+            break;
+        case UiIcon::Roster:
+            DrawRectangleLinesEx(Rectangle{c.x - h * 0.72f, c.y - h * 0.82f, s * 0.72f, s * 0.88f}, std::max(1.2f, s * 0.09f), color);
+            DrawCircle(static_cast<int>(c.x - h * 0.36f), static_cast<int>(c.y - h * 0.28f), h * 0.2f, color);
+            DrawRectangleRec(Rectangle{c.x - h * 0.57f, c.y + h * 0.02f, h * 0.42f, h * 0.3f}, color);
+            break;
+        case UiIcon::Map:
+            DrawLineEx(Vector2{c.x - h * 0.75f, c.y - h * 0.52f}, Vector2{c.x - h * 0.25f, c.y - h * 0.74f}, s * 0.11f, color);
+            DrawLineEx(Vector2{c.x - h * 0.25f, c.y - h * 0.74f}, Vector2{c.x + h * 0.25f, c.y - h * 0.48f}, s * 0.11f, color);
+            DrawLineEx(Vector2{c.x + h * 0.25f, c.y - h * 0.48f}, Vector2{c.x + h * 0.75f, c.y - h * 0.7f}, s * 0.11f, color);
+            DrawLineEx(Vector2{c.x - h * 0.75f, c.y + h * 0.58f}, Vector2{c.x - h * 0.25f, c.y + h * 0.36f}, s * 0.11f, color);
+            DrawLineEx(Vector2{c.x - h * 0.25f, c.y + h * 0.36f}, Vector2{c.x + h * 0.25f, c.y + h * 0.62f}, s * 0.11f, color);
+            DrawLineEx(Vector2{c.x + h * 0.25f, c.y + h * 0.62f}, Vector2{c.x + h * 0.75f, c.y + h * 0.4f}, s * 0.11f, color);
+            DrawLineEx(Vector2{c.x - h * 0.75f, c.y - h * 0.52f}, Vector2{c.x - h * 0.75f, c.y + h * 0.58f}, s * 0.11f, color);
+            DrawLineEx(Vector2{c.x - h * 0.25f, c.y - h * 0.74f}, Vector2{c.x - h * 0.25f, c.y + h * 0.36f}, s * 0.11f, color);
+            DrawLineEx(Vector2{c.x + h * 0.25f, c.y - h * 0.48f}, Vector2{c.x + h * 0.25f, c.y + h * 0.62f}, s * 0.11f, color);
+            DrawLineEx(Vector2{c.x + h * 0.75f, c.y - h * 0.7f}, Vector2{c.x + h * 0.75f, c.y + h * 0.4f}, s * 0.11f, color);
+            break;
+        case UiIcon::Family:
+            DrawCircle(static_cast<int>(c.x), static_cast<int>(c.y - h * 0.52f), h * 0.26f, color);
+            DrawCircle(static_cast<int>(c.x - h * 0.48f), static_cast<int>(c.y + h * 0.46f), h * 0.22f, color);
+            DrawCircle(static_cast<int>(c.x + h * 0.48f), static_cast<int>(c.y + h * 0.46f), h * 0.22f, color);
+            DrawLineEx(Vector2{c.x, c.y - h * 0.22f}, Vector2{c.x, c.y + h * 0.08f}, s * 0.1f, color);
+            DrawLineEx(Vector2{c.x - h * 0.48f, c.y + h * 0.18f}, Vector2{c.x + h * 0.48f, c.y + h * 0.18f}, s * 0.1f, color);
+            break;
+        case UiIcon::Coin:
+            DrawCircleLines(static_cast<int>(c.x), static_cast<int>(c.y), h * 0.74f, color);
+            DrawCircleLines(static_cast<int>(c.x), static_cast<int>(c.y), h * 0.48f, color);
+            DrawLineEx(Vector2{c.x, c.y - h * 0.34f}, Vector2{c.x, c.y + h * 0.34f}, s * 0.1f, color);
+            break;
+        case UiIcon::Shield:
+            DrawTriangle(Vector2{c.x - h * 0.62f, c.y - h * 0.5f}, Vector2{c.x + h * 0.62f, c.y - h * 0.5f}, Vector2{c.x, c.y + h * 0.8f}, color);
+            DrawRectangleRec(Rectangle{c.x - h * 0.62f, c.y - h * 0.7f, h * 1.24f, h * 0.26f}, color);
+            break;
+        case UiIcon::Capital:
+            DrawPoly(c, 5, h * 0.86f, -90.0f, color);
+            break;
+        case UiIcon::Scroll:
+            DrawRectangleLinesEx(Rectangle{c.x - h * 0.7f, c.y - h * 0.78f, s * 0.7f, s * 0.78f}, std::max(1.2f, s * 0.09f), color);
+            DrawLineEx(Vector2{c.x - h * 0.82f, c.y - h * 0.78f}, Vector2{c.x - h * 0.55f, c.y - h * 0.78f}, s * 0.16f, color);
+            DrawLineEx(Vector2{c.x - h * 0.82f, c.y + h * 0.78f}, Vector2{c.x - h * 0.55f, c.y + h * 0.78f}, s * 0.16f, color);
+            DrawLineEx(Vector2{c.x - h * 0.82f, c.y - h * 0.78f}, Vector2{c.x - h * 0.82f, c.y + h * 0.78f}, s * 0.12f, color);
+            DrawLineEx(Vector2{c.x - h * 0.45f, c.y - h * 0.35f}, Vector2{c.x + h * 0.35f, c.y - h * 0.35f}, s * 0.08f, color);
+            DrawLineEx(Vector2{c.x - h * 0.45f, c.y - h * 0.05f}, Vector2{c.x + h * 0.25f, c.y - h * 0.05f}, s * 0.08f, color);
+            DrawLineEx(Vector2{c.x - h * 0.45f, c.y + h * 0.25f}, Vector2{c.x + h * 0.15f, c.y + h * 0.25f}, s * 0.08f, color);
+            break;
+        case UiIcon::Arrow:
+            DrawTriangle(Vector2{c.x - h * 0.55f, c.y - h * 0.62f}, Vector2{c.x + h * 0.62f, c.y},
+                         Vector2{c.x - h * 0.55f, c.y + h * 0.62f}, color);
+            break;
+        case UiIcon::Hourglass:
+            DrawRectangleRec(Rectangle{c.x - h * 0.62f, c.y - h * 0.86f, h * 1.24f, h * 0.16f}, color);
+            DrawRectangleRec(Rectangle{c.x - h * 0.62f, c.y + h * 0.7f, h * 1.24f, h * 0.16f}, color);
+            DrawTriangle(Vector2{c.x - h * 0.48f, c.y - h * 0.7f}, Vector2{c.x + h * 0.48f, c.y - h * 0.7f},
+                         Vector2{c.x, c.y - h * 0.02f}, color);
+            DrawTriangle(Vector2{c.x - h * 0.48f, c.y + h * 0.7f}, Vector2{c.x + h * 0.48f, c.y + h * 0.7f},
+                         Vector2{c.x, c.y + h * 0.02f}, color);
+            break;
+        case UiIcon::Sword:
+            DrawLineEx(Vector2{c.x - h * 0.55f, c.y + h * 0.55f}, Vector2{c.x + h * 0.62f, c.y - h * 0.62f}, s * 0.14f, color);
+            DrawLineEx(Vector2{c.x - h * 0.62f, c.y + h * 0.12f}, Vector2{c.x - h * 0.12f, c.y + h * 0.62f}, s * 0.11f, color);
+            DrawLineEx(Vector2{c.x - h * 0.7f, c.y + h * 0.7f}, Vector2{c.x - h * 0.35f, c.y + h * 0.35f}, s * 0.16f, color);
+            break;
+        case UiIcon::Bow:
+            DrawRing(Vector2{c.x - h * 0.1f, c.y}, h * 0.76f, h * 0.76f + s * 0.10f, -78.0f, 78.0f, 18, color);
+            DrawLineEx(Vector2{c.x - h * 0.1f + h * 0.74f * 0.21f, c.y - h * 0.74f}, Vector2{c.x - h * 0.1f + h * 0.74f * 0.21f, c.y + h * 0.74f},
+                       s * 0.08f, color);
+            DrawLineEx(Vector2{c.x - h * 0.6f, c.y}, Vector2{c.x + h * 0.7f, c.y}, s * 0.1f, color);
+            DrawTriangle(Vector2{c.x + h * 0.72f, c.y}, Vector2{c.x + h * 0.42f, c.y - h * 0.22f},
+                         Vector2{c.x + h * 0.42f, c.y + h * 0.22f}, color);
+            break;
+        case UiIcon::Heart:
+            DrawCircle(static_cast<int>(c.x - h * 0.34f), static_cast<int>(c.y - h * 0.28f), h * 0.36f, color);
+            DrawCircle(static_cast<int>(c.x + h * 0.34f), static_cast<int>(c.y - h * 0.28f), h * 0.36f, color);
+            DrawTriangle(Vector2{c.x - h * 0.68f, c.y - h * 0.02f}, Vector2{c.x + h * 0.68f, c.y - h * 0.02f},
+                         Vector2{c.x, c.y + h * 0.74f}, color);
+            break;
+        case UiIcon::Boot:
+            DrawRectangleRec(Rectangle{c.x - h * 0.3f, c.y - h * 0.8f, h * 0.52f, h * 1.1f}, color);
+            DrawRectangleRec(Rectangle{c.x - h * 0.3f, c.y + h * 0.14f, h * 1.0f, h * 0.44f}, color);
+            DrawRectangleRec(Rectangle{c.x - h * 0.46f, c.y + h * 0.54f, h * 1.24f, h * 0.2f}, color);
+            break;
+    }
+}
+
+void draw_ui_tooltip(Rectangle anchor, const std::string& text, Vector2 mouse) {
+    if (text.empty()) {
+        return;
+    }
+    const Vector2 size = measure(g_fonts.sans, text, 12.0f, 0.3f);
+    Rectangle tip{anchor.x - size.x - 22.0f, anchor.y + (anchor.height - 26.0f) * 0.5f, size.x + 16.0f, 26.0f};
+    tip.x = std::max(8.0f, tip.x);
+    draw_panel(tip, Color{20, 15, 11, 245}, kAmber, 0.25f);
+    draw_text(g_fonts.sans, text, Vector2{tip.x + 8.0f, tip.y + 5.0f}, 12.0f, kSand, 0.3f);
+}
+
+void draw_ui_icon_button(Rectangle rect, UiIcon icon, bool hovered, const std::string& tooltip = "") {
+    const Color fill = hovered ? Color{58, 43, 26, 245} : Color{27, 20, 14, 235};
+    DrawRectangleRounded(Rectangle{rect.x, rect.y + 3.0f, rect.width, rect.height}, 0.22f, 8, Fade(Color{0, 0, 0, 255}, 0.35f));
+    DrawRectangleRounded(rect, 0.22f, 8, fill);
+    DrawRectangleRoundedLinesEx(rect, 0.22f, 8, hovered ? 1.8f : 1.2f, hovered ? kAmberBright : Fade(kAmber, 0.6f));
+    draw_ui_icon(icon, Vector2{rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f}, std::min(rect.width, rect.height) * 0.46f,
+                 hovered ? kAmberBright : kSand);
+    if (hovered) {
+        draw_ui_tooltip(rect, tooltip, GetMousePosition());
+    }
+}
+
+void draw_ui_label_button(Rectangle rect, UiIcon icon, const std::string& label, bool hovered, bool enabled,
+                          bool primary = false) {
+    const Color fill = !enabled ? Color{38, 32, 26, 200}
+                       : (hovered ? (primary ? kAmberBright : Color{58, 43, 26, 245})
+                                  : (primary ? kAmber : Color{29, 22, 15, 235}));
+    const Color border = !enabled ? Fade(kPanelBorder, 0.5f) : (hovered ? kAmberBright : Fade(kAmber, 0.7f));
+    const Color ink = !enabled ? Fade(kSandDim, 0.55f) : (primary ? kInkText : (hovered ? kAmberBright : kSand));
+    DrawRectangleRounded(Rectangle{rect.x, rect.y + 2.0f, rect.width, rect.height}, 0.2f, 8, Fade(Color{0, 0, 0, 255}, 0.28f));
+    DrawRectangleRounded(rect, 0.2f, 8, fill);
+    DrawRectangleRoundedLinesEx(rect, 0.2f, 8, 1.2f, border);
+    const float icon_size = std::min(15.0f, rect.height * 0.55f);
+    const Vector2 label_size = measure(g_fonts.sans_bold, label, 12.0f, 0.5f);
+    const float total = icon_size + 7.0f + label_size.x;
+    const float start_x = rect.x + (rect.width - total) * 0.5f;
+    draw_ui_icon(icon, Vector2{start_x + icon_size * 0.5f, rect.y + rect.height * 0.5f}, icon_size, ink);
+    draw_text(g_fonts.sans_bold, label, Vector2{start_x + icon_size + 7.0f, rect.y + (rect.height - label_size.y) * 0.5f}, 12.0f,
+              ink, 0.5f);
+}
+
+std::vector<int> built_building_types(const World& world, int province) {
+    std::vector<int> built;
+    if (province < 0 || province >= static_cast<int>(world.provinces.size())) {
+        return built;
+    }
+    for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+        if (building_level(world, world.provinces[static_cast<std::size_t>(province)], type) > 0) {
+            built.push_back(type);
+        }
+    }
+    return built;
+}
+
+std::string format_stat(float value) {
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%.1f", static_cast<double>(value));
+    return std::string(buffer);
+}
+
+void draw_bottom_bar(const World& world, const UiState& ui, Vector2 mouse) {
+    const Rectangle bar = ui.bottom_bar;
+    draw_wood_panel(bar, kOldGold, true, 26.0f, 0.2f);
+    const Faction& f = world.factions[static_cast<std::size_t>(world.player_faction)];
+    const Color fc = to_color(f.color);
+    const float cy = bar.y + bar.height * 0.5f;
+    const float crest_x = bar.x + 28.0f;
+    if (!draw_crest(world.player_faction, crest_x, cy, 36.0f)) {
+        DrawCircle(static_cast<int>(crest_x), static_cast<int>(cy), 17.0f, Fade(fc, 0.85f));
+        DrawCircleLines(static_cast<int>(crest_x), static_cast<int>(cy), 17.0f, kAmber);
+        const Vector2 initial = measure(g_fonts.serif, f.name.substr(0, 1), 18.0f, 0.0f);
+        draw_text(g_fonts.serif, f.name.substr(0, 1), Vector2{crest_x - initial.x * 0.5f, cy - initial.y * 0.5f}, 18.0f,
+                  kSand, 0.0f);
+    }
+    draw_text(g_fonts.serif, f.name, Vector2{bar.x + 54.0f, bar.y + 8.0f}, 17.0f, kSand, 0.2f);
+    draw_text(g_fonts.sans, std::to_string(world.year) + "  -  " + season_name(world.season), Vector2{bar.x + 54.0f, bar.y + 29.0f},
+              12.0f, kSandDim, 0.5f);
+    float x = bar.x + 238.0f;
+    draw_ui_icon(UiIcon::Coin, Vector2{x + 8.0f, cy}, 17.0f, kAmberBright);
+    draw_text(g_fonts.sans_bold, std::to_string(f.treasury), Vector2{x + 22.0f, cy - 9.0f}, 14.0f, kSand, 0.3f);
+    x += 96.0f;
+    draw_ui_icon(UiIcon::Arrow, Vector2{x + 8.0f, cy}, 13.0f, kAmber);
+    draw_text(g_fonts.sans, "+" + std::to_string(f.income), Vector2{x + 20.0f, cy - 8.0f}, 13.0f, kAmberBright, 0.3f);
+    x += 82.0f;
+    draw_ui_icon(UiIcon::Shield, Vector2{x + 8.0f, cy}, 17.0f, kSand);
+    draw_text(g_fonts.sans_bold, std::to_string(f.province_count), Vector2{x + 22.0f, cy - 9.0f}, 14.0f, kSand, 0.3f);
+    const Rectangle f1 = ui.shortcuts_button;
+    const bool f1_hover = point_in(f1, mouse);
+    DrawRectangleRounded(f1, 0.25f, 8, f1_hover ? Color{58, 43, 26, 245} : Color{24, 18, 12, 230});
+    DrawRectangleRoundedLinesEx(f1, 0.25f, 8, 1.0f, Fade(kAmber, f1_hover ? 0.95f : 0.5f));
+    draw_ui_icon(UiIcon::Scroll, Vector2{f1.x + 18.0f, cy}, 15.0f, kSand);
+    draw_text(g_fonts.sans_bold, "F1", Vector2{f1.x + 31.0f, cy - 8.0f}, 12.0f, kSandDim, 0.5f);
+}
+
+void draw_side_rail(const UiState& ui, Vector2 mouse) {
+    draw_ui_icon_button(ui.family_button, UiIcon::Family, point_in(ui.family_button, mouse), "Family tree  (C)");
+    draw_ui_icon_button(ui.build_button, UiIcon::Build, point_in(ui.build_button, mouse), "Building works  (B)");
+    draw_ui_icon_button(ui.map_button, UiIcon::Map, point_in(ui.map_button, mouse), "Faction map  (V)");
+    if (ui.show_roster_button) {
+        draw_ui_icon_button(ui.roster_button, UiIcon::Roster, point_in(ui.roster_button, mouse), "Army roster  (R)");
+    }
+}
+
+void draw_settlement_panel(const World& world, const UiState& ui, int selected, int selected_army, Vector2 mouse) {
+    if (!ui.show_province_panel || selected < 0 || selected >= static_cast<int>(world.provinces.size())) {
+        return;
+    }
+    const Province& province = world.provinces[static_cast<std::size_t>(selected)];
+    if (province.owner < 0 || province.owner >= static_cast<int>(world.factions.size())) {
+        return;
+    }
+    const Faction& owner = world.factions[static_cast<std::size_t>(province.owner)];
+    const Color owner_color = to_color(owner.color);
+    const int player = world.player_faction;
+    const int army_index = army_in_province_for_ui(world, selected, selected_army, player);
+    const bool owned_here = province.owner == player;
+    const bool at_capital = selected == world.factions[static_cast<std::size_t>(player)].capital_province;
+    const float px = ui.province_panel.x;
+    const float py = ui.province_panel.y;
+    const float pw = ui.province_panel.width;
+
+    draw_wood_panel(ui.province_panel, kOldGold, true, 42.0f, 0.2f);
+    DrawRectangle(static_cast<int>(px), static_cast<int>(py), 4, static_cast<int>(ui.province_panel.height), owner_color);
+    DrawCircle(static_cast<int>(px) + 30, static_cast<int>(py) + 28, 17.0f, Fade(Color{15, 11, 8, 255}, 0.65f));
+    DrawCircleLines(static_cast<int>(px) + 30, static_cast<int>(py) + 28, 17.0f, kAmber);
+    if (!draw_crest(province.owner, px + 30.0f, py + 28.0f, 32.0f)) {
+        const Vector2 initial = measure(g_fonts.serif, province.settlement.substr(0, 1), 20.0f, 0.0f);
+        draw_text(g_fonts.serif, province.settlement.substr(0, 1),
+                  Vector2{px + 30.0f - initial.x * 0.5f, py + 28.0f - initial.y * 0.5f}, 20.0f, kSand, 0.0f);
+    }
+    draw_text(g_fonts.serif, province.settlement, Vector2{px + 56.0f, py + 8.0f}, 23.0f, kSand, 0.2f);
+    const std::string subtitle = owner.name + "  -  " + province.name;
+    draw_text(g_fonts.sans, subtitle, Vector2{px + 58.0f, py + 36.0f}, 11.5f, kSandDim, 0.4f);
+    float stat_x = px + pw - 216.0f;
+    draw_ui_icon(UiIcon::Coin, Vector2{stat_x, py + 26.0f}, 14.0f, kAmber);
+    draw_text(g_fonts.sans_bold, std::to_string(province_income(world, province.id)), Vector2{stat_x + 12.0f, py + 17.0f}, 12.0f, kSand, 0.3f);
+    stat_x += 62.0f;
+    draw_ui_icon(UiIcon::Shield, Vector2{stat_x, py + 26.0f}, 14.0f, kSand);
+    draw_text(g_fonts.sans_bold, std::to_string(province.garrison), Vector2{stat_x + 12.0f, py + 17.0f}, 12.0f, kSand, 0.3f);
+    if (at_capital) {
+        draw_ui_icon(UiIcon::Capital, Vector2{stat_x + 66.0f, py + 26.0f}, 15.0f, kAmberBright);
+    }
+
+    static const UiIcon tab_icons[4] = {UiIcon::Build, UiIcon::Recruit, UiIcon::Repair, UiIcon::Retrain};
+    static const char* tab_labels[4] = {"BUILD", "RECRUIT", "REPAIR", "RETRAIN"};
+    for (int i = 0; i < 4; ++i) {
+        const Rectangle tab = ui.tab_buttons[i];
+        const bool active = ui.settlement_tab == i;
+        const bool hovered = point_in(tab, mouse);
+        DrawRectangleRounded(tab, 0.2f, 8, active ? kAmber : (hovered ? Color{55, 42, 26, 245} : Color{27, 20, 14, 235}));
+        DrawRectangleRoundedLinesEx(tab, 0.2f, 8, active ? 1.6f : 1.0f, active ? kSand : Fade(kAmber, hovered ? 0.8f : 0.45f));
+        const Color ink = active ? kInkText : (hovered ? kSand : kSandDim);
+        const Vector2 label_size = measure(g_fonts.sans_bold, tab_labels[i], 11.5f, 0.6f);
+        const float total = 15.0f + 5.0f + label_size.x;
+        const float sx = tab.x + (tab.width - total) * 0.5f;
+        draw_ui_icon(tab_icons[i], Vector2{sx + 7.5f, tab.y + tab.height * 0.5f}, 15.0f, ink);
+        draw_text(g_fonts.sans_bold, tab_labels[i], Vector2{sx + 20.0f, tab.y + (tab.height - label_size.y) * 0.5f}, 11.5f, ink, 0.6f);
+    }
+
+    const float content_y = py + 100.0f;
+    const int tab = ui.settlement_tab;
+    if (tab == 0 || tab == 2) {
+        const std::vector<int> built = built_building_types(world, selected);
+        const bool building = province.build_type >= 0 && province.build_turns > 0;
+        if (built.empty()) {
+            const std::string empty = tab == 0 ? "No buildings yet. Start a new building below." : "No buildings stand here to repair.";
+            draw_text_centered(g_fonts.sans, empty, px + pw * 0.5f, content_y + 86.0f, 14.0f, kSandDim, 0.3f);
+        }
+        int hovered_building_slot = -1;
+        for (int slot = 0; slot < 3; ++slot) {
+            const int index = ui.building_page * 3 + slot;
+            if (index >= static_cast<int>(built.size())) {
+                continue;
+            }
+            const int type = built[static_cast<std::size_t>(index)];
+            const Rectangle card = ui.building_cards[slot];
+            const BuildingDef& def = world.building_defs[static_cast<std::size_t>(type)];
+            const int level = building_level(world, province, type);
+            const int max_level = building_max_level(world, type);
+            const bool is_project = building && province.build_type == type;
+            const bool needs_repair = def.fortification_per_level > 0 && level < max_level;
+            draw_panel(card, Color{28, 21, 15, 235}, Fade(kAmber, 0.55f), 0.08f);
+            const Rectangle art{card.x + 6.0f, card.y + 6.0f, card.width - 12.0f, 106.0f};
+            DrawRectangleRec(art, Color{18, 13, 9, 255});
+            draw_building_card(type, art, Fade(kAmber, 0.45f));
+            const Vector2 name_size = measure(g_fonts.serif, def.name, 14.0f, 0.2f);
+            draw_text(g_fonts.serif, def.name, Vector2{card.x + 8.0f, card.y + 118.0f}, 14.0f, kSand, 0.2f);
+            std::string level_text = "Level " + std::to_string(level) + " / " + std::to_string(max_level);
+            if (is_project) {
+                level_text = "Under construction  -  " + std::to_string(province.build_turns) + " turns";
+            }
+            draw_text(g_fonts.sans, level_text, Vector2{card.x + 8.0f, card.y + 139.0f}, 11.0f, kSandDim, 0.3f);
+            if (def.income_per_level != 0) {
+                draw_text(g_fonts.sans, "+" + std::to_string(def.income_per_level * level) + " gold / turn",
+                          Vector2{card.x + 8.0f, card.y + 158.0f}, 10.5f, kAmber, 0.2f);
+            } else if (def.defence_per_level != 0) {
+                draw_text(g_fonts.sans, "+" + std::to_string(def.defence_per_level * level) + " defence",
+                          Vector2{card.x + 8.0f, card.y + 158.0f}, 10.5f, kSandDim, 0.2f);
+            } else if (def.fortification_per_level != 0) {
+                draw_text(g_fonts.sans, "Fortification " + std::to_string(def.fortification_per_level * level),
+                          Vector2{card.x + 8.0f, card.y + 158.0f}, 10.5f, kSandDim, 0.2f);
+            }
+            std::string label;
+            bool enabled = false;
+            if (tab == 0) {
+                if (is_project) {
+                    label = "BUILDING";
+                } else if (level >= max_level) {
+                    label = "MAX LEVEL";
+                } else {
+                    label = "UPGRADE " + std::to_string(building_cost(world, type, level + 1));
+                    enabled = can_start_build(world, selected, player, type);
+                }
+            } else {
+                if (is_project) {
+                    label = "REPAIRING";
+                } else if (needs_repair) {
+                    label = "REPAIR " + std::to_string(building_cost(world, type, level + 1));
+                    enabled = can_start_build(world, selected, player, type);
+                } else {
+                    label = "INTACT";
+                }
+            }
+            const Rectangle button = ui.building_buttons[slot];
+            const bool hovered = enabled && point_in(button, mouse);
+            if (point_in(card, mouse) || point_in(button, mouse)) {
+                hovered_building_slot = slot;
+            }
+            draw_ui_label_button(button, tab == 0 ? UiIcon::Build : UiIcon::Repair, label, hovered, enabled);
+        }
+        if (hovered_building_slot >= 0) {
+            const int index = ui.building_page * 3 + hovered_building_slot;
+            if (index < static_cast<int>(built.size())) {
+                const int type = built[static_cast<std::size_t>(index)];
+                const BuildingDef& def = world.building_defs[static_cast<std::size_t>(type)];
+                const int level = building_level(world, province, type);
+                const int max_level = building_max_level(world, type);
+                const Rectangle card = ui.building_cards[hovered_building_slot];
+                const float tip_w = 330.0f;
+                const float tip_h = 158.0f;
+                float tip_x = card.x + card.width + 10.0f;
+                if (tip_x + tip_w > static_cast<float>(GetScreenWidth()) - 8.0f) {
+                    tip_x = static_cast<float>(GetScreenWidth()) - tip_w - 8.0f;
+                }
+                const float tip_y = std::clamp(card.y + 6.0f, 10.0f, static_cast<float>(GetScreenHeight()) - tip_h - 10.0f);
+                draw_panel(Rectangle{tip_x, tip_y, tip_w, tip_h}, Color{19, 14, 10, 248}, kAmber, 0.10f);
+                draw_text(g_fonts.serif, def.name, Vector2{tip_x + 12.0f, tip_y + 8.0f}, 15.0f, kAmberBright, 0.2f);
+                draw_wrapped_text(g_fonts.sans, def.description, Vector2{tip_x + 12.0f, tip_y + 32.0f}, tip_w - 24.0f, 11.5f,
+                                  kSand, 0.2f, 2.5f);
+                const std::string next = level >= max_level
+                    ? std::string("At maximum level (" + std::to_string(max_level) + ").")
+                    : "Next level " + std::to_string(level + 1) + ": " + std::to_string(building_cost(world, type, level + 1)) +
+                          " gold, " + std::to_string(building_turns(world, type, level + 1)) + " turn(s)";
+                draw_text(g_fonts.sans, next, Vector2{tip_x + 12.0f, tip_y + tip_h - 28.0f}, 11.0f, kAmber, 0.2f);
+                draw_text(g_fonts.sans, tab == 2 ? "Repair restores or upgrades fortifications." : "Build upgrades this building.",
+                          Vector2{tip_x + 12.0f, tip_y + tip_h - 12.0f}, 10.0f, kSandDim, 0.2f);
+            }
+        }
+        if (tab == 0) {
+            draw_ui_label_button(ui.build_new_button, UiIcon::Build, "NEW BUILDING", point_in(ui.build_new_button, mouse),
+                                 !building && owned_here, false);
+        }
+        if (ui.building_page_count > 1) {
+            const std::string page = "PAGE " + std::to_string(ui.building_page + 1) + " / " + std::to_string(ui.building_page_count) +
+                                     "   [ ]";
+            const Vector2 page_size = measure(g_fonts.sans, page, 10.5f, 0.3f);
+            draw_text(g_fonts.sans, page, Vector2{px + (pw - page_size.x) * 0.5f, py + ui.province_panel.height - 30.0f}, 10.5f,
+                      kSandDim, 0.3f);
+        }
+    } else {
+        const bool retrain_tab = tab == 3;
+        if (army_index >= 0) {
+            const Army& army = world.armies[static_cast<std::size_t>(army_index)];
+            draw_ui_icon(UiIcon::Recruit, Vector2{px + 22.0f, content_y + 8.0f}, 14.0f, kAmber);
+            std::string header = army.name + "  -  " + std::to_string(army.strength) + " companies  -  " + army.general;
+            if (army.strength >= kMaxArmyStrength) {
+                header += "  (full)";
+            }
+            draw_text(g_fonts.sans, header, Vector2{px + 34.0f, content_y + 1.0f}, 12.0f, kSand, 0.3f);
+            const float unit_card_h = ui.unit_cards[0].height > 0.0f ? ui.unit_cards[0].height : 0.0f;
+            (void)unit_card_h;
+            int hovered_unit_slot = -1;
+            for (int slot = 0; slot < 4; ++slot) {
+                const int type = ui.unit_page * 4 + slot;
+                if (type >= static_cast<int>(world.company_defs.size())) {
+                    continue;
+                }
+                const CompanyDef& def = world.company_defs[static_cast<std::size_t>(type)];
+                const Rectangle card = ui.unit_cards[slot];
+                const int count = type < static_cast<int>(army.companies.size()) ? army.companies[static_cast<std::size_t>(type)] : 0;
+                draw_panel(card, Color{28, 21, 15, 235}, Fade(kAmber, 0.55f), 0.08f);
+                const Rectangle art{card.x + 5.0f, card.y + 5.0f, card.width - 10.0f, 88.0f};
+                DrawRectangleRec(art, Color{18, 13, 9, 255});
+                draw_unit_card(company_battle_type(world, type), art, Fade(kAmber, 0.45f), count > 0 ? 1.0f : 0.45f);
+                DrawCircle(static_cast<int>(art.x + art.width - 16.0f), static_cast<int>(art.y + art.height - 15.0f), 12.0f,
+                           count > 0 ? kAmber : Color{45, 38, 30, 255});
+                const Vector2 num = measure(g_fonts.sans_bold, std::to_string(count), 12.0f, 0.2f);
+                draw_text(g_fonts.sans_bold, std::to_string(count),
+                          Vector2{art.x + art.width - 16.0f - num.x * 0.5f, art.y + art.height - 15.0f - num.y * 0.5f}, 12.0f,
+                          kInkText, 0.2f);
+                // v1.38.1: no descriptive text on the card; compact icon stats
+                // and a hover tooltip carry the details.
+                const float sx = card.x + 11.0f;
+                const float sy1 = card.y + 106.0f;
+                const float sy2 = card.y + 128.0f;
+                draw_ui_icon(UiIcon::Sword, Vector2{sx, sy1}, 13.0f, kAmber);
+                draw_text(g_fonts.sans_bold, format_stat(def.melee_dps), Vector2{sx + 11.0f, sy1 - 8.0f}, 11.0f, kSand, 0.2f);
+                draw_ui_icon(UiIcon::Bow, Vector2{sx + 60.0f, sy1}, 13.0f, kSandDim);
+                draw_text(g_fonts.sans_bold, def.ranged_dps > 0.0f ? format_stat(def.ranged_dps) : "-",
+                          Vector2{sx + 71.0f, sy1 - 8.0f}, 11.0f, kSand, 0.2f);
+                draw_ui_icon(UiIcon::Heart, Vector2{sx, sy2}, 13.0f, kSandDim);
+                draw_text(g_fonts.sans_bold, std::to_string(static_cast<int>(std::lround(def.morale))),
+                          Vector2{sx + 11.0f, sy2 - 8.0f}, 11.0f, kSand, 0.2f);
+                draw_ui_icon(UiIcon::Boot, Vector2{sx + 60.0f, sy2}, 13.0f, kSandDim);
+                draw_text(g_fonts.sans_bold, format_stat(def.speed), Vector2{sx + 71.0f, sy2 - 8.0f}, 11.0f, kSand, 0.2f);
+                if (point_in(card, mouse) || (!retrain_tab && point_in(ui.recruit_buttons[slot], mouse))) {
+                    hovered_unit_slot = slot;
+                }
+                if (!retrain_tab) {
+                    const Rectangle button = ui.recruit_buttons[slot];
+                    const int cost = ui.recruit_costs[slot];
+                    const bool can_here = owned_here && recruitment_enabled_at(world, selected, player);
+                    const bool affordable = world.factions[static_cast<std::size_t>(player)].treasury >= cost;
+                    const bool enabled = can_here && affordable && army.strength < kMaxArmyStrength;
+                    const bool hovered = enabled && point_in(button, mouse);
+                    draw_ui_label_button(button, UiIcon::Coin, "RECRUIT " + std::to_string(cost), hovered, enabled);
+                }
+            }
+            if (hovered_unit_slot >= 0) {
+                const int type = ui.unit_page * 4 + hovered_unit_slot;
+                if (type < static_cast<int>(world.company_defs.size())) {
+                    const CompanyDef& def = world.company_defs[static_cast<std::size_t>(type)];
+                    const int count = type < static_cast<int>(army.companies.size()) ? army.companies[static_cast<std::size_t>(type)] : 0;
+                    const Rectangle card = ui.unit_cards[hovered_unit_slot];
+                    const std::vector<std::string> lines = {
+                        def.name + " company",
+                        def.unit_name,
+                        std::to_string(count) + " " + (count == 1 ? "company" : "companies") + " in this army",
+                        "Recruit cost: " + std::to_string(recruit_cost_at(world, selected, type)) + " gold  (+10 men)",
+                        "Melee " + format_stat(def.melee_dps) + "   Ranged " + format_stat(def.ranged_dps) +
+                            "   Range " + format_stat(def.range),
+                        "Morale " + std::to_string(static_cast<int>(std::lround(def.morale))) + "   Speed " +
+                            format_stat(def.speed) + "   Charge " + format_stat(def.charge),
+                        "Matchup: " + def.battle_type + " archetype",
+                    };
+                    const float tip_w = 318.0f;
+                    float tip_h = 34.0f + static_cast<float>(lines.size()) * 18.0f;
+                    float tip_x = card.x + card.width + 10.0f;
+                    if (tip_x + tip_w > static_cast<float>(GetScreenWidth()) - 8.0f) {
+                        tip_x = static_cast<float>(GetScreenWidth()) - tip_w - 8.0f;
+                    }
+                    float tip_y = std::clamp(card.y + 6.0f, 10.0f, static_cast<float>(GetScreenHeight()) - tip_h - 10.0f);
+                    draw_panel(Rectangle{tip_x, tip_y, tip_w, tip_h}, Color{19, 14, 10, 248}, kAmber, 0.10f);
+                    draw_text(g_fonts.serif, def.name, Vector2{tip_x + 12.0f, tip_y + 8.0f}, 15.0f, kAmberBright, 0.2f);
+                    for (std::size_t li = 0; li < lines.size(); ++li) {
+                        draw_text(g_fonts.sans, lines[li], Vector2{tip_x + 12.0f, tip_y + 30.0f + static_cast<float>(li) * 18.0f},
+                                  11.5f, li == 0 ? kSand : kSandDim, 0.2f);
+                    }
+                }
+            }
+            if (retrain_tab) {
+                const bool standard = army.companies == default_composition(army.strength, world.company_defs);
+                const bool enabled = !standard && owned_here && recruitment_enabled_at(world, selected, player) &&
+                                     world.factions[static_cast<std::size_t>(player)].treasury >= kRetrainCost;
+                draw_ui_label_button(ui.retrain_button, UiIcon::Retrain,
+                                     standard ? std::string("STANDARD ROSTER") : "RETRAIN  " + std::to_string(kRetrainCost),
+                                     enabled && point_in(ui.retrain_button, mouse), enabled, true);
+            } else if (ui.show_muster_button) {
+                draw_ui_label_button(ui.muster_button, UiIcon::Recruit, "MUSTER  " + std::to_string(kMusterCost),
+                                     point_in(ui.muster_button, mouse), true);
+            }
+            if (ui.show_army_button) {
+                draw_ui_label_button(ui.army_button, UiIcon::Roster, "SELECT ARMY", point_in(ui.army_button, mouse), true);
+            }
+            if (ui.unit_page_count > 1) {
+                const std::string page = "PAGE " + std::to_string(ui.unit_page + 1) + " / " + std::to_string(ui.unit_page_count) +
+                                         "   [ ]";
+                const Vector2 page_size = measure(g_fonts.sans, page, 10.5f, 0.3f);
+            draw_text(g_fonts.sans, page, Vector2{px + (pw - page_size.x) * 0.5f, py + ui.province_panel.height - 30.0f}, 10.5f,
+                      kSandDim, 0.3f);
+            }
+        } else {
+            draw_text_centered(g_fonts.sans, "No army is standing in this province.", px + pw * 0.5f, content_y + 80.0f, 14.0f,
+                               kSandDim, 0.3f);
+            if (!retrain_tab && ui.show_muster_button) {
+                draw_ui_label_button(ui.muster_button, UiIcon::Recruit, "MUSTER  " + std::to_string(kMusterCost),
+                                     point_in(ui.muster_button, mouse), true);
+            }
+        }
+    }
+}
+
+
+bool run_shortcuts_overlay() {
+    struct ShortcutRow {
+        const char* key;
+        const char* text;
+    };
+    static const ShortcutRow rows[] = {
+        {"Left click", "Select a province, settlement, army or tile; click an enemy to attack"},
+        {"Left click", "With an army selected, click a reachable land tile to march"},
+        {"Right drag", "Orbit the campaign camera"},
+        {"Mouse wheel", "Zoom the campaign camera in and out"},
+        {"W A S D", "Pan the campaign camera (arrow keys also pan)"},
+        {"1 2 3 4", "Settlement tabs: Build, Recruit, Repair, Retrain"},
+        {"[  ]", "Previous / next page of building or unit cards"},
+        {"B", "Open the full building works catalogue for the selected province"},
+        {"C", "Open the family tree"},
+        {"V", "Open the faction map and campaign legend"},
+        {"R", "Inspect the selected army roster"},
+        {"F5 / F9", "Save / load the campaign"},
+        {"F1", "Open or close this scroll"},
+        {"F", "Fight the current battle"},
+        {"A", "Auto-resolve the current battle"},
+        {"B / S", "Bombard walls / begin a siege, when offered"},
+        {"Esc", "Cancel the current order, close an overlay or leave a battle"},
+        {"M", "Mute or unmute music and sound"},
+        {"Hourglass", "End Turn: finish the season; the AI powers then take their moves"},
+        {"Heraldic crests", "Each power has a crest; beyond the four base crests a monogram is used"},
+        {"Settlement tabs", "Build shows standing buildings and upgrades; Repairs lists fortifications below full strength"},
+        {"Recruit / Retrain", "Recruit adds a company to the selected army; Retrain rebalances it to the standard companies for its strength (25 gold)"},
+    };
+    const int row_count = static_cast<int>(sizeof(rows) / sizeof(rows[0]));
+    int scroll = 0;
+    bool first_frame = true;
+    bool closed_by_click = false;
+    while (!WindowShouldClose()) {
+        update_audio();
+        if (!first_frame && (IsKeyPressed(KEY_F1) || IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_ENTER))) {
+            break;
+        }
+        first_frame = false;
+        const int width = GetScreenWidth();
+        const int height = GetScreenHeight();
+        const Vector2 mouse = GetMousePosition();
+        const float wheel = GetMouseWheelMove();
+        if (wheel != 0.0f) {
+            scroll -= static_cast<int>(wheel * 2.0f);
+        }
+        if (IsKeyPressed(KEY_UP)) scroll -= 1;
+        if (IsKeyPressed(KEY_DOWN)) scroll += 1;
+        const float panel_w = std::min(900.0f, static_cast<float>(width) - 40.0f);
+        const float panel_h = std::min(620.0f, static_cast<float>(height) - 40.0f);
+        const Rectangle panel{static_cast<float>(width) * 0.5f - panel_w * 0.5f,
+                              static_cast<float>(height) * 0.5f - panel_h * 0.5f, panel_w, panel_h};
+        const bool compact = panel_h < 560.0f;
+        const float list_top = panel.y + (compact ? 78.0f : 104.0f);
+        const float list_bottom = panel.y + panel.height - 48.0f;
+        const float row_h = compact ? 26.0f : 29.0f;
+        const int visible = std::max(1, static_cast<int>((list_bottom - list_top) / row_h));
+        scroll = std::clamp(scroll, 0, std::max(0, row_count - visible));
+        const Rectangle close_button{panel.x + panel.width - 156.0f, panel.y + panel.height - 40.0f, 132.0f, 26.0f};
+        const Rectangle scroll_track{panel.x + panel.width - 30.0f, list_top, 12.0f, list_bottom - list_top};
+        if (row_count > visible && IsMouseButtonDown(MOUSE_BUTTON_LEFT) && point_in(scroll_track, mouse)) {
+            const float t = std::clamp((mouse.y - list_top) / std::max(1.0f, list_bottom - list_top), 0.0f, 1.0f);
+            scroll = static_cast<int>(std::lround(t * static_cast<float>(std::max(0, row_count - visible))));
+        }
+        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && point_in(close_button, mouse)) {
+            play_click();
+            closed_by_click = true;
+            break;
+        }
+        BeginDrawing();
+        ClearBackground(Color{7, 13, 15, 255});
+        DrawRectangle(0, 0, width, height, Color{4, 7, 8, 214});
+        draw_wood_panel(panel, kOldGold, true, 52.0f, 0.22f);
+        draw_text_centered_shadow(g_fonts.display, "FIELD MANUAL", static_cast<float>(width) * 0.5f,
+                                  panel.y + (compact ? 12.0f : 18.0f), compact ? 28.0f : 38.0f, kSand, 2.0f, 2.0f);
+        draw_text_centered(g_fonts.sans, "Keyboard and campaign controls  -  wheel, Up / Down or the bar scrolls  -  F1 or Esc closes",
+                           static_cast<float>(width) * 0.5f, panel.y + (compact ? 48.0f : 64.0f), 12.5f, kSandDim, 0.4f);
+        draw_ornamental_divider(static_cast<float>(width) * 0.5f, panel.y + (compact ? 66.0f : 82.0f), std::min(520.0f, panel.width - 120.0f));
+        for (int i = 0; i < visible; ++i) {
+            const int row = scroll + i;
+            if (row >= row_count) {
+                break;
+            }
+            const float y = list_top + static_cast<float>(i) * row_h;
+            if ((i % 2) == 0) {
+                DrawRectangleRec(Rectangle{panel.x + 36.0f, y - 2.0f, panel.width - 72.0f, row_h - 2.0f},
+                                 Fade(Color{18, 13, 9, 255}, 0.38f));
+            }
+            const Vector2 key_size = measure(g_fonts.sans_bold, rows[row].key, 11.0f, 0.4f);
+            const Rectangle key_rect{panel.x + 52.0f, y + (row_h - 22.0f) * 0.5f, std::max(84.0f, key_size.x + 20.0f), 22.0f};
+            DrawRectangleRounded(key_rect, 0.22f, 6, Color{48, 36, 22, 255});
+            DrawRectangleRoundedLinesEx(key_rect, 0.22f, 6, 1.0f, Fade(kAmber, 0.75f));
+            draw_text_centered(g_fonts.sans_bold, rows[row].key, key_rect.x + key_rect.width * 0.5f,
+                               key_rect.y + (key_rect.height - key_size.y) * 0.5f, 11.0f, kAmberBright, 0.4f);
+            const float text_x = std::max(key_rect.x + key_rect.width + 18.0f, panel.x + 180.0f);
+            draw_text(g_fonts.sans, rows[row].text, Vector2{text_x, y + (row_h - 16.0f) * 0.5f}, 12.5f, kSand, 0.25f);
+        }
+        if (row_count > visible) {
+            const Rectangle track{panel.x + panel.width - 30.0f, list_top, 12.0f, list_bottom - list_top};
+            DrawRectangleRounded(track, 0.5f, 6, Color{20, 15, 10, 220});
+            const float thumb_h = std::max(28.0f, track.height * static_cast<float>(visible) / static_cast<float>(row_count));
+            const float thumb_y = track.y + (track.height - thumb_h) * static_cast<float>(scroll) /
+                                                static_cast<float>(std::max(1, row_count - visible));
+            DrawRectangleRounded(Rectangle{track.x + 2.0f, thumb_y, track.width - 4.0f, thumb_h}, 0.5f, 6, Fade(kAmber, 0.85f));
+            draw_text(g_fonts.sans, std::to_string(scroll + 1) + " - " + std::to_string(std::min(row_count, scroll + visible)) +
+                       " of " + std::to_string(row_count), Vector2{panel.x + 24.0f, panel.y + panel.height - 30.0f}, 11.0f,
+                       kSandDim, 0.3f);
+        }
+        draw_ui_label_button(close_button, UiIcon::Scroll, "CLOSE  (ESC)", point_in(close_button, mouse), true);
+        EndDrawing();
+    }
+    return closed_by_click;
 }
 
 void draw_province_panel(const World& world, const UiState& ui, int selected, int selected_army) {
@@ -4468,6 +5180,8 @@ int main(int argc, char** argv) {
     int selected = initial_selection >= 0 ? initial_selection : world.factions[static_cast<std::size_t>(world.player_faction)].capital_province;
     int selected_army = -1;
     int recruit_page = 0;
+    int building_page = 0;
+    int settlement_tab = 0;
     if (initial_army && selected >= 0 && selected < static_cast<int>(world.provinces.size())) {
         selected_army = army_at(world, selected, world.player_faction);
     }
@@ -4490,14 +5204,28 @@ int main(int argc, char** argv) {
         const int width = GetScreenWidth();
         const int height = GetScreenHeight();
         const Vector2 mouse = GetMousePosition();
-        const UiState ui = layout_ui(width, height, selected, world, selected_army, recruit_page);
+        const UiState ui = layout_ui(width, height, selected, world, selected_army, recruit_page, settlement_tab,
+                                     building_page);
         recruit_page = ui.recruit_page;
-        if (ui.show_recruit_row && ui.recruit_page_count > 1) {
+        building_page = ui.building_page;
+        if (ui.show_province_panel) {
+            if (IsKeyPressed(KEY_ONE)) settlement_tab = 0;
+            if (IsKeyPressed(KEY_TWO)) settlement_tab = 1;
+            if (IsKeyPressed(KEY_THREE)) settlement_tab = 2;
+            if (IsKeyPressed(KEY_FOUR)) settlement_tab = 3;
             if (IsKeyPressed(KEY_LEFT_BRACKET)) {
-                recruit_page = std::max(0, recruit_page - 1);
+                if (settlement_tab == 0 || settlement_tab == 2) {
+                    building_page = std::max(0, building_page - 1);
+                } else {
+                    recruit_page = std::max(0, recruit_page - 1);
+                }
             }
             if (IsKeyPressed(KEY_RIGHT_BRACKET)) {
-                recruit_page = std::min(ui.recruit_page_count - 1, recruit_page + 1);
+                if (settlement_tab == 0 || settlement_tab == 2) {
+                    building_page = std::min(ui.building_page_count - 1, building_page + 1);
+                } else {
+                    recruit_page = std::min(ui.unit_page_count - 1, recruit_page + 1);
+                }
             }
         }
         const bool over_ui = pointer_over_ui(ui, mouse);
@@ -4511,7 +5239,7 @@ int main(int argc, char** argv) {
         }
         const AttackModalLayout attack_layout = attack_modal_layout(width, height, can_bombard_target);
         const bool modal = pending.active;
-        const bool guard_input = input_guard_frames > 0;
+        bool guard_input = input_guard_frames > 0;
         if (input_guard_frames > 0) {
             --input_guard_frames;
         }
@@ -4679,6 +5407,12 @@ int main(int argc, char** argv) {
                 }
             }
             if (!game_over && !modal) {
+                if (IsKeyPressed(KEY_F1)) {
+                    if (run_shortcuts_overlay()) {
+                        guard_input = true;
+                        input_guard_frames = std::max(input_guard_frames, 2);
+                    }
+                }
                 if (IsKeyPressed(KEY_C)) {
                     run_family_overlay(world, world.player_faction);
                 }
@@ -4757,6 +5491,12 @@ int main(int argc, char** argv) {
                     if (roster_army >= 0) {
                         run_army_roster_overlay(world, roster_army);
                     }
+                } else if (point_in(ui.shortcuts_button, mouse)) {
+                    play_click();
+                    if (run_shortcuts_overlay()) {
+                        input_guard_frames = std::max(input_guard_frames, 2);
+                    }
+                    guard_input = true;
                 } else if (point_in(ui.end_turn, mouse)) {
                     play_click();
                     const int income = world.factions[static_cast<std::size_t>(world.player_faction)].income;
@@ -4800,6 +5540,120 @@ int main(int argc, char** argv) {
                         }
                     } else {
                         toast_timer = 0.0f;
+                    }
+                } else if (ui.show_province_panel && point_in(ui.province_panel, mouse)) {
+                    bool consumed = false;
+                    for (int i = 0; i < 4; ++i) {
+                        if (point_in(ui.tab_buttons[i], mouse)) {
+                            play_click();
+                            settlement_tab = i;
+                            consumed = true;
+                            break;
+                        }
+                    }
+                    if (!consumed && settlement_tab == 0 && point_in(ui.build_new_button, mouse)) {
+                        play_click();
+                        const Province& here = world.provinces[static_cast<std::size_t>(selected)];
+                        if (here.owner == world.player_faction && here.build_type < 0 && here.build_turns == 0) {
+                            run_build_overlay(world, selected, world.player_faction);
+                        }
+                        consumed = true;
+                    }
+                    if (!consumed && (settlement_tab == 0 || settlement_tab == 2)) {
+                        const std::vector<int> built = built_building_types(world, selected);
+                        for (int slot = 0; slot < 3; ++slot) {
+                            const int index = ui.building_page * 3 + slot;
+                            if (index >= static_cast<int>(built.size()) || !point_in(ui.building_buttons[slot], mouse)) {
+                                continue;
+                            }
+                            play_click();
+                            const int type = built[static_cast<std::size_t>(index)];
+                            const Province& here = world.provinces[static_cast<std::size_t>(selected)];
+                            const int level = building_level(world, here, type);
+                            const bool needs_repair = world.building_defs[static_cast<std::size_t>(type)].fortification_per_level > 0 &&
+                                                      level < building_max_level(world, type);
+                            const bool can_here = here.owner == world.player_faction &&
+                                                  here.build_type < 0 && here.build_turns == 0 &&
+                                                  (settlement_tab == 0 ? level < building_max_level(world, type) : needs_repair) &&
+                                                  can_start_build(world, selected, world.player_faction, type);
+                            if (can_here) {
+                                const std::string message = start_build(world, selected, world.player_faction, type);
+                                if (!message.empty()) {
+                                    toast_text = message;
+                                    toast_timer = 3.0f;
+                                }
+                            }
+                            consumed = true;
+                            break;
+                        }
+                    }
+                    if (!consumed && settlement_tab == 1) {
+                        for (int slot = 0; slot < 4; ++slot) {
+                            if (!point_in(ui.recruit_buttons[slot], mouse)) {
+                                continue;
+                            }
+                            play_click();
+                            const int type = ui.unit_page * 4 + slot;
+                            const int army_here = army_in_province_for_ui(world, selected, selected_army, world.player_faction);
+                            const bool can_recruit_now =
+                                type < static_cast<int>(world.company_defs.size()) && army_here >= 0 &&
+                                world.provinces[static_cast<std::size_t>(selected)].owner == world.player_faction &&
+                                recruitment_enabled_at(world, selected, world.player_faction) &&
+                                world.factions[static_cast<std::size_t>(world.player_faction)].treasury >=
+                                    recruit_cost_at(world, selected, type) &&
+                                world.armies[static_cast<std::size_t>(army_here)].strength < kMaxArmyStrength;
+                            if (can_recruit_now) {
+                                const std::string message =
+                                    recruit_company_at(world, selected, world.player_faction, type, selected_army);
+                                if (!message.empty()) {
+                                    toast_text = message;
+                                    toast_timer = 3.0f;
+                                }
+                            }
+                            consumed = true;
+                            break;
+                        }
+                        if (!consumed && ui.show_muster_button && point_in(ui.muster_button, mouse)) {
+                            play_click();
+                            const std::string message = muster_army(world, world.player_faction);
+                            if (!message.empty()) {
+                                toast_text = message;
+                                toast_timer = 3.0f;
+                                selected_army = army_at(world, selected, world.player_faction);
+                            }
+                            consumed = true;
+                        }
+                    }
+                    if (!consumed && settlement_tab == 3 && ui.retrain_button.width > 0.0f &&
+                        point_in(ui.retrain_button, mouse)) {
+                        play_click();
+                        const int index = army_in_province_for_ui(world, selected, selected_army, world.player_faction);
+                        if (index >= 0) {
+                            const Army& here = world.armies[static_cast<std::size_t>(index)];
+                            const bool standard = here.companies == default_composition(here.strength, world.company_defs);
+                            const bool can_retrain = !standard &&
+                                world.provinces[static_cast<std::size_t>(selected)].owner == world.player_faction &&
+                                recruitment_enabled_at(world, selected, world.player_faction) &&
+                                world.factions[static_cast<std::size_t>(world.player_faction)].treasury >= kRetrainCost;
+                            if (can_retrain) {
+                                const std::string message = retrain_army(world, selected, world.player_faction, index);
+                                if (!message.empty()) {
+                                    toast_text = message;
+                                    toast_timer = 3.3f;
+                                }
+                            }
+                        }
+                        consumed = true;
+                    }
+                    if (!consumed && ui.show_army_button && point_in(ui.army_button, mouse)) {
+                        play_click();
+                        const int index = army_in_province_for_ui(world, selected, selected_army, world.player_faction);
+                        if (index >= 0) {
+                            selected_army = index;
+                            selected = world.armies[static_cast<std::size_t>(index)].province;
+                            toast_timer = 0.0f;
+                        }
+                        consumed = true;
                     }
                 } else if (ui.show_army_button && point_in(ui.army_button, mouse)) {
                     play_click();
@@ -4982,20 +5836,13 @@ int main(int argc, char** argv) {
 
         draw_world_labels(world, rig, selected, reachable);
 
-        draw_top_bar(world, width);
+        draw_bottom_bar(world, ui, mouse);
         bool end_hovered = false;
         if (!game_over) {
             draw_end_turn_button(ui, mouse, end_hovered);
-            draw_action_button(ui.family_button, "FAMILY TREE", point_in(ui.family_button, mouse), false);
-            draw_action_button(ui.build_button, "BUILD", point_in(ui.build_button, mouse), false);
-            draw_action_button(ui.map_button, "FACTION MAP", point_in(ui.map_button, mouse), false);
-            if (ui.show_roster_button) {
-                draw_action_button(ui.roster_button, "ARMY ROSTER", point_in(ui.roster_button, mouse), false);
-            }
+            draw_side_rail(ui, mouse);
         }
-        draw_province_panel(world, ui, selected, selected_army);
-        draw_province_actions(world, ui, mouse);
-        draw_controls_hint(static_cast<float>(width), static_cast<float>(height));
+        draw_settlement_panel(world, ui, selected, selected_army, mouse);
 
         if (!game_over && !pending.active) {
             if (toast_timer > 0.0f) {

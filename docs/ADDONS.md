@@ -2,7 +2,7 @@
 
 v1.33.0 is the **fifth content-moddability slice**: a mod no longer has to ship a complete scenario copy. A mod can add **additive content patches** in `data/patches/*.json`, and a mod can now be **patch-only** (no `data/scenario.json`), **campaign-only** (only `data/campaigns/*.json`) or still a full-scenario mod. Patches are partial scenario objects applied on top of whichever base, full scenario or campaign is active.
 
-![A patch-only mod on the base campaign: Companies includes Arquebusiers 1, Buildings includes Cathedral 1, the top bar shows +47 income, and the recruit page hint is in its own row](screenshots/addon-patch.png)
+![A patch-only mod on the base campaign (pre-v1.38 UI, historical): Companies includes Arquebusiers 1, Buildings includes Cathedral 1, the old top bar shows +47 income, and the old recruit page hint is in its own row](screenshots/addon-patch.png)
 
 ## Table of contents
 
@@ -172,7 +172,7 @@ MOD: loaded 1 mod(s) [iw_campmod]; campaign selected by --campaign; additive pat
 
 For a full-scenario mod, `scenario from '<mod>'` names the last-loaded full scenario; with only patch/campaign-only mods it says `'base'`. With `--campaign`, the log says `campaign selected by --campaign` instead of naming a scenario source. Full-scenario selection and patches are independent: a full-scenario mod can also ship patches and all patches still apply.
 
-There is **no new in-game UI** for patches; the existing screens show the merged data. The screenshot uses the manual patch-only `/tmp/iw_addon` on the base campaign: the Companies line includes `Arquebusiers 1`, Buildings includes `Cathedral 1`, the top bar shows `+47` income, and the recruit row shows the `COMPANY PAGE 1/2 [ ]` hint in its reserved row above the buttons. The patch's Firebrand trait and Ascanio name are validated by the C++ test and the load check but are not visibly exercised by this screenshot. No other new visual capture.
+There is **no new in-game UI** for patches; the existing screens show the merged data (the v1.38.0 settlement panel is the current UI; the screenshot below is pre-v1.38 and historical). The screenshot uses the manual patch-only `/tmp/iw_addon` on the base campaign: the Companies line includes `Arquebusiers 1`, Buildings includes `Cathedral 1`, the top bar shows `+47` income, and the recruit row shows the `COMPANY PAGE 1/2 [ ]` hint in its reserved row above the buttons. The patch's Firebrand trait and Ascanio name are validated by the C++ test and the load check but are not visibly exercised by this screenshot. No other new visual capture.
 
 ![Army roster and campaign panel of the patch-only add-on](screenshots/addon-patch.png)
 

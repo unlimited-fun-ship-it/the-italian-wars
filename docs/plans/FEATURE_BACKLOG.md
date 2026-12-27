@@ -76,7 +76,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | ECO-06 | Population growth and settlement size | Rome/M2 | planned | P2 | Needs population model |
 | ECO-07 | Trade income, trade goods and routes | Rome/M2, Empire | planned | P2 | Data-driven resources |
 | ECO-08 | Building prerequisites and tech/culture requirements | All | planned | P2 | Content data |
-| ECO-09 | Repair/damage/demolish/cancel/queue | M2, Rome II | planned | P2 | Current: no cancel/demolish; one project |
+| ECO-09 | Repair/damage/demolish/cancel/queue | M2, Rome II | partial | P2 | v1.38.0 adds REPAIR of fortifications through existing projects (and Retrain rebalancing); no separate damage/destruction, demolish, cancel or queue; one project |
 | ECO-10 | Recruitment buildings and unit availability | Rome/M2 | partial | P1 | Barracks enables/gives discounts; unit availability by building TBD |
 | ECO-11 | Mercenary pools and hiring costs | Rome/M2, REX | planned | P2 | Economy/character data |
 | ECO-12 | Upkeep and supply costs for armies/units | Rome/M2, REX | planned | P1 | Treasury currently has no upkeep |
