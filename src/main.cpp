@@ -2614,7 +2614,7 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
     draw_text_centered(g_fonts.sans_bold, "BEGIN CAMPAIGN", layout.begin.x + layout.begin.width * 0.5f,
                        layout.begin.y + (layout.begin.height - begin_extent.y) * 0.5f, begin_size, kInkText, 1.8f);
 
-    std::string footer = "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   -   original game, original assets   v" + current_version();
+    std::string footer = "1 - 4 choose   |   Enter begin   |   Esc quit   |   M mute   |   W more works   -   original game, original assets   v" + current_version();
     Color footer_color = Fade(kSandDim, 0.85f);
     const UpdateStatus update = update_status();
     if (update.state == UpdateState::Downloading) {
@@ -2631,11 +2631,51 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse) {
                        layout.compact ? 12.0f : 14.5f, footer_color, 0.3f);
 }
 
+// Curated, hardcoded links for the in-game More works overlay. No network
+// request is made until the player asks to open a page.
+constexpr const char* kMoreWorksGameHub = "https://github.com/unlimited-fun-ship-it/local-game-hub";
+constexpr const char* kMoreWorksAll = "https://github.com/unlimited-fun-ship-it?tab=repositories";
+
+void open_web_url(const char* url) {
+#ifdef _WIN32
+    const std::string command = std::string("start \"\" \"") + url + "\"";
+#else
+    const std::string command = std::string("xdg-open \"") + url + "\" >/dev/null 2>&1 &";
+#endif
+    const int rc = std::system(command.c_str());
+    (void)rc;
+}
+
+void draw_more_works_overlay() {
+    const int width = GetScreenWidth();
+    const int height = GetScreenHeight();
+    DrawRectangle(0, 0, width, height, Fade(kInk, 0.82f));
+    const float panel_w = std::min(760.0f, static_cast<float>(width) - 80.0f);
+    const float panel_h = 320.0f;
+    const Rectangle panel{static_cast<float>(width) * 0.5f - panel_w * 0.5f,
+                          static_cast<float>(height) * 0.5f - panel_h * 0.5f, panel_w, panel_h};
+    draw_wood_panel(panel, kAmberBright, true, 34.0f, 0.12f);
+    draw_text_centered_shadow(g_fonts.display, "MORE WORKS", static_cast<float>(width) * 0.5f,
+                              panel.y + 34.0f, 36.0f, Color{238, 221, 181, 255}, 2.6f, 2.0f);
+    draw_text_centered(g_fonts.sans, "Other things by this author - this list is hardcoded and offline",
+                       static_cast<float>(width) * 0.5f, panel.y + 86.0f, 14.0f, kSandDim, 0.3f);
+    draw_text(g_fonts.sans_bold, "1  -  local-game-hub", Vector2{panel.x + 64.0f, panel.y + 134.0f},
+              20.0f, kAmberBright, 0.5f);
+    draw_text(g_fonts.sans, "Little games.", Vector2{panel.x + 64.0f, panel.y + 160.0f}, 15.0f, kSand, 0.2f);
+    draw_text(g_fonts.sans_bold, "2  -  All public projects", Vector2{panel.x + 64.0f, panel.y + 202.0f},
+              20.0f, kAmberBright, 0.5f);
+    draw_text(g_fonts.sans, "The full public portfolio on GitHub.", Vector2{panel.x + 64.0f, panel.y + 228.0f},
+              15.0f, kSand, 0.2f);
+    draw_text_centered(g_fonts.sans, "1 / 2 open the page in your browser   |   W or Esc close",
+                       static_cast<float>(width) * 0.5f, panel.y + panel_h - 36.0f, 14.0f, kSandDim, 0.3f);
+}
+
 int run_start_screen(bool check_updates) {
     int selected = 0;
     if (check_updates) {
         begin_update_check();
     }
+    bool show_more_works = false;
     while (!WindowShouldClose()) {
         update_audio();
         if (IsKeyPressed(KEY_M)) {
@@ -2646,40 +2686,60 @@ int run_start_screen(bool check_updates) {
         const Vector2 mouse = GetMousePosition();
         const StartLayout layout = start_layout(width, height);
 
-        if (IsKeyPressed(KEY_ONE)) selected = 0;
-        if (IsKeyPressed(KEY_TWO)) selected = 1;
-        if (IsKeyPressed(KEY_THREE)) selected = 2;
-        if (IsKeyPressed(KEY_FOUR)) selected = 3;
-        if (IsKeyPressed(KEY_U) && update_status().state == UpdateState::Ready) {
-            const char* directory = GetApplicationDirectory();
-            if (directory != nullptr && apply_ready_update(directory)) {
-                return -1;
+        const bool more_was_open = show_more_works;
+        if (IsKeyPressed(KEY_W)) {
+            show_more_works = !more_was_open;
+        }
+        if (show_more_works) {
+            if (IsKeyPressed(KEY_ONE)) {
+                open_web_url(kMoreWorksGameHub);
+            }
+            if (IsKeyPressed(KEY_TWO)) {
+                open_web_url(kMoreWorksAll);
+            }
+            if (IsKeyPressed(KEY_ESCAPE) || (IsKeyPressed(KEY_W) && more_was_open)) {
+                show_more_works = false;
             }
         }
-        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
-            return selected;
-        }
-        if (IsKeyPressed(KEY_ESCAPE)) {
-            return -1;
-        }
-        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
-            for (int i = 0; i < 4; ++i) {
-                if (point_in(layout.cards[i], mouse)) {
-                    if (selected != i) {
-                        play_click();
-                    }
-                    selected = i;
+        else {
+            if (IsKeyPressed(KEY_ONE)) selected = 0;
+            if (IsKeyPressed(KEY_TWO)) selected = 1;
+            if (IsKeyPressed(KEY_THREE)) selected = 2;
+            if (IsKeyPressed(KEY_FOUR)) selected = 3;
+            if (IsKeyPressed(KEY_U) && update_status().state == UpdateState::Ready) {
+                const char* directory = GetApplicationDirectory();
+                if (directory != nullptr && apply_ready_update(directory)) {
+                    return -1;
                 }
             }
-            if (point_in(layout.begin, mouse)) {
-                play_click();
+            if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
                 return selected;
+            }
+            if (IsKeyPressed(KEY_ESCAPE)) {
+                return -1;
+            }
+            if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+                for (int i = 0; i < 4; ++i) {
+                    if (point_in(layout.cards[i], mouse)) {
+                        if (selected != i) {
+                            play_click();
+                        }
+                        selected = i;
+                    }
+                }
+                if (point_in(layout.begin, mouse)) {
+                    play_click();
+                    return selected;
+                }
             }
         }
 
         BeginDrawing();
         ClearBackground(Color{7, 13, 15, 255});
         draw_start_screen(selected, layout, mouse);
+        if (show_more_works) {
+            draw_more_works_overlay();
+        }
         EndDrawing();
 
         bool pointer = point_in(layout.begin, mouse);
