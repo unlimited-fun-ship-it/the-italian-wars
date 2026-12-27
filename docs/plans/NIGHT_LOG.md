@@ -9,7 +9,8 @@ Running record of the 2026-12-26/27 night shift (user going to bed; work continu
 - Loader validation: faction ids, birth year 1–3000, command 0–5, booleans, parent/spouse/children index ranges. `iwmod validate-scenario` and `tools/scenario.schema.json` updated (characters optional; warning when absent). `new-mod` copies the updated base.
 - Tests: 3/3 C++ (base character equality, modified seeding/general/save-load, invalid faction) + 10/10 tools + GUI self-test. Manual Xvfb: family-tree overlay shows "Charles the Modded" (`docs/screenshots/character-data.png`).
 - Limits: company rosters/battle stats still code; family templates remain fallback. Save v8 unchanged.
-- Release steps: docs/version, audit, package, tag/release v1.16.0, installed update, CI, Discussion.
+- Released **v1.16.0** (commit 16a08a4): https://github.com/unlimited-fun-ship-it/the-italian-wars/releases/tag/v1.16.0 — source/Linux/Windows archives + SHA256SUMS; CI green on branch/main/tag; installed copy auto-updated to v1.16.0 (verified `characters` in installed data); Windows zip staged on Desktop; Discussion updated. Share audit: same three pre-existing public upstream e-mail findings.
+- Next: company/roster and battle-stat data, then Phase 3B (multiple mods/load order/dependencies, asset overlays, scripts).
 
 ## 2026-12-27 — Phase 3A data-only mod loader (v1.15.0, branch `night/phase-3a-mod-loader`)
 
