@@ -1,6 +1,6 @@
-# Unit and building art (v1.40.0)
+# Unit and building art (v1.40.1)
 
-**v1.40.0** (folding the v1.40.0 art/unit-detail work; v1.40 was not separately released) replaces the base unit-card illustrations with one **realistic single-soldier portrait** per engine battle archetype and replaces the three base building-card illustrations with realistic public-domain historical art. The art is **historical public-domain art**, not newly drawn original illustrations; it is cropped and, for the engravings, toned to aged paper/ink. The game's original code, UI, icons and 3D procedural art remain original project work. No Total War, REX or other game art is used, and no executable was reverse-engineered.
+**v1.40.1** carries the same art as v1.40.0 (the C++/save/map review fixes do not change it); **v1.40.0** (folding the v1.40.0 art/unit-detail work; v1.40 was not separately released) replaces the base unit-card illustrations with one **realistic single-soldier portrait** per engine battle archetype and replaces the three base building-card illustrations with realistic public-domain historical art. The art is **historical public-domain art**, not newly drawn original illustrations; it is cropped and, for the engravings, toned to aged paper/ink. The game's original code, UI, icons and 3D procedural art remain original project work. No Total War, REX or other game art is used, and no executable was reverse-engineered.
 
 ## Table of contents
 
@@ -19,7 +19,7 @@
 - **Unit portraits** are in `assets/ui/units/{pikes,swords,crossbows,cavalry}.png` (720 px high, whole figure contained on a dark plate):
   - `pikes.png` — 393×720
   - `swords.png` — 400×720
-  - `crossbows.png` — 557×720
+  - `crossbows.png` — 572×720
   - `cavalry.png` — 425×720
 - **Base building cards** in `assets/ui/cards/building_{market,walls,barracks}.png` are now 480×336 crops of public-domain historical works; the older cartoon building art is no longer the base-card art.
 - **The old cartoon unit cards** in `assets/ui/cards/unit_{pikes,swords,crossbows,cavalry}.png` remain in the repository as **fallback** art when a new portrait is missing. Further catalogue unit/building types continue to use the existing fallback cards/coloured panels.

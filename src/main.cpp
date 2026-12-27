@@ -953,7 +953,7 @@ uniform vec3 fogColor;
 uniform float fogStart;
 uniform float fogEnd;
 uniform sampler2D fogMask;
-uniform float fogMapSize;
+uniform vec2 fogMapSize;
 uniform float fogEnabled;
 out vec4 finalColor;
 void main()
@@ -966,7 +966,7 @@ void main()
     float fog = clamp((distance - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
     vec3 color = mix(lit, fogColor, fog * 0.68);
     if (fogEnabled > 0.5) {
-        vec2 uv = clamp((fragWorld.xz + vec2(fogMapSize * 0.5)) / fogMapSize, 0.0, 1.0);
+        vec2 uv = clamp((fragWorld.xz + fogMapSize * 0.5) / fogMapSize, 0.0, 1.0);
         float visible = texture(fogMask, uv).r;
         color = mix(vec3(0.025, 0.038, 0.042), color, visible);
     }
@@ -1051,7 +1051,7 @@ void set_float(Shader shader, int location, float value) {
     }
 }
 
-void update_shader_common(const CameraRig& rig, const Color& fog, bool fog_of_war, int map_width) {
+void update_shader_common(const CameraRig& rig, const Color& fog, bool fog_of_war, int map_width, int map_height) {
     const Vector3 light = Vector3Normalize(Vector3{-0.44f, 0.84f, 0.32f});
     const Vector3 fog_color = {static_cast<float>(fog.r) / 255.0f, static_cast<float>(fog.g) / 255.0f, static_cast<float>(fog.b) / 255.0f};
     const float fog_start = 105.0f;
@@ -1064,7 +1064,10 @@ void update_shader_common(const CameraRig& rig, const Color& fog, bool fog_of_wa
     set_float(g_scene.terrain_shader, g_scene.loc_fog_start, fog_start);
     set_float(g_scene.terrain_shader, g_scene.loc_fog_end, fog_end);
     set_float(g_scene.terrain_shader, g_scene.loc_fog_enabled, fog_of_war ? 1.0f : 0.0f);
-    set_float(g_scene.terrain_shader, g_scene.loc_fog_map_size, static_cast<float>(map_width));
+    if (g_scene.loc_fog_map_size >= 0) {
+        const float map_size[2] = {static_cast<float>(map_width), static_cast<float>(map_height)};
+        SetShaderValue(g_scene.terrain_shader, g_scene.loc_fog_map_size, map_size, SHADER_UNIFORM_VEC2);
+    }
 
     // The water shader reuses the same location ids for its shared uniforms.
     set_vec3(g_scene.water_shader, GetShaderLocation(g_scene.water_shader, "lightDir"), light);
@@ -1173,11 +1176,11 @@ void configure_camera_for_map(CameraRig& rig, const World& world) {
     const float map_w = static_cast<float>(std::max(1, world.map_w));
     const float map_h = static_cast<float>(std::max(1, world.map_h));
     const float largest = std::max(map_w, map_h);
-    rig.min_distance = std::max(58.0f, largest * 0.36f);
-    rig.max_distance = std::max(150.0f, largest * 1.55f);
-    rig.max_target_x = std::max(2.0f, map_w * 0.46f);
-    rig.max_target_z = std::max(2.0f, map_h * 0.34f);
-    rig.pan_speed = std::max(8.0f, largest * 0.18f);
+    rig.min_distance = std::max(58.0f, largest * 0.3625f);
+    rig.max_distance = std::max(150.0f, largest * 1.53125f);
+    rig.max_target_x = std::max(2.0f, map_w * 0.4625f);
+    rig.max_target_z = std::max(2.0f, map_h * 0.3375f);
+    rig.pan_speed = std::max(8.0f, largest * 0.1875f);
     rig.distance = std::clamp(std::max(58.0f, largest * 1.025f), rig.min_distance, rig.max_distance);
     rig.target = Vector3{0.0f, 1.7f, 0.0f};
 }
@@ -1751,7 +1754,7 @@ void draw_top_bar(const World& world, int width) {
     draw_text(g_fonts.sans, "+" + std::to_string(faction.income) + " / turn", Vector2{treasury_x + 82.0f, 40.0f}, 14.0f, kAmber, 0.2f);
 
     draw_text(g_fonts.sans_bold, "PROVINCES", Vector2{provinces_x, 12.0f}, 13.0f, kSand, 1.2f);
-    draw_text(g_fonts.sans_bold, std::to_string(faction.province_count) + " / 12", Vector2{provinces_x, 29.0f}, 26.0f, kSand, 0.2f);
+    draw_text(g_fonts.sans_bold, std::to_string(faction.province_count) + " / " + std::to_string(world.provinces.size()), Vector2{provinces_x, 29.0f}, 26.0f, kSand, 0.2f);
 }
 
 enum class UiIcon {
@@ -2708,7 +2711,7 @@ void draw_family_node(Rectangle rect, const Character& member, int age, bool com
     }
 }
 
-void draw_family_overlay(const World& world, int selected_faction) {
+void draw_family_overlay(const World& world, int selected_faction, int power_page) {
     const int width = GetScreenWidth();
     const int height = GetScreenHeight();
     DrawRectangle(0, 0, width, height, Color{4, 7, 8, 214});
@@ -2718,20 +2721,28 @@ void draw_family_overlay(const World& world, int selected_faction) {
                           panel_w, panel_h};
     draw_wood_panel(panel, kOldGold, true, 58.0f, 0.22f);
     const bool compact = panel_h < 650.0f;
-    draw_text_centered_shadow(g_fonts.display, "THE FAMILY TREES OF ITALY", static_cast<float>(width) * 0.5f,
-                              panel.y + (compact ? 14.0f : 20.0f), compact ? 29.0f : 38.0f, kSand, 2.0f, 2.0f);
+    draw_text_centered_shadow(g_fonts.display,
+                              world.map_id == "italy_1508" ? "THE FAMILY TREES OF ITALY" : "THE FAMILY TREES",
+                              static_cast<float>(width) * 0.5f, panel.y + (compact ? 14.0f : 20.0f),
+                              compact ? 29.0f : 38.0f, kSand, 2.0f, 2.0f);
     const std::string subtitle = world.factions[static_cast<std::size_t>(selected_faction)].name + "  -  " +
                                  std::to_string(world.year);
     draw_text_centered(g_fonts.sans, subtitle, static_cast<float>(width) * 0.5f,
                        panel.y + (compact ? 50.0f : 66.0f), compact ? 16.0f : 19.0f, kAmber, 0.8f);
 
-    // Tabs: one per power in data order, 1-8.
+    // Tabs: up to eight powers per page, 1-8 within the page; [ ] / Left /
+    // Right page through larger catalogues.
     const int family_power_count = std::max(1, static_cast<int>(world.factions.size()));
+    const int family_page_count = std::max(1, (family_power_count + 7) / 8);
+    const int family_page = std::clamp(power_page, 0, family_page_count - 1);
+    const int first_power = family_page * 8;
+    const int page_powers = std::min(8, family_power_count - first_power);
     const float tab_y = panel.y + (compact ? 75.0f : 96.0f);
-    const float tab_width = (panel.width - 120.0f) / static_cast<float>(family_power_count);
-    for (int i = 0; i < family_power_count; ++i) {
-        const float center_x = panel.x + 60.0f + tab_width * (static_cast<float>(i) + 0.5f);
-        const std::string label = std::to_string(i + 1) + "  " + world.factions[static_cast<std::size_t>(i)].name;
+    const float tab_width = (panel.width - 120.0f) / static_cast<float>(page_powers);
+    for (int slot = 0; slot < page_powers; ++slot) {
+        const int i = first_power + slot;
+        const float center_x = panel.x + 60.0f + tab_width * (static_cast<float>(slot) + 0.5f);
+        const std::string label = std::to_string(slot + 1) + "  " + world.factions[static_cast<std::size_t>(i)].name;
         const bool active = i == selected_faction;
         const float label_size = fit_text_size(g_fonts.sans_bold, label, compact ? 15.0f : 18.0f,
                                                tab_width - 14.0f, 1.0f, 8.0f);
@@ -2827,32 +2838,50 @@ void draw_family_overlay(const World& world, int selected_faction) {
         }
     }
 
-    draw_text_centered(g_fonts.sans,
-                       "1-" + std::to_string(family_power_count) + " switch power   |   C or Esc close   |   gold frame = commands an army",
-                       static_cast<float>(width) * 0.5f, panel.y + panel.height - (compact ? 26.0f : 36.0f),
-                       compact ? 13.0f : 15.0f, kSandDim, 0.4f);
+    std::string footer = "1-" + std::to_string(page_powers) + " switch power";
+    if (family_page_count > 1) {
+        footer += "   |   [ ] or Left / Right page " + std::to_string(family_page + 1) + " / " + std::to_string(family_page_count);
+    }
+    footer += "   |   C or Esc close   |   gold frame = commands an army";
+    draw_text_centered(g_fonts.sans, footer, static_cast<float>(width) * 0.5f,
+                       panel.y + panel.height - (compact ? 26.0f : 36.0f), compact ? 13.0f : 15.0f, kSandDim, 0.4f);
 }
 
 void run_family_overlay(const World& world, int initial_faction) {
     const int family_power_count = std::max(1, static_cast<int>(world.factions.size()));
+    const int family_page_count = std::max(1, (family_power_count + 7) / 8);
     int selected = std::clamp(initial_faction, 0, family_power_count - 1);
+    int power_page = selected / 8;
     bool first_frame = true;
     while (!WindowShouldClose()) {
         update_audio();
         if (!first_frame && (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_C))) {
             break;
         }
+        const bool had_focus = !first_frame;
         first_frame = false;
         const int family_keys[8] = {KEY_ONE, KEY_TWO, KEY_THREE, KEY_FOUR,
                                     KEY_FIVE, KEY_SIX, KEY_SEVEN, KEY_EIGHT};
-        for (int i = 0; i < std::min(8, family_power_count); ++i) {
-            if (IsKeyPressed(family_keys[i])) {
-                selected = i;
+        for (int i = 0; i < 8; ++i) {
+            const int power = power_page * 8 + i;
+            if (power < family_power_count && IsKeyPressed(family_keys[i])) {
+                selected = power;
             }
+        }
+        if (had_focus && (IsKeyPressed(KEY_LEFT_BRACKET) || IsKeyPressed(KEY_LEFT))) {
+            power_page = std::max(0, power_page - 1);
+            selected = power_page * 8;
+        }
+        if (had_focus && (IsKeyPressed(KEY_RIGHT_BRACKET) || IsKeyPressed(KEY_RIGHT))) {
+            power_page = std::min(family_page_count - 1, power_page + 1);
+            selected = power_page * 8;
+        }
+        if (selected / 8 != power_page) {
+            power_page = selected / 8;
         }
         BeginDrawing();
         ClearBackground(Color{7, 13, 15, 255});
-        draw_family_overlay(world, selected);
+        draw_family_overlay(world, selected, power_page);
         EndDrawing();
     }
 }
@@ -3747,7 +3776,7 @@ void run_battle_screen(Battle& battle, const BattleScreenInfo& info) {
         ClearBackground(kWaterTop);
         DrawRectangleGradientV(0, 0, width, height, sky_top, sky_bottom);
         BeginMode3D(rig.camera);
-        update_shader_common(rig, fog_color, false, 0);
+        update_shader_common(rig, fog_color, false, 0, 0);
         DrawModel(terrain, Vector3{0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
         for (const BattleUnit& unit : battle.units) {
             if (unit.destroyed) {
@@ -4791,7 +4820,14 @@ void draw_start_screen(int selected, const StartLayout& layout, Vector2 mouse, c
     draw_text_centered_shadow(g_fonts.display, campaign_title, static_cast<float>(width) * 0.5f, title_y, fitted_title,
                               Color{238, 221, 181, 255}, layout.compact ? 2.0f : 4.0f, layout.compact ? 1.5f : 2.6f);
     const float subtitle_y = layout.compact ? 72.0f : title_y + (tall ? 98.0f : 88.0f);
-    draw_text_centered(g_fonts.serif, "ITALY, " + std::to_string(scenario.year), static_cast<float>(width) * 0.5f,
+    std::string region_title = scenario.map.id == "italy_1508" ? std::string("ITALY") : scenario.map.id;
+    for (char& c : region_title) {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    for (char& c : region_title) {
+        if (c == '_') c = ' ';
+    }
+    draw_text_centered(g_fonts.serif, region_title + ", " + std::to_string(scenario.year), static_cast<float>(width) * 0.5f,
                        subtitle_y, layout.compact ? 16.0f : (tall ? 24.0f : 21.0f), kAmber,
                        layout.compact ? 2.4f : 3.8f);
     draw_text_centered(g_fonts.sans_bold, "CHOOSE A POWER", static_cast<float>(width) * 0.5f,
@@ -5969,7 +6005,7 @@ int main(int argc, char** argv) {
         const bool fog_active = IsTextureValid(g_scene.fog_mask) && g_scene.loc_fog_mask >= 0 &&
                                 g_scene.loc_fog_map_size >= 0 && g_scene.loc_fog_enabled >= 0;
         BeginMode3D(rig.camera);
-        update_shader_common(rig, fog_color, fog_active, world.map_w);
+        update_shader_common(rig, fog_color, fog_active, world.map_w, world.map_h);
         if (fog_active) {
             SetShaderValueTexture(g_scene.terrain_shader, g_scene.loc_fog_mask, g_scene.fog_mask);
         }

@@ -1,0 +1,41 @@
+{
+  "id": "large_map",
+  "width": 14,
+  "height": 6,
+  "province_ids": [
+    "q0",
+    "q1",
+    "q2",
+    "q3",
+    "q4",
+    "q5",
+    "q6",
+    "q7",
+    "q8",
+    "q9",
+    "q10",
+    "q11",
+    "q12",
+    "q13"
+  ],
+  "palette": [
+    "#c9b27c",
+    "#8fb3c9",
+    "#d9a066",
+    "#9fbf8f",
+    "#c98b8b",
+    "#b9a0c9",
+    "#e0c56e",
+    "#7fb0a8",
+    "#d48f6a",
+    "#a8c4d9",
+    "#c7a6a0",
+    "#9ebf6f",
+    "#d0b28a",
+    "#8aa7bf"
+  ],
+  "sea": "#000000",
+  "elevation": "elevation.png",
+  "province_map": "provinces.png",
+  "rivers": []
+}

@@ -160,7 +160,10 @@ struct MapDef {
     std::vector<float> elevation;   // (width + 1) * (height + 1) vertex heights, 0..1
     std::vector<int> province_cells;  // width * height; -1 = sea
     std::vector<RiverDef> rivers;
-    std::string hash;               // content hash for save identity
+    std::vector<std::array<unsigned char, 3>> palette;
+    std::array<unsigned char, 3> sea{0, 0, 0};
+    std::string hash;               // strong content hash for save identity
+    std::string legacy_hash;        // v1.40.0 hash, accepted for old saves
 };
 
 struct ScenarioDef {

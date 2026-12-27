@@ -1128,6 +1128,19 @@ int main() {
         World wrong_map;
         CHECK(!deserialize_world(swapped, wrong_map, small_error, &small));
         CHECK(small_error.find("Save was made for map") != std::string::npos);
+        // A save written by v1.40.0 carries the older weak map hash; it must
+        // still load under the same map while new saves use the strong hash.
+        {
+            std::string legacy = small_save;
+            const std::size_t at = legacy.find("map small_map 25 19 9 ");
+            if (at != std::string::npos) {
+                const std::size_t end = legacy.find('\n', at);
+                legacy.replace(at, end - at, "map small_map 25 19 9 " + small.map.legacy_hash);
+            }
+            World legacy_loaded;
+            CHECK(deserialize_world(legacy, legacy_loaded, small_error, &small));
+            CHECK(legacy_loaded.map_w == 25 && legacy_loaded.provinces.size() == 9);
+        }
         // An old save without the map line still loads under the active map.
         std::string no_map_line = small_save;
         const std::size_t map_line = no_map_line.find("map small_map ");
@@ -1138,6 +1151,125 @@ int main() {
         World old_small;
         CHECK(deserialize_world(no_map_line, old_small, small_error, &small));
         CHECK(old_small.map_w == 25 && old_small.provinces.size() == 9);
+        // v1.40.1 review regressions: province bounds are dynamic (>=12 map and
+        // a power owning 13 provinces work; a capital outside a 9-province map
+        // is rejected before it can index out of bounds).
+        {
+            const std::string large_path = std::string(ITALIAN_WARS_SOURCE_DIR) + "/tests/data/large_test.json";
+            ScenarioDef large;
+            std::string large_error;
+            CHECK(load_scenario_file(large_path, large, large_error));
+            CHECK(large.map.width == 14 && large.map.province_ids.size() == 14);
+            CHECK(large.powers.size() == 2);
+            CHECK(large.powers[0].starting_provinces == 13);
+            CHECK(large.powers[1].capital_province == 13);
+            World large_world = make_world(0, large);
+            CHECK(large_world.provinces.size() == 14);
+            CHECK(large_world.provinces[13].owner == 1);
+            int red_count = 0;
+            for (const Province& province : large_world.provinces) {
+                if (province.owner == 0) ++red_count;
+            }
+            CHECK(red_count == 13);
+            const std::string large_save = serialize_world(large_world);
+            CHECK(large_save.find("map large_map 14 6 14 ") != std::string::npos);
+            World large_loaded;
+            CHECK(deserialize_world(large_save, large_loaded, large_error, &large));
+            CHECK(large_loaded.provinces.size() == 14 && large_loaded.factions[1].capital_province == 13);
+        }
+        {
+            const std::filesystem::path bad_cap =
+                std::filesystem::temp_directory_path() / "italian_wars_bad_capital.json";
+            std::ifstream input(small_path);
+            std::ostringstream buffer;
+            buffer << input.rdbuf();
+            std::string text = buffer.str();
+            const std::string map_needle = "\"map\": \"small_map\"";
+            const std::size_t map_at = text.find(map_needle);
+            CHECK(map_at != std::string::npos);
+            if (map_at != std::string::npos) {
+                text.replace(map_at, map_needle.size(),
+                             "\"map\": \"" + std::string(ITALIAN_WARS_SOURCE_DIR) + "/tests/data/small_map\"");
+            }
+            const std::string needle = "\"capital_province\": 0";
+            const std::size_t at = text.find(needle);
+            CHECK(at != std::string::npos);
+            if (at != std::string::npos) {
+                text.replace(at, needle.size(), "\"capital_province\": 9");
+            }
+            std::ofstream output(bad_cap);
+            output << text;
+            ScenarioDef bad;
+            CHECK(!load_scenario_file(bad_cap.string(), bad, small_error));
+            CHECK(small_error.find("capital_province must be 0-8") != std::string::npos);
+            std::error_code remove_error;
+            std::filesystem::remove(bad_cap, remove_error);
+        }
+        // Map id must be a safe identifier; the map hash covers province ids.
+        {
+            const std::filesystem::path map_copy =
+                std::filesystem::temp_directory_path() / "italian_wars_map_copy";
+            std::error_code ec;
+            std::filesystem::remove_all(map_copy, ec);
+            std::filesystem::create_directories(map_copy, ec);
+            for (const char* name : {"map.json", "elevation.png", "provinces.png"}) {
+                std::filesystem::copy_file(std::filesystem::path(ITALIAN_WARS_SOURCE_DIR) / "tests" / "data" / "small_map" / name,
+                                           map_copy / name, std::filesystem::copy_options::overwrite_existing, ec);
+            }
+            MapDef original;
+            CHECK(load_map_def(map_copy.string(), "", original, small_error));
+            std::string map_text;
+            {
+                std::ifstream map_input(map_copy / "map.json");
+                std::ostringstream map_buffer;
+                map_buffer << map_input.rdbuf();
+                map_text = map_buffer.str();
+            }
+            std::string bad_text = map_text;
+            const std::string id_needle = "\"id\": \"small_map\"";
+            const std::size_t id_at = bad_text.find(id_needle);
+            CHECK(id_at != std::string::npos);
+            if (id_at != std::string::npos) {
+                bad_text.replace(id_at, id_needle.size(), "\"id\": \"bad id\"");
+            }
+            std::ofstream(map_copy / "map.json") << bad_text;
+            MapDef bad_id;
+            CHECK(!load_map_def(map_copy.string(), "", bad_id, small_error));
+            CHECK(small_error.find("id may contain only") != std::string::npos);
+            std::string renamed_text = map_text;
+            const std::string province_needle = "\"p0\"";
+            const std::size_t p_at = renamed_text.find(province_needle);
+            CHECK(p_at != std::string::npos);
+            if (p_at != std::string::npos) {
+                renamed_text.replace(p_at, province_needle.size(), "\"renamed_p0\"");
+            }
+            std::ofstream(map_copy / "map.json") << renamed_text;
+            MapDef renamed;
+            CHECK(load_map_def(map_copy.string(), "", renamed, small_error));
+            CHECK(renamed.hash != original.hash);
+            std::filesystem::remove_all(map_copy, ec);
+        }
+        // A patch-supplied map reference resolves relative to the patch file.
+        {
+            const std::filesystem::path patch_dir =
+                std::filesystem::temp_directory_path() / "italian_wars_patch_map_mod";
+            std::error_code ec;
+            std::filesystem::remove_all(patch_dir, ec);
+            std::filesystem::create_directories(patch_dir / "maps" / "small_map", ec);
+            for (const char* name : {"map.json", "elevation.png", "provinces.png"}) {
+                std::filesystem::copy_file(std::filesystem::path(ITALIAN_WARS_SOURCE_DIR) / "tests" / "data" / "small_map" / name,
+                                           patch_dir / "maps" / "small_map" / name,
+                                           std::filesystem::copy_options::overwrite_existing, ec);
+            }
+            const std::filesystem::path patch_file = patch_dir / "map_patch.json";
+            std::ofstream(patch_file) << R"JSON({"map": "maps/small_map"})JSON";
+            ScenarioDef patched_small;
+            CHECK(load_scenario_with_patches(small_path, {patch_file.string()}, patched_small, small_error));
+            CHECK(patched_small.map.id == "small_map");
+            CHECK(patched_small.map.province_ids.size() == 9);
+            std::filesystem::remove_all(patch_dir, ec);
+        }
+
         // A missing map file is a clear load error, not a crash or an empty map.
         {
             const std::filesystem::path bad_scenario =

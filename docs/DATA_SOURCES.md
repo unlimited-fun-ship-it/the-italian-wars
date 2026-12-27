@@ -39,11 +39,11 @@ These are **historical public-domain artworks**, cropped and (for the engravings
 
 `assets/data/maps/italy_1508/` is produced by the generator and contains:
 
-- `map.json` — id, 160×160 width/height, ordered twelve `province_ids`, palette (`#RRGGBB` per province), sea colour, elevation/province PNG paths and the nine stylised rivers.
+- `map.json` — id, 160×160 width/height, ordered twelve `province_ids`, palette (`#RRGGBB` per province), sea colour, elevation/province PNG paths and the nine stylised rivers with their full final points. v1.40.1 validates the id (1–64 letters/digits/`_-.`) and hashes the map strongly (see [MAP_DATA.md](MAP_DATA.md)).
 - `elevation.png` — 161×161 grayscale vertex heights (0–255, scaled to 0..1).
 - `provinces.png` — 160×160 cells: sea colour or a province's palette colour.
 
-Scenario `provinces` carry the settlement/seed/owner records and must match the map's `province_ids` in order/count; the seeds remain the same cells. Runtime reads these data files; the game does not need network access or Natural Earth at build or run time except for CMake fetching raylib. The map loader uses the vendored public-domain `third_party/stb_image.h` (`STB_IMAGE_STATIC`) for PNGs and has no raylib dependency.
+Scenario `provinces` carry the settlement/seed/owner records and must match the map's `province_ids` in order/count; the seeds remain the same cells. Runtime reads these data files (no `src/italy_map.hpp` or `src/rivers.hpp` remains); the game does not need network access or Natural Earth at build or run time except for CMake fetching raylib. The map loader uses the vendored public-domain `third_party/stb_image.h` (`STB_IMAGE_STATIC`) for PNGs and has no raylib dependency.
 
 ## Development tools for regenerating the map
 
@@ -53,7 +53,7 @@ Scenario `provinces` carry the settlement/seed/owner records and must match the 
 - SciPy — BSD-3-Clause.
 - Shapely — BSD-3-Clause.
 
-These are development-only tools; they are not shipped, linked into the game, or required to build it. The generated header is derived from public-domain Natural Earth data and original generation code.
+These are development-only tools; they are not shipped, linked into the game, or required to build it. The generated map data files are derived from public-domain Natural Earth data and original generation code.
 
 ## Map generation dependencies vs. game dependencies
 

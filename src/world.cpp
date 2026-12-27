@@ -3415,7 +3415,8 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
         if (save_map_id != active_scenario.map.id || save_map_w != active_scenario.map.width ||
             save_map_h != active_scenario.map.height ||
             save_map_count != static_cast<int>(active_scenario.provinces.size()) ||
-            (!active_scenario.map.hash.empty() && save_map_hash != active_scenario.map.hash)) {
+            (!active_scenario.map.hash.empty() && save_map_hash != active_scenario.map.hash &&
+             save_map_hash != active_scenario.map.legacy_hash)) {
             error = "Save was made for map '" + save_map_id + "' (" + std::to_string(save_map_w) + "x" +
                     std::to_string(save_map_h) + ", " + std::to_string(save_map_count) + " provinces), but the active map is '" +
                     active_scenario.map.id + "' (" + std::to_string(active_scenario.map.width) + "x" +

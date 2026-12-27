@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -1020,7 +1021,57 @@ bool parse_map_color(const std::string& text, int& r, int& g, int& b) {
     return true;
 }
 
+std::string map_hash_hex(std::uint64_t hash) {
+    char buffer[24];
+    std::snprintf(buffer, sizeof(buffer), "%016llx", static_cast<unsigned long long>(hash));
+    return buffer;
+}
+
 std::string map_hash(const MapDef& map) {
+    std::uint64_t hash = 1469598103934665603ull;
+    auto mix = [&hash](unsigned char value) {
+        hash ^= value;
+        hash *= 1099511628211ull;
+    };
+    auto mix32 = [&mix](std::uint32_t value) {
+        for (int shift = 0; shift < 32; shift += 8) {
+            mix(static_cast<unsigned char>((value >> shift) & 0xff));
+        }
+    };
+    mix32(static_cast<std::uint32_t>(map.width));
+    mix32(static_cast<std::uint32_t>(map.height));
+    for (const std::string& id : map.province_ids) {
+        mix32(static_cast<std::uint32_t>(id.size()));
+        for (unsigned char c : id) mix(c);
+    }
+    for (const auto& colour : map.palette) {
+        mix(colour[0]); mix(colour[1]); mix(colour[2]);
+    }
+    for (int i = 0; i < 3; ++i) mix(map.sea[static_cast<std::size_t>(i)]);
+    for (const RiverDef& river : map.rivers) {
+        mix32(static_cast<std::uint32_t>(river.name.size()));
+        for (unsigned char c : river.name) mix(c);
+        mix32(static_cast<std::uint32_t>(river.points.size()));
+        for (const auto& point : river.points) {
+            std::uint32_t x = 0;
+            std::uint32_t y = 0;
+            std::memcpy(&x, &point.first, sizeof(x));
+            std::memcpy(&y, &point.second, sizeof(y));
+            mix32(x); mix32(y);
+        }
+    }
+    for (float height : map.elevation) {
+        mix(static_cast<unsigned char>(std::clamp(static_cast<int>(std::lround(height * 255.0f)), 0, 255)));
+    }
+    for (int cell : map.province_cells) {
+        mix32(static_cast<std::uint32_t>(cell + 1));
+    }
+    return map_hash_hex(hash);
+}
+
+// The v1.40.0 save hash was weaker (quantized cells, no ids/palette/rivers).
+// Keep it only so saves written by that release still load under the same map.
+std::string legacy_map_hash(const MapDef& map) {
     std::uint64_t hash = 1469598103934665603ull;
     auto mix = [&hash](unsigned char value) {
         hash ^= value;
@@ -1033,12 +1084,8 @@ std::string map_hash(const MapDef& map) {
     for (float height : map.elevation) {
         mix(static_cast<unsigned char>(std::clamp(static_cast<int>(std::lround(height * 255.0f)), 0, 255)));
     }
-    for (int cell : map.province_cells) {
-        mix(static_cast<unsigned char>(cell + 1));
-    }
-    char buffer[24];
-    std::snprintf(buffer, sizeof(buffer), "%016llx", static_cast<unsigned long long>(hash));
-    return buffer;
+    for (int cell : map.province_cells) mix(static_cast<unsigned char>(cell + 1));
+    return map_hash_hex(hash);
 }
 
 bool find_map_json(const std::string& reference, const std::string& base_dir, std::filesystem::path& out,
@@ -1056,6 +1103,8 @@ bool find_map_json(const std::string& reference, const std::string& base_dir, st
             }
         }
         candidates.push_back(fs::current_path() / "assets" / "data" / ref);
+        candidates.push_back(fs::current_path() / ".." / "assets" / "data" / ref);
+        candidates.push_back(fs::current_path() / ".." / ".." / "assets" / "data" / ref);
         candidates.push_back(fs::current_path() / ref);
         candidates.push_back(fs::current_path() / "assets" / ref);
     }
@@ -1126,6 +1175,17 @@ bool load_map_def(const std::string& reference, const std::string& base_dir, Map
         error = "Map '" + map_file.string() + "' must have a positive width and height";
         return false;
     }
+    if (map.id.empty() || map.id.size() > 64) {
+        error = "Map '" + map_file.string() + "': id must be 1-64 characters";
+        return false;
+    }
+    for (unsigned char c : map.id) {
+        if (!(c == '_' || c == '-' || c == '.' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+              (c >= 'A' && c <= 'Z'))) {
+            error = "Map '" + map_file.string() + "': id may contain only letters, digits, '_', '-' or '.'";
+            return false;
+        }
+    }
     if (!root.contains("province_ids") || !root["province_ids"].is_array() || root["province_ids"].empty()) {
         error = "Map '" + map_file.string() + "' needs a non-empty province_ids array";
         return false;
@@ -1155,7 +1215,8 @@ bool load_map_def(const std::string& reference, const std::string& base_dir, Map
         error = "Map '" + map_file.string() + "': sea must be a #RRGGBB colour";
         return false;
     }
-    std::vector<std::array<unsigned char, 3>> palette;
+    map.sea = {static_cast<unsigned char>(sea_r), static_cast<unsigned char>(sea_g), static_cast<unsigned char>(sea_b)};
+    std::vector<std::array<unsigned char, 3>>& palette = map.palette;
     for (std::size_t i = 0; i < root["palette"].size(); ++i) {
         if (!root["palette"][i].is_string()) {
             error = "Map '" + map_file.string() + "': palette entries must be #RRGGBB strings";
@@ -1273,6 +1334,7 @@ bool load_map_def(const std::string& reference, const std::string& base_dir, Map
         }
     }
     map.hash = map_hash(map);
+    map.legacy_hash = legacy_map_hash(map);
     out = std::move(map);
     return true;
 }
@@ -1289,6 +1351,7 @@ bool load_scenario_with_patches(const std::string& path, const std::vector<std::
     static const char* allowed_keys[] = {"id", "title", "year", "season", "starting_treasury", "powers", "provinces",
                                           "building_types", "companies", "characters", "traits", "ancillaries",
                                           "trait_rules", "name_pools", "map"};
+    std::string map_patch_dir;
     for (const std::string& patch_path : patch_paths) {
         nlohmann::json patch;
         if (!read_scenario_json(patch_path, patch, error)) {
@@ -1307,6 +1370,9 @@ bool load_scenario_with_patches(const std::string& path, const std::vector<std::
                 error = "Patch " + patch_path + ": unknown top-level key '" + entry.key() + "'";
                 return false;
             }
+        }
+        if (patch.contains("map") && patch["map"].is_string()) {
+            map_patch_dir = std::filesystem::path(patch_path).parent_path().string();
         }
         for (const auto& entry : patch.items()) {
             const std::string& key = entry.key();
@@ -1393,6 +1459,12 @@ bool load_scenario_with_patches(const std::string& path, const std::vector<std::
             } else {
                 merge_patch_value(root[key], entry.value());
             }
+        }
+    }
+    if (!map_patch_dir.empty() && root.contains("map") && root["map"].is_string()) {
+        const std::filesystem::path ref = root["map"].get<std::string>();
+        if (ref.is_relative()) {
+            root["map"] = (std::filesystem::path(map_patch_dir) / ref).lexically_normal().string();
         }
     }
     return parse_scenario_json(root, out, error, std::filesystem::path(path).parent_path().string());
@@ -1503,8 +1575,8 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
                 return false;
             }
         }
-        if (power.capital_province < 0 || power.capital_province >= 12) {
-            error = pwhere + ": capital_province must be 0-11";
+        if (power.capital_province < 0 || power.capital_province >= province_count) {
+            error = pwhere + ": capital_province must be 0-" + std::to_string(province_count - 1);
             return false;
         }
         if (capital_used[static_cast<std::size_t>(power.capital_province)]) {
@@ -1516,8 +1588,8 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
             error = pwhere + ": starting_strength must be 1-14";
             return false;
         }
-        if (power.starting_provinces < 1 || power.starting_provinces > 12) {
-            error = pwhere + ": starting_provinces must be 1-12";
+        if (power.starting_provinces < 1 || power.starting_provinces > province_count) {
+            error = pwhere + ": starting_provinces must be 1-" + std::to_string(province_count);
             return false;
         }
         if (!node.contains("color") || !node["color"].is_array() || node["color"].size() != 3) {
@@ -1559,9 +1631,8 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
         scenario.powers.push_back(std::move(power));
     }
 
-    // Phase 2A: provinces. Index = map province id; owner_id resolves to a
-    // power index. Province count, seed positions and the map cell ownership
-    // grid are still fixed by the generated map (12 provinces, 160x160 cells).
+    // Provinces. Index = map province id; owner_id resolves to a power index.
+    // Count, seed bounds and the map cell grid come from the map data files.
     if (!root.contains("provinces") || !root["provinces"].is_array()) {
         error = "scenario: missing or non-array field 'provinces'";
         return false;

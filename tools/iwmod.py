@@ -904,6 +904,10 @@ def validate_scenario(path: Path) -> dict:
                 map_data = json.loads(map_file.read_text(encoding="utf-8"))
                 map_ids = [str(x) for x in map_data.get("province_ids", [])]
                 map_dims = (int(map_data.get("width", 0)), int(map_data.get("height", 0)))
+                map_id = map_data.get("id", "")
+                if (not isinstance(map_id, str) or not 1 <= len(map_id) <= 64 or
+                        any(not (ch.isascii() and (ch.isalnum() or ch in "_-.")) for ch in map_id)):
+                    errors.append(f"map {map_ref!r}: id must be 1-64 characters of letters, digits, '_', '-' or '.'")
                 if not map_ids:
                     errors.append(f"map {map_ref!r}: province_ids must be non-empty")
                 if map_dims[0] < 1 or map_dims[1] < 1:
