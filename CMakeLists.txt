@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(italian-wars VERSION 1.40.1 LANGUAGES CXX)
+project(italian-wars VERSION 1.40.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

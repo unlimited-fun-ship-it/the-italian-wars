@@ -1171,9 +1171,21 @@ bool load_map_def(const std::string& reference, const std::string& base_dir, Map
         error = "Map '" + map_file.string() + "' has an invalid header: " + exc.what();
         return false;
     }
-    if (map.width < 1 || map.height < 1 || map.width > 100000 || map.height > 100000) {
+    if (map.width < 1 || map.height < 1) {
         error = "Map '" + map_file.string() + "' must have a positive width and height";
         return false;
+    }
+    // No arbitrary dimension cap: only guard address-space overflow. Real
+    // limits are memory and PNG/stb's own image dimension limits.
+    {
+        const std::size_t w = static_cast<std::size_t>(map.width);
+        const std::size_t h = static_cast<std::size_t>(map.height);
+        if (w > std::numeric_limits<std::size_t>::max() / h ||
+            (w + 1) > std::numeric_limits<std::size_t>::max() / (h + 1) ||
+            w * h > std::numeric_limits<std::size_t>::max() / 3u) {
+            error = "Map '" + map_file.string() + "' dimensions are too large for this build's address space";
+            return false;
+        }
     }
     if (map.id.empty() || map.id.size() > 64) {
         error = "Map '" + map_file.string() + "': id must be 1-64 characters";
