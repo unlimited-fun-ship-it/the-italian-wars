@@ -172,7 +172,7 @@ Phases can overlap (e.g. feature depth while tools mature), but the dependency o
 | Index | Section |
 |---|---|
 | Quality bars | [1](#1-purpose-and-quality-bars) |
-| Current-state matrix | [2](#2-current-state-v1350) |
+| Current-state matrix | [2](#2-current-state-v1360) |
 | Data domains and migration order | [4](#4-the-data-driven-migration) |
 | Phase plan and gates | [6](#6-phase-plan-and-acceptance-gates) |
 | Risks and mitigations | [8](#8-risks-and-mitigations) |
