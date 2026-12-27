@@ -85,10 +85,35 @@ struct BuildingDef {
     int recruitment_discount_per_level = 0;
 };
 
+// Data-driven traits and ancillaries: name, optional description and the
+// command/morale effects applied by character_bonus. New entries need only
+// scenario JSON; the engine looks effects up by name.
+struct TraitDef {
+    std::string name;
+    std::string description;
+    int command = 0;
+    int morale = 0;
+};
+
+struct AncillaryDef {
+    std::string name;
+    std::string description;
+    int command = 0;
+    int morale = 0;
+};
+
+// Automatic starting-trait rule for one base Command value (1-5): used for
+// characters without explicit traits and for Captains/births.
+struct TraitRule {
+    int command = 1;
+    std::vector<std::string> traits;
+    std::vector<std::string> ancillaries;
+};
+
 // Phase 2C: initial characters. The index is the runtime Character id; links
-// are indexes into this array. Traits/ancillaries are still derived at seed
-// time from command, as before. A scenario without a characters array keeps
-// using the built-in family templates.
+// are indexes into this array. Traits/ancillaries can be given explicitly;
+// otherwise the scenario trait_rules supply them. A scenario without a
+// characters array keeps using the built-in family templates.
 struct CharacterDef {
     std::string name;
     std::string faction_id;
@@ -101,6 +126,10 @@ struct CharacterDef {
     int mother = -1;
     int spouse = -1;
     std::vector<int> children;
+    std::vector<std::string> traits;
+    std::vector<std::string> ancillaries;
+    bool has_traits = false;
+    bool has_ancillaries = false;
 };
 
 struct ScenarioDef {
@@ -115,6 +144,17 @@ struct ScenarioDef {
     std::array<BuildingDef, 3> building_types{};
     std::vector<CharacterDef> characters;
     std::array<CompanyDef, 4> companies{};
+    // v1.29: data-driven character content. Empty vectors in a programmatic
+    // ScenarioDef fall back to the built-in defaults in make_world.
+    std::vector<TraitDef> traits;
+    std::vector<AncillaryDef> ancillaries;
+    std::vector<TraitRule> trait_rules;
+    std::vector<std::string> male_names;
+    std::vector<std::string> female_names;
+    // Presence flags: an explicit empty traits/ancillaries array means "none",
+    // while an absent section falls back to the built-in definitions.
+    bool traits_supplied = false;
+    bool ancillaries_supplied = false;
 };
 
 constexpr int kScenarioPowerCount = 4;
@@ -124,6 +164,12 @@ constexpr int kScenarioCompanyCount = 4;
 
 // Built-in/base company definitions (also the fallback for old scenario files).
 std::array<CompanyDef, 4> default_company_defs();
+// Built-in fallbacks for scenarios without trait/ancillary/name-pool sections.
+std::vector<TraitDef> default_trait_defs();
+std::vector<AncillaryDef> default_ancillary_defs();
+std::vector<TraitRule> default_trait_rules();
+std::vector<std::string> default_male_names();
+std::vector<std::string> default_female_names();
 
 // Phase 3A: a data-only mod pack. A mod is a directory with mod.json and
 // data/scenario.json. The manifest's assets/scripts are accepted but not

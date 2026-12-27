@@ -1567,7 +1567,7 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
                   is_selected ? kSepiaGold : kSepiaDim, 0.2f);
         if (army != nullptr) {
             const std::string general_line = "General: " + army->general + "  -  Command " +
-                                             std::to_string(effective_command(*army));
+                                             std::to_string(effective_command(world, *army));
             draw_text(g_fonts.sans, general_line, Vector2{x, ui.province_panel.y + 152.0f}, 14.5f, kSepiaGold, 0.2f);
             const std::string traits = army->traits.empty() ? "none" : join_names(army->traits, ", ");
             const std::string ancillaries = army->ancillaries.empty() ? "none" : join_names(army->ancillaries, ", ");
@@ -1909,7 +1909,7 @@ void run_army_roster_overlay(const World& world, int army_index) {
                                                           left_rect.width - 32.0f, 0.2f, 9.5f);
             draw_text(g_fonts.serif, general->name, Vector2{left_rect.x + 16.0f, left_rect.y + 24.0f + portrait_h},
                       general_name_size, kSepiaInk, 0.2f);
-            draw_text(g_fonts.sans_bold, "General  -  Command " + std::to_string(effective_command(army)),
+            draw_text(g_fonts.sans_bold, "General  -  Command " + std::to_string(effective_command(world, army)),
                       Vector2{left_rect.x + 16.0f, left_rect.y + 44.0f + portrait_h},
                       left_rect.width < 270.0f ? 12.5f : 14.5f, kSepiaGold, 0.3f);
         } else {
@@ -2789,11 +2789,11 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     setup.company_defs = world.company_defs;
     setup.attacker_strength = army.strength;
     setup.defender_strength = defense_strength_at_tile(world, target_province, target_tile_x, target_tile_z);
-    setup.attacker_command = effective_command(army);
-    setup.defender_command = defender_army >= 0 ? effective_command(world.armies[static_cast<std::size_t>(defender_army)]) : 0;
-    setup.attacker_morale_bonus = battle_morale_bonus(army);
+    setup.attacker_command = effective_command(world, army);
+    setup.defender_command = defender_army >= 0 ? effective_command(world, world.armies[static_cast<std::size_t>(defender_army)]) : 0;
+    setup.attacker_morale_bonus = battle_morale_bonus(world, army);
     setup.defender_morale_bonus = defender_army >= 0
-        ? battle_morale_bonus(world.armies[static_cast<std::size_t>(defender_army)]) : 0;
+        ? battle_morale_bonus(world, world.armies[static_cast<std::size_t>(defender_army)]) : 0;
     setup.defender_site_morale_bonus = river_morale_bonus(world, target_province);
     setup.attacker_companies = army.companies;
     setup.site_elevation = campaign_battle_site_tile(world, target_tile_x, target_tile_z);
@@ -2859,10 +2859,10 @@ PlayerBattleResult fight_player_field_battle(World& world, int army_index, int d
     setup.company_defs = world.company_defs;
     setup.attacker_strength = army.strength;
     setup.defender_strength = enemy.strength;
-    setup.attacker_command = effective_command(army);
-    setup.defender_command = effective_command(enemy);
-    setup.attacker_morale_bonus = battle_morale_bonus(army);
-    setup.defender_morale_bonus = battle_morale_bonus(enemy);
+    setup.attacker_command = effective_command(world, army);
+    setup.defender_command = effective_command(world, enemy);
+    setup.attacker_morale_bonus = battle_morale_bonus(world, army);
+    setup.defender_morale_bonus = battle_morale_bonus(world, enemy);
     setup.attacker_companies = army.companies;
     setup.defender_companies = enemy.companies;
     setup.site_elevation = campaign_battle_site_tile(world, tile_x, tile_z);
@@ -2933,10 +2933,10 @@ PlayerBattleResult fight_defense_battle(World& world, int attacker_index, int ta
     }
     setup.defender_strength = enemy.strength;
     setup.defender_companies = enemy.companies;
-    setup.attacker_command = defender != nullptr ? effective_command(*defender) : 0;
-    setup.defender_command = effective_command(enemy);
-    setup.attacker_morale_bonus = defender != nullptr ? battle_morale_bonus(*defender) : 0;
-    setup.defender_morale_bonus = battle_morale_bonus(enemy);
+    setup.attacker_command = defender != nullptr ? effective_command(world, *defender) : 0;
+    setup.defender_command = effective_command(world, enemy);
+    setup.attacker_morale_bonus = defender != nullptr ? battle_morale_bonus(world, *defender) : 0;
+    setup.defender_morale_bonus = battle_morale_bonus(world, enemy);
     setup.attacker_site_morale_bonus = river_morale_bonus(world, target_province);
     setup.site_elevation = campaign_battle_site_tile(world, tile_x, tile_z);
     setup.site_river = !province.river.empty();
@@ -2987,8 +2987,8 @@ PlayerBattleResult fight_field_defense_battle(World& world, int attacker_index, 
     setup.company_defs = world.company_defs;
     setup.attacker_strength = defender.strength;
     setup.attacker_companies = defender.companies;
-    setup.attacker_command = effective_command(defender);
-    setup.attacker_morale_bonus = battle_morale_bonus(defender);
+    setup.attacker_command = effective_command(world, defender);
+    setup.attacker_morale_bonus = battle_morale_bonus(world, defender);
     setup.attacker_site_morale_bonus = river_morale_bonus(world, province_id);
     const std::array<int, 4> river_companies =
         default_composition(river_defence_bonus(world, province_id), world.company_defs);
@@ -2997,8 +2997,8 @@ PlayerBattleResult fight_field_defense_battle(World& world, int attacker_index, 
     }
     setup.defender_strength = enemy.strength;
     setup.defender_companies = enemy.companies;
-    setup.defender_command = effective_command(enemy);
-    setup.defender_morale_bonus = battle_morale_bonus(enemy);
+    setup.defender_command = effective_command(world, enemy);
+    setup.defender_morale_bonus = battle_morale_bonus(world, enemy);
     setup.site_elevation = campaign_battle_site_tile(world, tile_x, tile_z);
     setup.site_river = !province.river.empty();
     setup.seed = static_cast<std::uint32_t>(world.year * 131 + world.turn * 17 + world.season * 31 +
@@ -3080,9 +3080,9 @@ bool run_defense_prompt(const World& world, const PendingDefense& pending, bool&
         draw_text_centered(g_fonts.sans, armies_line, static_cast<float>(width) * 0.5f, panel.y + 124.0f, 18.0f,
                            kSand, 0.3f);
         const std::string defender_general = defender != nullptr
-            ? defender->general + " (Command " + std::to_string(effective_command(*defender)) + ")"
+            ? defender->general + " (Command " + std::to_string(effective_command(world, *defender)) + ")"
             : std::string("no commander (Command 0)");
-        const std::string generals_line = enemy.general + " (Command " + std::to_string(effective_command(enemy)) +
+        const std::string generals_line = enemy.general + " (Command " + std::to_string(effective_command(world, enemy)) +
                                           ")   attacks   " + defender_general;
         draw_text_centered(g_fonts.sans, generals_line, static_cast<float>(width) * 0.5f, panel.y + 148.0f,
                            fit_text_size(g_fonts.sans, generals_line, 15.0f, panel.width - 260.0f, 0.3f, 10.0f),
@@ -3220,10 +3220,10 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
     draw_text_centered(g_fonts.sans, armies_line, static_cast<float>(width) * 0.5f, panel.y + 124.0f, 18.0f, kSand, 0.3f);
     const std::string defender_general = defender_army >= 0
         ? world.armies[static_cast<std::size_t>(defender_army)].general + " (Command " +
-              std::to_string(effective_command(world.armies[static_cast<std::size_t>(defender_army)])) + ")"
+              std::to_string(effective_command(world, world.armies[static_cast<std::size_t>(defender_army)])) + ")"
         : std::string("no commander (Command 0)");
     const std::string generals_line = "General " + army.general + " (Command " +
-                                      std::to_string(effective_command(army)) + ")   vs   " + defender_general;
+                                      std::to_string(effective_command(world, army)) + ")   vs   " + defender_general;
     draw_text_centered(g_fonts.sans, generals_line, static_cast<float>(width) * 0.5f, panel.y + 148.0f,
                        fit_text_size(g_fonts.sans, generals_line, 15.0f, panel.width - 260.0f, 0.3f, 10.0f),
                        kAmber, 0.3f);

@@ -980,6 +980,76 @@ def validate_scenario(path: Path) -> dict:
             value = building.get(key)
             if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 100:
                 errors.append(f"{where}.{key} must be an integer 0-100")
+    trait_names: set[str] = set()
+    ancillary_names: set[str] = set()
+
+    def validate_effects(key: str, names: set[str]) -> None:
+        entries = data.get(key)
+        if entries is None:
+            warnings.append(f"{key} is absent; the built-in character effects will be used")
+            return
+        if not isinstance(entries, list):
+            errors.append(f"{key} must be an array")
+            return
+        for index, entry in enumerate(entries):
+            where = f"{key}[{index}]"
+            if not isinstance(entry, dict):
+                errors.append(f"{where} must be an object")
+                continue
+            name = entry.get("name")
+            if not isinstance(name, str) or not name.strip() or len(name) > 64:
+                errors.append(f"{where}.name must be a non-empty string of at most 64 characters")
+            elif name in names:
+                errors.append(f"{where}.name duplicates {name!r}")
+            else:
+                names.add(name)
+            if "description" in entry and not isinstance(entry["description"], str):
+                errors.append(f"{where}.description must be a string")
+            for effect_key, lo, hi in (("command", -10, 10), ("morale", -20, 20)):
+                if effect_key in entry:
+                    value = entry[effect_key]
+                    if not isinstance(value, int) or isinstance(value, bool) or not lo <= value <= hi:
+                        errors.append(f"{where}.{effect_key} must be an integer {lo}-{hi}")
+
+    validate_effects("traits", trait_names)
+    validate_effects("ancillaries", ancillary_names)
+    pools = data.get("name_pools")
+    if pools is not None:
+        if not isinstance(pools, dict):
+            errors.append("name_pools must be an object")
+        else:
+            for key in ("male", "female"):
+                values = pools.get(key)
+                if not isinstance(values, list) or not values or not all(isinstance(v, str) and v for v in values):
+                    errors.append(f"name_pools.{key} must be a non-empty array of non-empty strings")
+    rules = data.get("trait_rules")
+    if rules is not None:
+        if not isinstance(rules, list):
+            errors.append("trait_rules must be an array")
+        else:
+            seen_rule_commands: set[int] = set()
+            for index, rule in enumerate(rules):
+                where = f"trait_rules[{index}]"
+                if not isinstance(rule, dict):
+                    errors.append(f"{where} must be an object")
+                    continue
+                command = rule.get("command")
+                if not isinstance(command, int) or isinstance(command, bool) or not 1 <= command <= 5:
+                    errors.append(f"{where}.command must be an integer 1-5")
+                elif command in seen_rule_commands:
+                    errors.append(f"{where}.command duplicates {command}")
+                else:
+                    seen_rule_commands.add(command)
+                for key, known in (("traits", trait_names), ("ancillaries", ancillary_names)):
+                    values = rule.get(key)
+                    if values is None:
+                        continue
+                    if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+                        errors.append(f"{where}.{key} must be an array of strings")
+                        continue
+                    for value in values:
+                        if value not in known:
+                            errors.append(f"{where}.{key} references unknown name {value!r}")
     characters = data.get("characters")
     if characters is None:
         warnings.append("characters is absent; the built-in family templates will seed the campaign")
@@ -1012,6 +1082,16 @@ def validate_scenario(path: Path) -> dict:
             children = character.get("children")
             if not isinstance(children, list) or not all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c < len(characters) and c != index for c in children):
                 errors.append(f"{where}.children must be a list of character indexes")
+            for key, known in (("traits", trait_names), ("ancillaries", ancillary_names)):
+                if key not in character:
+                    continue
+                values = character[key]
+                if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+                    errors.append(f"{where}.{key} must be an array of strings")
+                    continue
+                for value in values:
+                    if value not in known:
+                        errors.append(f"{where}.{key} references unknown name {value!r}")
     companies = data.get("companies")
     if companies is None:
         warnings.append("companies is absent; the built-in base company stats will be used")

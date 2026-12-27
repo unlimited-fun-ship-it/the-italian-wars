@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -89,6 +90,166 @@ bool read_int(const nlohmann::json& object, const char* key, int& out, std::stri
     return true;
 }
 
+template <typename Def>
+bool parse_effect_defs(const nlohmann::json& root, const char* key, std::vector<Def>& out, std::string& error) {
+    if (!root.contains(key)) {
+        return true;
+    }
+    if (!root[key].is_array()) {
+        error = std::string("scenario: field '") + key + "' must be an array";
+        return false;
+    }
+    out.clear();
+    std::set<std::string> seen;
+    const std::string list_where = key;
+    for (std::size_t i = 0; i < root[key].size(); ++i) {
+        const nlohmann::json& node = root[key][i];
+        const std::string where = list_where + "[" + std::to_string(i) + "]";
+        if (!node.is_object()) {
+            error = where + ": must be an object";
+            return false;
+        }
+        Def definition;
+        if (!read_string(node, "name", definition.name, error, where)) {
+            return false;
+        }
+        if (definition.name.size() > 64) {
+            error = where + ": name must be at most 64 characters";
+            return false;
+        }
+        if (!seen.insert(definition.name).second) {
+            error = where + ": duplicate " + std::string(key) + " name '" + definition.name + "'";
+            return false;
+        }
+        if (node.contains("description")) {
+            if (!node["description"].is_string()) {
+                error = where + ": description must be a string";
+                return false;
+            }
+            definition.description = node["description"].get<std::string>();
+        }
+        for (const char* effect_key : {"command", "morale"}) {
+            int* target = std::string(effect_key) == "command" ? &definition.command : &definition.morale;
+            if (node.contains(effect_key)) {
+                if (!node[effect_key].is_number_integer()) {
+                    error = where + ": " + effect_key + " must be an integer";
+                    return false;
+                }
+                *target = node[effect_key].get<int>();
+            }
+        }
+        if (definition.command < -10 || definition.command > 10) {
+            error = where + ": command must be -10 to 10";
+            return false;
+        }
+        if (definition.morale < -20 || definition.morale > 20) {
+            error = where + ": morale must be -20 to 20";
+            return false;
+        }
+        out.push_back(std::move(definition));
+    }
+    return true;
+}
+
+bool parse_name_pools(const nlohmann::json& root, std::vector<std::string>& male, std::vector<std::string>& female,
+                      std::string& error) {
+    if (!root.contains("name_pools")) {
+        return true;
+    }
+    if (!root["name_pools"].is_object()) {
+        error = "scenario: field 'name_pools' must be an object";
+        return false;
+    }
+    const nlohmann::json& pools = root["name_pools"];
+    for (const char* key : {"male", "female"}) {
+        std::vector<std::string>* target = std::string(key) == "male" ? &male : &female;
+        if (!pools.contains(key) || !pools[key].is_array() || pools[key].empty()) {
+            error = std::string("scenario: name_pools.") + key + " must be a non-empty array of strings";
+            return false;
+        }
+        target->clear();
+        for (const nlohmann::json& value : pools[key]) {
+            if (!value.is_string() || value.get<std::string>().empty()) {
+                error = std::string("scenario: name_pools.") + key + " entries must be non-empty strings";
+                return false;
+            }
+            target->push_back(value.get<std::string>());
+        }
+    }
+    return true;
+}
+
+bool parse_trait_rules(const nlohmann::json& root, std::vector<TraitRule>& rules,
+                       const std::vector<TraitDef>& traits, const std::vector<AncillaryDef>& ancillaries,
+                       std::string& error) {
+    if (!root.contains("trait_rules")) {
+        return true;
+    }
+    if (!root["trait_rules"].is_array()) {
+        error = "scenario: field 'trait_rules' must be an array";
+        return false;
+    }
+    rules.clear();
+    std::set<int> commands;
+    auto known = [](const std::vector<TraitDef>& list, const std::string& name) {
+        for (const TraitDef& def : list) {
+            if (def.name == name) return true;
+        }
+        return false;
+    };
+    auto known_ancillary = [](const std::vector<AncillaryDef>& list, const std::string& name) {
+        for (const AncillaryDef& def : list) {
+            if (def.name == name) return true;
+        }
+        return false;
+    };
+    for (std::size_t i = 0; i < root["trait_rules"].size(); ++i) {
+        const nlohmann::json& node = root["trait_rules"][i];
+        const std::string where = "trait_rules[" + std::to_string(i) + "]";
+        if (!node.is_object()) {
+            error = where + ": must be an object";
+            return false;
+        }
+        TraitRule rule;
+        if (!read_int(node, "command", rule.command, error, where)) {
+            return false;
+        }
+        if (rule.command < 1 || rule.command > 5) {
+            error = where + ": command must be 1-5";
+            return false;
+        }
+        if (!commands.insert(rule.command).second) {
+            error = where + ": duplicate rule for command " + std::to_string(rule.command);
+            return false;
+        }
+        for (const char* key : {"traits", "ancillaries"}) {
+            const bool is_traits = std::string(key) == "traits";
+            std::vector<std::string>* target = is_traits ? &rule.traits : &rule.ancillaries;
+            if (!node.contains(key)) {
+                continue;
+            }
+            if (!node[key].is_array()) {
+                error = where + ": " + key + " must be an array";
+                return false;
+            }
+            for (const nlohmann::json& value : node[key]) {
+                if (!value.is_string()) {
+                    error = where + ": " + key + " entries must be strings";
+                    return false;
+                }
+                const std::string name = value.get<std::string>();
+                if (is_traits ? !known(traits, name) : !known_ancillary(ancillaries, name)) {
+                    error = where + ": unknown " + std::string(key) + " name '" + name + "'";
+                    return false;
+                }
+                target->push_back(name);
+            }
+        }
+        rules.push_back(std::move(rule));
+    }
+    return true;
+}
+
 std::vector<int> parse_version(const std::string& text) {
     std::vector<int> parts;
     std::string current;
@@ -145,6 +306,45 @@ std::array<CompanyDef, 4> default_company_defs() {
     set(3, "cavalry", "Cavalry", "HORSE", "Horse", 12, 0.20f, 5.2f, 2.4f, 0.0f, 0.0f, 0.0f, 81.0f, 1.55f,
         {0.72f, 1.0f, 1.35f, 1.0f});
     return companies;
+}
+
+std::vector<TraitDef> default_trait_defs() {
+    return {
+        {"Bold", "A fiery temper in the press of battle.", 0, 4},
+        {"Cautious", "Weighs the ground before committing.", 1, 0},
+        {"Drillmaster", "Keeps the companies steady under fire.", 1, 0},
+        {"Sickly", "A constitution that rarely keeps the saddle.", -1, 0},
+        {"Pious", "The soldiers trust a God-fearing captain.", 0, 2},
+    };
+}
+
+std::vector<AncillaryDef> default_ancillary_defs() {
+    return {
+        {"Warhorse", "A destrier bred for the charge.", 0, 3},
+        {"Spyglass", "Reads the field and the enemy's order.", 1, 0},
+        {"Chronicler", "Keeps a careful account of the campaign.", 1, 0},
+        {"Reliquary", "A talisman carried into the line.", 0, 2},
+    };
+}
+
+std::vector<TraitRule> default_trait_rules() {
+    return {
+        {5, {"Bold", "Drillmaster"}, {"Warhorse"}},
+        {4, {"Cautious", "Bold"}, {"Spyglass"}},
+        {3, {"Cautious", "Pious"}, {"Chronicler"}},
+        {2, {"Sickly", "Pious"}, {"Reliquary"}},
+        {1, {"Sickly"}, {"Reliquary"}},
+    };
+}
+
+std::vector<std::string> default_male_names() {
+    return {"Lorenzo", "Giovanni", "Federico", "Ludovico", "Pietro", "Alessandro",
+            "Carlo", "Francesco", "Galeazzo", "Rinaldo", "Ottaviano", "Ercole"};
+}
+
+std::vector<std::string> default_female_names() {
+    return {"Isabella", "Beatrice", "Lucrezia", "Caterina", "Bianca", "Ippolita",
+            "Costanza", "Violante", "Ginevra", "Sofonisba", "Diana", "Lavinia"};
 }
 
 std::string engine_version() {
@@ -532,6 +732,13 @@ ScenarioDef default_scenario() {
         character.children = member.children;
         scenario.characters.push_back(std::move(character));
     }
+    scenario.traits = default_trait_defs();
+    scenario.ancillaries = default_ancillary_defs();
+    scenario.trait_rules = default_trait_rules();
+    scenario.male_names = default_male_names();
+    scenario.female_names = default_female_names();
+    scenario.traits_supplied = true;
+    scenario.ancillaries_supplied = true;
     return scenario;
 }
 
@@ -850,6 +1057,24 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
         scenario.building_types[static_cast<std::size_t>(i)] = building;
     }
 
+    // v1.29: optional character-content sections. Absent traits/ancillaries
+    // fall back to the built-in sets; when either is supplied the scenario owns
+    // the automatic trait rules too (an absent trait_rules array means none).
+    scenario.traits = default_trait_defs();
+    scenario.ancillaries = default_ancillary_defs();
+    scenario.traits_supplied = root.contains("traits");
+    scenario.ancillaries_supplied = root.contains("ancillaries");
+    scenario.trait_rules = (!root.contains("traits") && !root.contains("ancillaries"))
+                               ? default_trait_rules() : std::vector<TraitRule>{};
+    scenario.male_names = default_male_names();
+    scenario.female_names = default_female_names();
+    if (!parse_effect_defs(root, "traits", scenario.traits, error) ||
+        !parse_effect_defs(root, "ancillaries", scenario.ancillaries, error) ||
+        !parse_name_pools(root, scenario.male_names, scenario.female_names, error) ||
+        !parse_trait_rules(root, scenario.trait_rules, scenario.traits, scenario.ancillaries, error)) {
+        return false;
+    }
+
     // Phase 2C: optional initial characters. Absent means the built-in family
     // templates (compatibility with pre-2C scenario files).
     if (!root.contains("characters")) {
@@ -929,6 +1154,44 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
                     return false;
                 }
                 character.children.push_back(child_id);
+            }
+            for (const char* key : {"traits", "ancillaries"}) {
+                if (!node.contains(key)) {
+                    continue;
+                }
+                if (!node[key].is_array()) {
+                    error = cwhere + ": " + key + " must be an array";
+                    return false;
+                }
+                const bool is_traits = std::string(key) == "traits";
+                std::vector<std::string>* target = is_traits ? &character.traits : &character.ancillaries;
+                for (const nlohmann::json& value : node[key]) {
+                    if (!value.is_string()) {
+                        error = cwhere + ": " + key + " entries must be strings";
+                        return false;
+                    }
+                    const std::string name = value.get<std::string>();
+                    bool found = false;
+                    if (is_traits) {
+                        for (const TraitDef& def : scenario.traits) {
+                            if (def.name == name) found = true;
+                        }
+                    } else {
+                        for (const AncillaryDef& def : scenario.ancillaries) {
+                            if (def.name == name) found = true;
+                        }
+                    }
+                    if (!found) {
+                        error = cwhere + ": unknown " + std::string(key) + " name '" + name + "'";
+                        return false;
+                    }
+                    target->push_back(name);
+                }
+                if (is_traits) {
+                    character.has_traits = true;
+                } else {
+                    character.has_ancillaries = true;
+                }
             }
             scenario.characters.push_back(std::move(character));
         }

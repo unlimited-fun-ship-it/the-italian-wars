@@ -483,6 +483,15 @@ int main() {
         advance_construction(building_world);
         CHECK(building_world.provinces[1].market == 1);
         CHECK(province_income(building_world, 1) == loaded.provinces[1].income + 5);
+        {
+            int expected_france_income = 0;
+            for (const Province& province : building_world.provinces) {
+                if (province.owner == 0) {
+                    expected_france_income += province_income(building_world, province.id);
+                }
+            }
+            CHECK(building_world.factions[0].income == expected_france_income);
+        }
         std::string building_save_error;
         World building_loaded;
         CHECK(deserialize_world(serialize_world(building_world), building_loaded, building_save_error, &building_mod));
@@ -510,6 +519,50 @@ int main() {
         CHECK(character_loaded.characters[0].name == "Charles the Modded");
         CHECK(character_loaded.armies[0].general == "Charles the Modded");
         CHECK(character_loaded.armies[0].general_id == 0);
+
+        // v1.29: data-driven character content. Custom traits/ancillaries and
+        // name pools need only scenario data; explicit character traits are
+        // preserved and their effects come from the scenario definitions.
+        {
+            CHECK(loaded.traits.size() == 5);
+            CHECK(loaded.ancillaries.size() == 4);
+            CHECK(loaded.trait_rules.size() == 5);
+            CHECK(!loaded.male_names.empty());
+            ScenarioDef trait_mod = loaded;
+            trait_mod.traits.push_back({"Lucky", "Fortune favours the bold.", 1, 2});
+            trait_mod.ancillaries.push_back({"Crown", "A token of royal favour.", 0, 1});
+            for (TraitRule& rule : trait_mod.trait_rules) {
+                if (rule.command == 4) {
+                    rule.traits = {"Lucky"};
+                    rule.ancillaries = {"Crown"};
+                }
+            }
+            trait_mod.characters[0].traits = {"Lucky"};
+            trait_mod.characters[0].has_traits = true;
+            trait_mod.characters[0].ancillaries = {"Crown"};
+            trait_mod.characters[0].has_ancillaries = true;
+            trait_mod.male_names = {"Testo"};
+            trait_mod.female_names = {"Testina"};
+            World trait_world = make_world(0, trait_mod);
+            CHECK(trait_world.armies[0].general_id == 0);
+            CHECK(trait_world.armies[0].traits == std::vector<std::string>{"Lucky"});
+            CHECK(trait_world.armies[0].ancillaries == std::vector<std::string>{"Crown"});
+            CHECK(effective_command(trait_world, trait_world.armies[0]) == 5);
+            CHECK(battle_morale_bonus(trait_world, trait_world.armies[0]) == 3);
+            CHECK(trait_world.male_names == std::vector<std::string>{"Testo"});
+            CHECK(trait_world.female_names == std::vector<std::string>{"Testina"});
+            // Without explicit traits, the automatic command-4 rule picks the
+            // new trait and ancillary.
+            trait_mod.characters[0].traits = {};
+            trait_mod.characters[0].ancillaries = {};
+            trait_mod.characters[0].has_traits = false;
+            trait_mod.characters[0].has_ancillaries = false;
+            World auto_world = make_world(0, trait_mod);
+            CHECK(auto_world.armies[0].traits == std::vector<std::string>{"Lucky"});
+            CHECK(auto_world.armies[0].ancillaries == std::vector<std::string>{"Crown"});
+            CHECK(effective_command(auto_world, auto_world.armies[0]) == 5);
+            CHECK(battle_morale_bonus(auto_world, auto_world.armies[0]) == 3);
+        }
 
         // Phase 2D: company names/costs/roster shares/battle stats/matchups.
         ScenarioDef roster_mod = loaded;
@@ -798,9 +851,9 @@ int main() {
         CHECK(first.armies[static_cast<std::size_t>(i)].command <= 5);
         CHECK(!first.armies[static_cast<std::size_t>(i)].traits.empty());
         CHECK(!first.armies[static_cast<std::size_t>(i)].ancillaries.empty());
-        CHECK(effective_command(first.armies[static_cast<std::size_t>(i)]) >= 0);
-        CHECK(effective_command(first.armies[static_cast<std::size_t>(i)]) <= 5);
-        CHECK(battle_morale_bonus(first.armies[static_cast<std::size_t>(i)]) > 0);
+        CHECK(effective_command(first, first.armies[static_cast<std::size_t>(i)]) >= 0);
+        CHECK(effective_command(first, first.armies[static_cast<std::size_t>(i)]) <= 5);
+        CHECK(battle_morale_bonus(first, first.armies[static_cast<std::size_t>(i)]) > 0);
     }
 
     // The Italian mainland is one connected province graph, and adjacency is

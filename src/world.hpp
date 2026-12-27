@@ -102,14 +102,15 @@ constexpr std::array<int, kCompanyCount> kRecruitCosts = {8, 9, 9, 12};
 
 struct World;
 
-// Sum a general's trait and ancillary effects.
+// Sum a general's trait and ancillary effects from the world's (scenario)
+// definitions. Unknown names contribute nothing.
 struct CharacterBonus {
     int command = 0;
     int morale = 0;
 };
-CharacterBonus character_bonus(const Army& army);
-int effective_command(const Army& army);      // base command + bonuses, clamped 0-5
-int battle_morale_bonus(const Army& army);    // extra starting morale for a fought battle
+CharacterBonus character_bonus(const World& world, const Army& army);
+int effective_command(const World& world, const Army& army);      // base command + bonuses, clamped 0-5
+int battle_morale_bonus(const World& world, const Army& army);    // extra starting morale for a fought battle
 
 const Character* character_by_id(const World& world, int id);
 Character* character_by_id(World& world, int id);
@@ -171,6 +172,12 @@ struct World {
     std::array<BuildingDef, kBuildingCount> building_defs{};
     // Phase 2D: company names/costs/roster shares/battle stats from the scenario.
     std::array<CompanyDef, kCompanyCount> company_defs{};
+    // v1.29: data-driven character content from the scenario.
+    std::vector<TraitDef> trait_defs;
+    std::vector<AncillaryDef> ancillary_defs;
+    std::vector<TraitRule> trait_rules;
+    std::vector<std::string> male_names;
+    std::vector<std::string> female_names;
 
     // Land-border neighbours of each province, sorted and unique.
     std::vector<std::vector<int>> adjacency;

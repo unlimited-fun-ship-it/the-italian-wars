@@ -22,27 +22,6 @@ constexpr float kHalfH = kMapH * 0.5f;
 constexpr int kProvinceCount = kScenarioProvinceCount;
 constexpr int kFactionCount = 4;
 
-struct CharacterEffectDef {
-    const char* name;
-    int command;
-    int morale;
-};
-
-const CharacterEffectDef kTraitEffects[] = {
-    {"Bold", 0, 4},
-    {"Cautious", 1, 0},
-    {"Drillmaster", 1, 0},
-    {"Sickly", -1, 0},
-    {"Pious", 0, 2},
-};
-
-const CharacterEffectDef kAncillaryEffects[] = {
-    {"Warhorse", 0, 3},
-    {"Spyglass", 1, 0},
-    {"Chronicler", 1, 0},
-    {"Reliquary", 0, 2},
-};
-
 const char* kSeasonNames[4] = {"Spring", "Summer", "Autumn", "Winter"};
 
 std::uint32_t hash2(int x, int y, std::uint32_t seed) {
@@ -287,8 +266,7 @@ void refresh_faction_totals(World& world) {
     }
     for (const Province& province : world.provinces) {
         if (province.owner >= 0 && province.owner < static_cast<int>(world.factions.size())) {
-            world.factions[static_cast<std::size_t>(province.owner)].income +=
-                province.income + province.market * 3;
+            world.factions[static_cast<std::size_t>(province.owner)].income += province_income(world, province.id);
             world.factions[static_cast<std::size_t>(province.owner)].province_count += 1;
         }
     }
@@ -324,8 +302,8 @@ std::string next_army_name(const World& world, int faction) {
 }
 
 
-void assign_character_traits(Army& army);
-void assign_character_traits_to(Character& character);
+void assign_character_traits(World& world, Army& army);
+void assign_character_traits_to(World& world, Character& character);
 bool character_is_commanding(const World& world, int character_id) {
     for (const Army& army : world.armies) {
         if (army.strength > 0 && army.general_id == character_id) {
@@ -374,62 +352,54 @@ void assign_general(World& world, Army& army) {
     captain.can_command = true;
     captain.female = false;
     captain.alive = true;
-    assign_character_traits_to(captain);
+    assign_character_traits_to(world, captain);
     world.characters.push_back(std::move(captain));
     Character& stored = world.characters.back();
     assign_character_to_army(army, stored);
 }
 
-void add_effect(const CharacterEffectDef* table, std::size_t count, const std::string& name, int& command, int& morale) {
-    for (std::size_t i = 0; i < count; ++i) {
-        if (name == table[i].name) {
-            command += table[i].command;
-            morale += table[i].morale;
+CharacterBonus character_bonus_impl(const World& world, const Army& army) {
+    CharacterBonus bonus;
+    for (const std::string& trait : army.traits) {
+        for (const TraitDef& def : world.trait_defs) {
+            if (def.name == trait) {
+                bonus.command += def.command;
+                bonus.morale += def.morale;
+                break;
+            }
+        }
+    }
+    for (const std::string& ancillary : army.ancillaries) {
+        for (const AncillaryDef& def : world.ancillary_defs) {
+            if (def.name == ancillary) {
+                bonus.command += def.command;
+                bonus.morale += def.morale;
+                break;
+            }
+        }
+    }
+    return bonus;
+}
+
+// Apply the scenario's data-driven automatic rule for a base Command value.
+// No rule means no automatic traits (explicit character traits still work).
+void assign_character_traits(World& world, Army& army) {
+    army.traits.clear();
+    army.ancillaries.clear();
+    const int command = std::clamp(army.command, 1, 5);
+    for (const TraitRule& rule : world.trait_rules) {
+        if (rule.command == command) {
+            army.traits = rule.traits;
+            army.ancillaries = rule.ancillaries;
             return;
         }
     }
 }
 
-CharacterBonus character_bonus_impl(const Army& army) {
-    CharacterBonus bonus;
-    for (const std::string& trait : army.traits) {
-        add_effect(kTraitEffects, std::size(kTraitEffects), trait, bonus.command, bonus.morale);
-    }
-    for (const std::string& ancillary : army.ancillaries) {
-        add_effect(kAncillaryEffects, std::size(kAncillaryEffects), ancillary, bonus.command, bonus.morale);
-    }
-    return bonus;
-}
-
-// Deterministic starting traits/ancillaries, based on the general's base
-// Command. A strong commander gets Bold/Drillmaster and a warhorse; a weaker
-// one may be Sickly. Family and aging will build on these characters later.
-void assign_character_traits(Army& army) {
-    army.traits.clear();
-    army.ancillaries.clear();
-    const int command = std::clamp(army.command, 1, 5);
-    if (command >= 5) {
-        army.traits = {"Bold", "Drillmaster"};
-        army.ancillaries = {"Warhorse"};
-    } else if (command == 4) {
-        army.traits = {"Cautious", "Bold"};
-        army.ancillaries = {"Spyglass"};
-    } else if (command == 3) {
-        army.traits = {"Cautious", "Pious"};
-        army.ancillaries = {"Chronicler"};
-    } else if (command == 2) {
-        army.traits = {"Sickly", "Pious"};
-        army.ancillaries = {"Reliquary"};
-    } else {
-        army.traits = {"Sickly"};
-        army.ancillaries = {"Reliquary"};
-    }
-}
-
-void assign_character_traits_to(Character& character) {
+void assign_character_traits_to(World& world, Character& character) {
     Army temporary;
     temporary.command = std::clamp(character.command, 1, 5);
-    assign_character_traits(temporary);
+    assign_character_traits(world, temporary);
     character.traits = temporary.traits;
     character.ancillaries = temporary.ancillaries;
 }
@@ -454,7 +424,22 @@ void seed_characters(World& world, const ScenarioDef& scenario) {
         character.spouse_id = definition.spouse;
         character.children = definition.children;
         character.alive = true;
-        assign_character_traits_to(character);
+        if (definition.has_traits) {
+            character.traits = definition.traits;
+        }
+        if (definition.has_ancillaries) {
+            character.ancillaries = definition.ancillaries;
+        }
+        if (!definition.has_traits || !definition.has_ancillaries) {
+            Character automatic = character;
+            assign_character_traits_to(world, automatic);
+            if (!definition.has_traits) {
+                character.traits = automatic.traits;
+            }
+            if (!definition.has_ancillaries) {
+                character.ancillaries = automatic.ancillaries;
+            }
+        }
         world.characters.push_back(std::move(character));
     }
 }
@@ -518,6 +503,11 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     World world;
     world.building_defs = scenario.building_types;
     world.company_defs = scenario.companies;
+    world.trait_defs = scenario.traits_supplied ? scenario.traits : default_trait_defs();
+    world.ancillary_defs = scenario.ancillaries_supplied ? scenario.ancillaries : default_ancillary_defs();
+    world.trait_rules = scenario.trait_rules;
+    world.male_names = scenario.male_names.empty() ? default_male_names() : scenario.male_names;
+    world.female_names = scenario.female_names.empty() ? default_female_names() : scenario.female_names;
 
     world.elevation.resize(static_cast<std::size_t>((kMapW + 1) * (kMapH + 1)));
     for (int i = 0; i < static_cast<int>(world.elevation.size()); ++i) {
@@ -613,7 +603,6 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
         find_free_tile_in_province(world, capital.id, start_x, start_z);
         place_army_on_tile(world, army, start_x, start_z);
         assign_general(world, army);
-        assign_character_traits(army);
         world.armies.push_back(std::move(army));
     }
 
@@ -703,16 +692,16 @@ const Character* army_general_character(const World& world, const Army& army) {
     return nullptr;
 }
 
-CharacterBonus character_bonus(const Army& army) {
-    return character_bonus_impl(army);
+CharacterBonus character_bonus(const World& world, const Army& army) {
+    return character_bonus_impl(world, army);
 }
 
-int effective_command(const Army& army) {
-    return std::clamp(army.command + character_bonus_impl(army).command, 0, 5);
+int effective_command(const World& world, const Army& army) {
+    return std::clamp(army.command + character_bonus_impl(world, army).command, 0, 5);
 }
 
-int battle_morale_bonus(const Army& army) {
-    return character_bonus_impl(army).morale;
+int battle_morale_bonus(const World& world, const Army& army) {
+    return character_bonus_impl(world, army).morale;
 }
 
 const char* company_name(int type) {
@@ -1139,7 +1128,6 @@ std::string muster_army(World& world, int faction) {
     army.movement = 0;
     place_army_on_tile(world, army, free_x, free_z);
     assign_general(world, army);
-    assign_character_traits(army);
     f.treasury -= kMusterCost;
     world.armies.push_back(std::move(army));
     evaluate_result(world);
@@ -1214,7 +1202,7 @@ std::string resolve_attack(World& world, int attacker_index, int target_province
     const int defender_strength = defense_strength(world, target_province);
     const int attacker_strength = attacker.strength;
     const int defender_command =
-        defender_index >= 0 ? effective_command(world.armies[static_cast<std::size_t>(defender_index)]) : 0;
+        defender_index >= 0 ? effective_command(world, world.armies[static_cast<std::size_t>(defender_index)]) : 0;
 
     const float attack_roll = action_roll(world, attacker.faction * 7 + target_province, attacker_strength, 0xA11CEu);
     const float defense_roll = action_roll(world, target_province * 5 + old_owner, defender_strength, 0xBEEFu);
@@ -1222,7 +1210,7 @@ std::string resolve_attack(World& world, int attacker_index, int target_province
     // A good general is a modest but real advantage in the campaign's
     // deterministic auto-resolve: +2.5% per command point (0-5).
     const float attack_value = static_cast<float>(attacker_strength) * (0.80f + 0.40f * attack_roll) *
-                               (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(attacker), 0, 5)));
+                               (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(world, attacker), 0, 5)));
     const float defense_value = static_cast<float>(defender_strength) * (0.82f + 0.40f * defense_roll) *
                                 (1.0f + 0.025f * static_cast<float>(std::clamp(defender_command, 0, 5)));
 
@@ -1495,9 +1483,9 @@ std::string resolve_field_battle(World& world, int attacker_index, int defender_
     const float defense_roll = action_roll(world, defender.faction * 13 + defender.province, defender_strength, 0xF1E1Eu);
     const float loss_roll = action_roll(world, attacker.faction * 3 + defender.faction, defender_strength, 0xC0FFEEu);
     const float attack_value = static_cast<float>(attacker_strength) * (0.80f + 0.40f * attack_roll) *
-                               (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(attacker), 0, 5)));
+                               (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(world, attacker), 0, 5)));
     const float defense_value = static_cast<float>(defender_strength) * (0.82f + 0.40f * defense_roll) *
-                                (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(defender), 0, 5)));
+                                (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(world, defender), 0, 5)));
     attacker.movement = 0;
     attacker.moves_left = 0;
     attacker.siege_target = -1;
@@ -1548,12 +1536,12 @@ std::string resolve_province_attack_tile(World& world, int attacker_index, int t
                                            ? world.armies[static_cast<std::size_t>(defender_index)].strength : 0;
     const int defender_strength = defense_strength_at_tile(world, target_province, tile_x, tile_z);
     const int attacker_strength = attacker.strength;
-    const int defender_command = defender_index >= 0 ? effective_command(world.armies[static_cast<std::size_t>(defender_index)]) : 0;
+    const int defender_command = defender_index >= 0 ? effective_command(world, world.armies[static_cast<std::size_t>(defender_index)]) : 0;
     const float attack_roll = action_roll(world, attacker.faction * 7 + target_province, attacker_strength, 0xA11CEu);
     const float defense_roll = action_roll(world, target_province * 5 + old_owner, defender_strength, 0xBEEFu);
     const float loss_roll = action_roll(world, attacker.faction * 3 + target_province, old_owner, 0xC0FFEEu);
     const float attack_value = static_cast<float>(attacker_strength) * (0.80f + 0.40f * attack_roll) *
-                               (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(attacker), 0, 5)));
+                               (1.0f + 0.025f * static_cast<float>(std::clamp(effective_command(world, attacker), 0, 5)));
     const float defense_value = static_cast<float>(defender_strength) * (0.82f + 0.40f * defense_roll) *
                                 (1.0f + 0.025f * static_cast<float>(std::clamp(defender_command, 0, 5)));
     attacker.movement = 0;
@@ -1973,11 +1961,6 @@ void evaluate_result(World& world) {
 
 namespace {
 
-const char* kMaleNames[] = {"Lorenzo", "Giovanni", "Federico", "Ludovico", "Pietro", "Alessandro",
-                            "Carlo", "Francesco", "Galeazzo", "Rinaldo", "Ottaviano", "Ercole"};
-const char* kFemaleNames[] = {"Isabella", "Beatrice", "Lucrezia", "Caterina", "Bianca", "Ippolita",
-                              "Costanza", "Violante", "Ginevra", "Sofonisba", "Diana", "Lavinia"};
-
 std::uint32_t mix3(std::uint32_t a, std::uint32_t b, std::uint32_t c) {
     std::uint32_t h = a * 374761393u + b * 668265263u + c * 2147483647u;
     h = (h ^ (h >> 13)) * 1274126177u;
@@ -2135,12 +2118,12 @@ void advance_characters(World& world) {
         child.id = static_cast<int>(world.characters.size());
         child.faction = father.faction;
         child.female = (mix3(static_cast<std::uint32_t>(year), static_cast<std::uint32_t>(mother->id), 0x51ED270Bu) & 1u) != 0;
-        const char* first = child.female
-            ? kFemaleNames[mix3(static_cast<std::uint32_t>(year), static_cast<std::uint32_t>(father.id), 7u) %
-                           (sizeof(kFemaleNames) / sizeof(kFemaleNames[0]))]
-            : kMaleNames[mix3(static_cast<std::uint32_t>(year), static_cast<std::uint32_t>(father.id), 7u) %
-                         (sizeof(kMaleNames) / sizeof(kMaleNames[0]))];
-        child.name = unique_name(world, child.faction, std::string(first) + " " + last_name_of(father.name));
+        const std::vector<std::string>& pool = child.female ? world.female_names : world.male_names;
+        const std::string first = pool.empty() ? std::string("Child")
+                                               : pool[mix3(static_cast<std::uint32_t>(year),
+                                                           static_cast<std::uint32_t>(father.id), 7u) %
+                                                     pool.size()];
+        child.name = unique_name(world, child.faction, first + " " + last_name_of(father.name));
         child.birth_year = year;
         child.command = 1 + static_cast<int>(mix3(static_cast<std::uint32_t>(year), static_cast<std::uint32_t>(father.id), 11u) % 3u);
         child.can_command = !child.female;
@@ -2151,7 +2134,7 @@ void advance_characters(World& world) {
         const int mother_id = mother->id;
         const std::string father_name = father.name;
         const std::string mother_name = mother->name;
-        assign_character_traits_to(child);
+        assign_character_traits_to(world, child);
         world.characters.push_back(std::move(child));
         const Character& stored = world.characters.back();
         world.characters[static_cast<std::size_t>(father_id)].children.push_back(stored.id);
@@ -2932,7 +2915,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
             character.traits = save.traits;
             character.ancillaries = save.ancillaries;
             if (character.traits.empty() && character.ancillaries.empty()) {
-                assign_character_traits_to(character);
+                assign_character_traits_to(world, character);
             }
             world.characters.push_back(std::move(character));
         }
@@ -2993,7 +2976,7 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
                 linked->traits = army.traits;
                 linked->ancillaries = army.ancillaries;
                 if (linked->traits.empty() && linked->ancillaries.empty()) {
-                    assign_character_traits_to(*linked);
+                    assign_character_traits_to(world, *linked);
                 }
                 assign_character_to_army(army, *linked);
             } else {
@@ -3008,14 +2991,14 @@ bool deserialize_world(const std::string& text, World& out, std::string& error, 
                 character.traits = army.traits;
                 character.ancillaries = army.ancillaries;
                 if (character.traits.empty() && character.ancillaries.empty()) {
-                    assign_character_traits_to(character);
+                    assign_character_traits_to(world, character);
                 }
                 world.characters.push_back(std::move(character));
                 army.general_id = static_cast<int>(world.characters.size()) - 1;
             }
         }
         if (army.traits.empty() && army.ancillaries.empty()) {
-            assign_character_traits(army);
+            assign_character_traits(world, army);
         }
         if (save.has_companies) {
             army.companies = save.companies;

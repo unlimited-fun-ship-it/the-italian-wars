@@ -1014,4 +1014,144 @@
       ]
     }
   ]
+,
+  "traits": [
+    {
+      "name": "Bold",
+      "description": "A fiery temper in the press of battle.",
+      "command": 0,
+      "morale": 4
+    },
+    {
+      "name": "Cautious",
+      "description": "Weighs the ground before committing.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Drillmaster",
+      "description": "Keeps the companies steady under fire.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Sickly",
+      "description": "A constitution that rarely keeps the saddle.",
+      "command": -1,
+      "morale": 0
+    },
+    {
+      "name": "Pious",
+      "description": "The soldiers trust a God-fearing captain.",
+      "command": 0,
+      "morale": 2
+    }
+  ],
+  "ancillaries": [
+    {
+      "name": "Warhorse",
+      "description": "A destrier bred for the charge.",
+      "command": 0,
+      "morale": 3
+    },
+    {
+      "name": "Spyglass",
+      "description": "Reads the field and the enemy's order.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Chronicler",
+      "description": "Keeps a careful account of the campaign.",
+      "command": 1,
+      "morale": 0
+    },
+    {
+      "name": "Reliquary",
+      "description": "A talisman carried into the line.",
+      "command": 0,
+      "morale": 2
+    }
+  ],
+  "trait_rules": [
+    {
+      "command": 5,
+      "traits": [
+        "Bold",
+        "Drillmaster"
+      ],
+      "ancillaries": [
+        "Warhorse"
+      ]
+    },
+    {
+      "command": 4,
+      "traits": [
+        "Cautious",
+        "Bold"
+      ],
+      "ancillaries": [
+        "Spyglass"
+      ]
+    },
+    {
+      "command": 3,
+      "traits": [
+        "Cautious",
+        "Pious"
+      ],
+      "ancillaries": [
+        "Chronicler"
+      ]
+    },
+    {
+      "command": 2,
+      "traits": [
+        "Sickly",
+        "Pious"
+      ],
+      "ancillaries": [
+        "Reliquary"
+      ]
+    },
+    {
+      "command": 1,
+      "traits": [
+        "Sickly"
+      ],
+      "ancillaries": [
+        "Reliquary"
+      ]
+    }
+  ],
+  "name_pools": {
+    "male": [
+      "Lorenzo",
+      "Giovanni",
+      "Federico",
+      "Ludovico",
+      "Pietro",
+      "Alessandro",
+      "Carlo",
+      "Francesco",
+      "Galeazzo",
+      "Rinaldo",
+      "Ottaviano",
+      "Ercole"
+    ],
+    "female": [
+      "Isabella",
+      "Beatrice",
+      "Lucrezia",
+      "Caterina",
+      "Bianca",
+      "Ippolita",
+      "Costanza",
+      "Violante",
+      "Ginevra",
+      "Sofonisba",
+      "Diana",
+      "Lavinia"
+    ]
+  }
 }

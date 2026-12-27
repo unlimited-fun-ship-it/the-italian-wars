@@ -167,6 +167,23 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             self.assertFalse(report["ok"])
             self.assertTrue(any("provinces[0].river" in e for e in report["errors"]))
             self.assertTrue(any("provinces[1].river" in e for e in report["errors"]))
+            bad7 = Path(tmp) / "bad_character_content.json"
+            data = json.loads(base.read_text())
+            data["traits"].append({"name": "Lucky", "command": 99, "morale": 0})
+            data["traits"].append({"name": "Lucky"})
+            data["ancillaries"][0]["command"] = "high"
+            data["trait_rules"].append({"command": 5, "traits": ["Missing"]})
+            data["name_pools"]["male"] = []
+            data["characters"][0]["traits"] = ["NoSuchTrait"]
+            bad7.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(bad7)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("traits[5].command" in e for e in report["errors"]))
+            self.assertTrue(any("duplicates 'Lucky'" in e for e in report["errors"]))
+            self.assertTrue(any("ancillaries[0].command" in e for e in report["errors"]))
+            self.assertTrue(any("unknown name 'Missing'" in e for e in report["errors"]))
+            self.assertTrue(any("name_pools.male" in e for e in report["errors"]))
+            self.assertTrue(any("characters[0].traits references unknown name 'NoSuchTrait'" in e for e in report["errors"]))
 
 
 if __name__ == "__main__":
