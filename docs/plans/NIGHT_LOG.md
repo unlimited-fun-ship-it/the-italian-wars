@@ -2,6 +2,14 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — Phase 3B mod asset overlay (v1.18.0, branch `night/phase-3b-asset-overlay`)
+
+- Added `resolve_asset_file(base_root, overlay_root, relative)` (pure filesystem) to content; returns mod copy when present else base path. `g_mod_asset_root` set from `--mod` manifest asset paths/`assets/`.
+- `load_fonts` (primary/fallback), `load_art` (crests/icons/UI textures/title background/corners), `set_window_icon` and `init_audio` now use the overlay-aware `asset_file`/resolver; missing files fall back per file. Fonts/audio/UI can be replaced by a mod without copying base assets. Log reports "asset overlay active" or "no asset overlay".
+- Tests: C++ resolver test (overlay wins, missing falls back, empty overlay); 3/3 C++ + 10/10 tools + GUI self-test. Manual Xvfb: mod with replaced France crest (horse icon) and wood title background showed both; `docs/screenshots/asset-overlay.png`.
+- Limits: one mod; no load order/dependencies/scripts/save metadata; only base asset filename conventions (no model overlay; models remain procedural in-engine). Save v8; WIP save policy.
+- Release steps: docs/version, audit, package, tag/release v1.18.0, installed update, CI, Discussion.
+
 ## 2026-12-27 — user note + Phase 2D company/roster data (v1.17.0, branch `night/phase-2d-roster-data`)
 
 - **User note:** the game is very WIP; previous saves need not always keep loading. Recorded in AGENTS and ENGINE_PLAN: save compatibility is best-effort, not a release gate; bump the save version when a cleaner format helps. v1.17.0 still uses save v8 (no format change needed).

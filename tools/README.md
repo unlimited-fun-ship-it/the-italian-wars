@@ -21,7 +21,7 @@ python3 tools/iwmod.py storage             # disk and /tmp report
 |---|---|
 | `iwmod.py` | CLI: doctor, status, configure, build, test, package, run, inspect-save, storage, new-mod, validate-mod, gui, capabilities |
 | `iwmod_gui.py` | IW Mod Studio / auto-build GUI (Tkinter; wraps the CLI) |
-| `mod.schema.json` | Draft mod manifest schema (Phase 3A loader: single data-only mod) |
+| `mod.schema.json` | Draft mod manifest schema (Phase 3A/3B loader: single mod; data + asset overlay) |
 | `scenario.schema.json` | Draft scenario/powers/provinces/building-types schema (Phase 2B); `iwmod validate-scenario` validates it |
 | `iw_examples/sample-mod/` | Example content-pack manifest (validation only; engine loading planned) |
 | `tests/test_iwmod.py` | Tool tests (`python3 -m unittest discover -s tools/tests -v`) |
@@ -35,12 +35,12 @@ python3 tools/iwmod.py storage             # disk and /tmp report
 - `doctor`, `status`, `storage`, `inspect-save` and `validate-mod` support `--json`.
 - `iwmod` does not push to git or GitHub; it only builds/tests/packages locally.
 - To run a mod: `python3 tools/iwmod.py run -- --mod mods/<id>`. `new-mod` creates a ready-to-edit `data/scenario.json`; `validate-mod` checks it.
-- `--mod` is data-only in Phase 3A: assets, scripts and dependencies are not loaded; the engine rejects non-empty dependency/load-order fields with an error.
+- `--mod` loads the mod's data and overlays its `assets/` files (fonts/UI/audio) per file; scripts and dependencies are not loaded, and non-empty dependency/load-order fields are rejected. Put assets under the mod's `assets/` folder using the base filenames.
 - Never put tokens, personal data or credentials in manifests, logs or commits. `tools` and `docs/plans` are shared files.
 
 ## Current limits (v1.11.0)
 
-- Engine content loading: **Phases 1, 2A, 2B, 2C, 2D and 3A are live** — `assets/data/italy_1508.json` drives powers, the 12 provinces, the 3 building lines' names/costs/turns/effects, the 45 initial characters and the 4 company types' names/costs/roster shares/battle stats/matchups; `--scenario <path>` loads another file. `--mod <mod-dir>` loads a data-only mod folder (`mod.json` + `data/scenario.json`); one mod only, with no dependencies/load order/asset overlay/scripts yet. `new-mod` scaffolds a manifest and folders and copies `data/scenario.json`; the game does **not** read manifest-driven mod packs yet. `validate-mod` validates the manifest; `validate-scenario` validates a scenario file. A source fork remains the working route for rules/C++ changes; Phase 3B mod overlays/load order and asset loading are next.
+- Engine content loading: **Phases 1, 2A, 2B, 2C, 2D, 3A and 3B are live** — `assets/data/italy_1508.json` drives powers, the 12 provinces, the 3 building lines' names/costs/turns/effects, the 45 initial characters and the 4 company types' names/costs/roster shares/battle stats/matchups; `--scenario <path>` loads another file. `--mod <mod-dir>` loads `mod.json` + `data/scenario.json` and overlays the mod's `assets/` files (fonts/UI/audio) per file over base assets; one mod only, with no dependencies/load order/scripts yet. `new-mod` scaffolds a manifest and folders and copies `data/scenario.json`; the game does **not** read manifest-driven mod packs yet. `validate-mod` validates the manifest; `validate-scenario` validates a scenario file. A source fork remains the working route for rules/C++ changes; Phase 3B mod overlays/load order and asset loading are next.
 - The GUI edits no content yet; in-GUI content editing/editor is planned.
 - Total War/REX/Rome Remastered converters are gated (no reverse engineering/no Total War assets under current constraints); see [docs/plans/CONVERSION_PLAN.md](../docs/plans/CONVERSION_PLAN.md).
 - `/tmp` storage is reported, not auto-managed except for owned audit/night patterns; see the storage policy in the tools plan.

@@ -278,6 +278,18 @@ bool load_mod_manifest(const std::string& mod_dir, ModManifest& out, std::string
     return true;
 }
 
+std::string resolve_asset_file(const std::string& base_root, const std::string& overlay_root,
+                               const std::string& relative) {
+    namespace fs = std::filesystem;
+    if (!overlay_root.empty()) {
+        const fs::path candidate = fs::path(overlay_root) / relative;
+        if (fs::is_regular_file(candidate)) {
+            return candidate.string();
+        }
+    }
+    return (fs::path(base_root) / relative).string();
+}
+
 ScenarioDef default_scenario() {
     ScenarioDef scenario;
     scenario.schema_version = 1;

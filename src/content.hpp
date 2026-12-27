@@ -146,6 +146,11 @@ bool version_satisfies(const std::string& range, const std::string& version);
 // data/scenario.json. Does not load assets/scripts or merge dependencies.
 bool load_mod_manifest(const std::string& mod_dir, ModManifest& out, std::string& error);
 
+// Phase 3B asset overlay: return the mod's copy of a relative asset path when it
+// exists, otherwise the base asset path. Base/overlay may be empty or relative.
+std::string resolve_asset_file(const std::string& base_root, const std::string& overlay_root,
+                               const std::string& relative);
+
 // The built-in scenario is the fallback when assets/data/italy_1508.json is
 // missing or invalid. It matches the original hard-coded v1.11.0 values.
 ScenarioDef default_scenario();

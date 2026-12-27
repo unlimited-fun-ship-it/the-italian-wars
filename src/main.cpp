@@ -131,6 +131,11 @@ AudioState g_audio;
 ArtState g_art;
 TerrainScene g_scene;
 std::string g_asset_root = "assets";
+std::string g_mod_asset_root;
+
+std::string asset_file(const std::string& relative) {
+    return resolve_asset_file(g_asset_root, g_mod_asset_root, relative);
+}
 std::vector<int> g_terrain_owners;
 
 Color to_color(Rgb c, unsigned char alpha = 255) {
@@ -181,10 +186,11 @@ void load_fonts() {
     // Period faces (SIL OFL) for the Renaissance-dispatch look; fall back to
     // the earlier DejaVu faces if a font is missing.
     const auto load_with_fallback = [&](const std::string& primary, const std::string& fallback, int size) {
-        if (FileExists((root + "/fonts/" + primary).c_str())) {
-            return load_font_file(root + "/fonts/" + primary, size);
+        const std::string primary_path = resolve_asset_file(root, g_mod_asset_root, "fonts/" + primary);
+        if (FileExists(primary_path.c_str())) {
+            return load_font_file(primary_path, size);
         }
-        return load_font_file(root + "/fonts/" + fallback, size);
+        return load_font_file(resolve_asset_file(root, g_mod_asset_root, "fonts/" + fallback), size);
     };
     g_fonts.display = load_with_fallback("CinzelDecorative-Bold.ttf", "DejaVuSerif-Bold.ttf", 96);
     g_fonts.serif = load_with_fallback("Cinzel.ttf", "DejaVuSerif-Bold.ttf", 64);
@@ -202,8 +208,8 @@ void load_art() {
     const char* crest_names[4] = {"france", "venice", "papal", "spain"};
     const char* icon_names[4] = {"pikes", "swords", "crossbows", "cavalry"};
     for (int i = 0; i < 4; ++i) {
-        g_art.crests[i] = LoadTexture((g_asset_root + "/ui/crest_" + crest_names[i] + ".png").c_str());
-        g_art.icons[i] = LoadTexture((g_asset_root + "/ui/icon_" + icon_names[i] + ".png").c_str());
+        g_art.crests[i] = LoadTexture(asset_file("ui/crest_" + std::string(crest_names[i]) + ".png").c_str());
+        g_art.icons[i] = LoadTexture(asset_file("ui/icon_" + std::string(icon_names[i]) + ".png").c_str());
         if (IsTextureValid(g_art.crests[i])) {
             SetTextureFilter(g_art.crests[i], TEXTURE_FILTER_BILINEAR);
         }
@@ -212,7 +218,7 @@ void load_art() {
         }
     }
     const auto load_ui_texture = [&](Texture2D& texture, const std::string& name) {
-        texture = LoadTexture((g_asset_root + "/ui/" + name).c_str());
+        texture = LoadTexture(asset_file("ui/" + name).c_str());
         if (IsTextureValid(texture)) {
             SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
         }
@@ -228,7 +234,7 @@ void load_art() {
 }
 
 void set_window_icon() {
-    const std::string path = g_asset_root + "/ui/game_icon.png";
+    const std::string path = asset_file("ui/game_icon.png");
     if (!FileExists(path.c_str())) {
         return;
     }
@@ -287,12 +293,11 @@ void init_audio() {
     if (!IsAudioDeviceReady()) {
         return;
     }
-    const std::string root = g_asset_root + "/audio/";
-    g_audio.title = LoadMusicStream((root + "title_theme.wav").c_str());
-    g_audio.campaign = LoadMusicStream((root + "campaign_theme.wav").c_str());
-    g_audio.battle = LoadMusicStream((root + "battle_theme.wav").c_str());
-    g_audio.click = LoadSound((root + "ui_click.wav").c_str());
-    g_audio.horn = LoadSound((root + "battle_horn.wav").c_str());
+    g_audio.title = LoadMusicStream(asset_file("audio/title_theme.wav").c_str());
+    g_audio.campaign = LoadMusicStream(asset_file("audio/campaign_theme.wav").c_str());
+    g_audio.battle = LoadMusicStream(asset_file("audio/battle_theme.wav").c_str());
+    g_audio.click = LoadSound(asset_file("audio/ui_click.wav").c_str());
+    g_audio.horn = LoadSound(asset_file("audio/battle_horn.wav").c_str());
     g_audio.ready = IsMusicValid(g_audio.title) && IsMusicValid(g_audio.campaign) && IsMusicValid(g_audio.battle) &&
                     IsSoundValid(g_audio.click) && IsSoundValid(g_audio.horn);
     if (!g_audio.ready) {
@@ -2809,8 +2814,21 @@ int main(int argc, char** argv) {
             return 1;
         }
         scenario_preloaded = true;
-        std::fprintf(stderr, "MOD: loaded '%s' (%s); data/scenario.json only, assets/scripts are not loaded in this phase.\n",
-                     manifest.title.c_str(), manifest.id.c_str());
+        for (const std::string& relative : manifest.asset_paths) {
+            const std::filesystem::path candidate = std::filesystem::path(mod_argument) / relative;
+            if (std::filesystem::is_directory(candidate)) {
+                g_mod_asset_root = candidate.string();
+                break;
+            }
+        }
+        if (g_mod_asset_root.empty()) {
+            const std::filesystem::path candidate = std::filesystem::path(mod_argument) / "assets";
+            if (std::filesystem::is_directory(candidate)) {
+                g_mod_asset_root = candidate.string();
+            }
+        }
+        std::fprintf(stderr, "MOD: loaded '%s' (%s); scenario data%s\n", manifest.title.c_str(), manifest.id.c_str(),
+                     g_mod_asset_root.empty() ? "; no asset overlay" : "; asset overlay active");
     }
 
     SetTraceLogLevel(LOG_WARNING);

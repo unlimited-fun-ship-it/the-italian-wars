@@ -234,6 +234,26 @@ int main() {
         ModManifest missing;
         CHECK(!load_mod_manifest(std::string(ITALIAN_WARS_SOURCE_DIR) + "/tools/iw_examples/no-such-mod", missing, mod_error));
         CHECK(!load_mod_manifest(std::string(ITALIAN_WARS_SOURCE_DIR) + "/tools/iw_examples", missing, mod_error));
+        // Phase 3B asset overlay: mod file wins; missing mod file falls back to base.
+        {
+            const std::filesystem::path base = std::filesystem::temp_directory_path() / "italian_wars_assets_base";
+            const std::filesystem::path overlay = std::filesystem::temp_directory_path() / "italian_wars_assets_overlay";
+            std::error_code ec;
+            std::filesystem::remove_all(base, ec);
+            std::filesystem::remove_all(overlay, ec);
+            std::filesystem::create_directories(base / "ui");
+            std::filesystem::create_directories(overlay / "ui");
+            { std::ofstream(base / "ui" / "crest_france.png") << "base"; }
+            { std::ofstream(overlay / "ui" / "crest_france.png") << "mod"; }
+            CHECK(resolve_asset_file(base.string(), overlay.string(), "ui/crest_france.png") ==
+                  (overlay / "ui" / "crest_france.png").string());
+            CHECK(resolve_asset_file(base.string(), overlay.string(), "ui/wood.jpg") ==
+                  (base / "ui" / "wood.jpg").string());
+            CHECK(resolve_asset_file(base.string(), "", "ui/crest_france.png") ==
+                  (base / "ui" / "crest_france.png").string());
+            std::filesystem::remove_all(base, ec);
+            std::filesystem::remove_all(overlay, ec);
+        }
     }
 
     // Phase 1 scenario data: the JSON asset loads, matches the built-in
