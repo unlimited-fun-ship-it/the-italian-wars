@@ -2,6 +2,13 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — morning: merge More works + release v1.12.0
+
+- New commit on `origin/main` from the author's other session: `0667eac Add curated More works` (title-screen W overlay, README section; CI green).
+- Merged `main` into `night/phase-1-scenario-data`; resolved the single `src/main.cpp` conflict: kept the scenario-aware start screen and the More works overlay; added the overlay to the render call; hid the start-screen pointing-hand cursor while the overlay is open. Merge commit `64a80e8`.
+- Rebuilt and verified: 3/3 C++ tests, 10/10 tool tests, GUI self-test, scenario validation; manual 1600×900 title and W overlay. (No browser link was opened manually.)
+- Released and pushed as v1.12.0 from the merged branch; release notes/README include More works + Phase 1; screenshots updated to v1.12.0.
+
 ## 2026-12-26/27 — Phase 1 scenario/powers data (v1.12.0)
 
 - Created branch `night/phase-1-scenario-data` from `main` after v1.11.0.
