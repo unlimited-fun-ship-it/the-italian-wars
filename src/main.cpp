@@ -1353,7 +1353,7 @@ void draw_province_panel(const World& world, const UiState& ui, int selected, in
     std::string buildings = "Buildings: M " + std::to_string(province.market) + "  W " +
                             std::to_string(province.walls) + "  B " + std::to_string(province.barracks);
     if (province.build_type >= 0) {
-        buildings += "  |  " + std::string(building_name(province.build_type)) + " " +
+        buildings += "  |  " + std::string(building_name(world, province.build_type)) + " " +
                      std::to_string(province.build_target) + " (" + std::to_string(province.build_turns) + "t)";
     }
     draw_text(g_fonts.sans, buildings, Vector2{x, ui.province_panel.y + 225.0f}, 13.0f, kSepiaDim, 0.2f);
@@ -1638,7 +1638,6 @@ BuildOverlayLayout build_overlay_layout(int width, int height) {
 
 void run_build_overlay(World& world, int province, int faction) {
     std::string status = "Choose a building. One project per province; it finishes at the end of the season.";
-    static const char* labels[3] = {"MARKET", "WALLS", "BARRACKS"};
     while (!WindowShouldClose()) {
         update_audio();
         if (IsKeyPressed(KEY_B) || IsKeyPressed(KEY_ESCAPE)) {
@@ -1668,7 +1667,7 @@ void run_build_overlay(World& world, int province, int faction) {
         draw_text_centered(g_fonts.sans, subtitle, static_cast<float>(width) * 0.5f,
                            layout.panel.y + (compact ? 50.0f : 66.0f), compact ? 18.0f : 21.0f, kAmber, 0.8f);
         if (p.build_type >= 0) {
-            const std::string project = "Under construction: " + std::string(building_name(p.build_type)) + " " +
+            const std::string project = "Under construction: " + std::string(building_name(world, p.build_type)) + " " +
                                         std::to_string(p.build_target) + "  -  " +
                                         std::to_string(p.build_turns) + " turn(s) left";
             draw_text_centered(g_fonts.sans_bold, project, static_cast<float>(width) * 0.5f,
@@ -1685,31 +1684,37 @@ void run_build_overlay(World& world, int province, int faction) {
             DrawRectangleLinesEx(card, building_this ? 2.0f : 1.2f, building_this ? kAmberBright : kSepiaGold);
             DrawRectangleRec(Rectangle{card.x, card.y, 5.0f, card.height}, type == kBuildingMarket ? kSepiaGold
                                                                          : type == kBuildingWalls ? kSepiaInk : kAmber);
-            draw_text(g_fonts.display, labels[type], Vector2{card.x + 22.0f, card.y + 6.0f}, compact ? 26.0f : 35.0f,
-                      kSepiaInk, 0.4f);
+            draw_text(g_fonts.display, building_name(world, type), Vector2{card.x + 22.0f, card.y + 6.0f},
+                      compact ? 26.0f : 35.0f, kSepiaInk, 0.4f);
             draw_text(g_fonts.sans_bold, "Level " + std::to_string(level) + " / " + std::to_string(kMaxBuildingLevel),
                       Vector2{card.x + (compact ? 205.0f : 290.0f), card.y + (compact ? 18.0f : 24.0f)},
                       compact ? 15.0f : 18.0f, kSepiaGold, 0.4f);
             std::string effect;
             std::string next;
             if (type == kBuildingMarket) {
-                effect = "Income +" + std::to_string(level * 3) + " per turn (base " + std::to_string(p.income) + ")";
+                const int per_level = world.building_defs[kBuildingMarket].income_per_level;
+                effect = "Income +" + std::to_string(level * per_level) + " per turn (base " + std::to_string(p.income) + ")";
                 next = level >= kMaxBuildingLevel ? "Maximum level"
-                                                  : "Next: +3 income  -  " + std::to_string(building_cost(type, level + 1)) +
-                                                        " gold, " + std::to_string(building_turns(type, level + 1)) + " turns";
+                                                  : "Next: +" + std::to_string(per_level) + " income  -  " +
+                                                        std::to_string(building_cost(world, type, level + 1)) +
+                                                        " gold, " + std::to_string(building_turns(world, type, level + 1)) + " turns";
             } else if (type == kBuildingWalls) {
-                effect = "Fortification +" + std::to_string(level * 2) + " defence  -  adds defender companies in battle";
+                const int per_level = world.building_defs[kBuildingWalls].defence_per_level;
+                effect = "Fortification +" + std::to_string(level * per_level) +
+                         " defence  -  adds defender companies in battle";
                 next = level >= kMaxBuildingLevel ? "Maximum level"
-                                                  : "Next: +2 defence  -  " + std::to_string(building_cost(type, level + 1)) +
-                                                        " gold, " + std::to_string(building_turns(type, level + 1)) + " turns";
+                                                  : "Next: +" + std::to_string(per_level) + " defence  -  " +
+                                                        std::to_string(building_cost(world, type, level + 1)) +
+                                                        " gold, " + std::to_string(building_turns(world, type, level + 1)) + " turns";
             } else {
-                effect = level > 0 ? "Recruitment enabled here; " + std::to_string(std::max(0, level - 1)) +
+                const int discount = world.building_defs[kBuildingBarracks].recruitment_discount_per_level;
+                effect = level > 0 ? "Recruitment enabled here; " + std::to_string(std::max(0, level - 1) * discount) +
                                          " gold discount on companies"
                                    : "Enables recruitment in this province (capital can always recruit)";
                 next = level >= kMaxBuildingLevel ? "Maximum level"
                                                   : "Next: enables recruitment / discount  -  " +
-                                                        std::to_string(building_cost(type, level + 1)) + " gold, " +
-                                                        std::to_string(building_turns(type, level + 1)) + " turns";
+                                                        std::to_string(building_cost(world, type, level + 1)) + " gold, " +
+                                                        std::to_string(building_turns(world, type, level + 1)) + " turns";
             }
             draw_text(g_fonts.sans, effect, Vector2{card.x + 22.0f, card.y + (compact ? 44.0f : 56.0f)},
                       compact ? 14.5f : 18.0f, kSepiaDim, 0.2f);
@@ -1723,8 +1728,8 @@ void run_build_overlay(World& world, int province, int faction) {
             } else if (level >= kMaxBuildingLevel) {
                 button_label = "MAX LEVEL";
             } else {
-                button_label = "BUILD " + std::to_string(building_cost(type, level + 1)) + " (" +
-                               std::to_string(building_turns(type, level + 1)) + "t)";
+                button_label = "BUILD " + std::to_string(building_cost(world, type, level + 1)) + " (" +
+                               std::to_string(building_turns(world, type, level + 1)) + "t)";
             }
             const bool clickable = !building_this && p.build_type < 0 && level < kMaxBuildingLevel;
             draw_action_button(layout.buttons[type], button_label,
@@ -2393,7 +2398,7 @@ PlayerBattleResult fight_player_battle(World& world, int army_index, int target_
     for (int i = 0; i < kCompanyCount; ++i) {
         setup.defender_companies[static_cast<std::size_t>(i)] += garrison_companies[static_cast<std::size_t>(i)];
     }
-    const std::array<int, 4> wall_companies = default_composition(walls_bonus(target));
+    const std::array<int, 4> wall_companies = default_composition(walls_bonus(world, target));
     for (int i = 0; i < kCompanyCount; ++i) {
         setup.defender_companies[static_cast<std::size_t>(i)] += wall_companies[static_cast<std::size_t>(i)];
     }
@@ -2448,7 +2453,7 @@ void draw_attack_modal(const World& world, const PendingAttack& pending, const A
                        kAmber, 0.3f);
     if (can_bombard) {
         const std::string walls_line = "Walls level " + std::to_string(target.walls) + "  (+" +
-                                       std::to_string(walls_bonus(target)) +
+                                       std::to_string(walls_bonus(world, target)) +
                                        " defence)  -  bombard to breach, or storm now";
         draw_text_centered(g_fonts.sans_bold, walls_line, static_cast<float>(width) * 0.5f, panel.y + 188.0f,
                            14.0f, kAmber, 0.4f);

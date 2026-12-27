@@ -37,6 +37,19 @@ ProvinceDef make_province(const char* id, const char* name, const char* settleme
     return province;
 }
 
+BuildingDef make_building(const char* id, const char* name, std::array<int, 3> costs, std::array<int, 3> turns,
+                          int income_per_level, int defence_per_level, int recruitment_discount_per_level) {
+    BuildingDef building;
+    building.id = id;
+    building.name = name;
+    building.costs = costs;
+    building.turns = turns;
+    building.income_per_level = income_per_level;
+    building.defence_per_level = defence_per_level;
+    building.recruitment_discount_per_level = recruitment_discount_per_level;
+    return building;
+}
+
 bool read_string(const nlohmann::json& object, const char* key, std::string& out, std::string& error,
                  const std::string& where) {
     if (!object.contains(key) || !object[key].is_string()) {
@@ -102,6 +115,11 @@ ScenarioDef default_scenario() {
             }
         }
     }
+    scenario.building_types = {
+        make_building("market", "Market", {40, 80, 140}, {2, 3, 4}, 3, 0, 0),
+        make_building("walls", "Walls", {50, 95, 160}, {2, 3, 4}, 0, 2, 0),
+        make_building("barracks", "Barracks", {35, 75, 125}, {2, 3, 4}, 0, 0, 1),
+    };
     return scenario;
 }
 
@@ -338,6 +356,75 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
                     std::to_string(power.capital_province) + " is not owned by that power";
             return false;
         }
+    }
+    // Phase 2B: the three building lines. Order is fixed (market, walls,
+    // barracks) because these map onto the existing province fields and save
+    // format; ids, names, costs, turns and per-level effects are data.
+    if (!root.contains("building_types") || !root["building_types"].is_array()) {
+        error = "scenario: missing or non-array field 'building_types'";
+        return false;
+    }
+    if (root["building_types"].size() != static_cast<std::size_t>(kScenarioBuildingCount)) {
+        error = "scenario: exactly " + std::to_string(kScenarioBuildingCount) +
+                " building types are supported in this phase (found " +
+                std::to_string(root["building_types"].size()) + ")";
+        return false;
+    }
+    const char* expected_ids[kScenarioBuildingCount] = {"market", "walls", "barracks"};
+    for (int i = 0; i < kScenarioBuildingCount; ++i) {
+        const nlohmann::json& node = root["building_types"][static_cast<std::size_t>(i)];
+        const std::string bwhere = "building_types[" + std::to_string(i) + "]";
+        if (!node.is_object()) {
+            error = bwhere + ": must be an object";
+            return false;
+        }
+        BuildingDef building;
+        if (!read_string(node, "id", building.id, error, bwhere) ||
+            !read_string(node, "name", building.name, error, bwhere)) {
+            return false;
+        }
+        if (building.id != expected_ids[i]) {
+            error = bwhere + ": id must be '" + expected_ids[i] + "' in this phase (found '" + building.id + "')";
+            return false;
+        }
+        for (const char* key : {"costs", "turns"}) {
+            const bool is_costs = std::string(key) == "costs";
+            if (!node.contains(key) || !node[key].is_array() || node[key].size() != 3) {
+                error = bwhere + ": " + key + " must be an array of three integers";
+                return false;
+            }
+            std::array<int, 3>& target = is_costs ? building.costs : building.turns;
+            for (int level = 0; level < 3; ++level) {
+                if (!node[key][static_cast<std::size_t>(level)].is_number_integer()) {
+                    error = bwhere + ": " + key + "[" + std::to_string(level) + "] must be an integer";
+                    return false;
+                }
+                target[static_cast<std::size_t>(level)] = node[key][static_cast<std::size_t>(level)].get<int>();
+                if (is_costs && (target[static_cast<std::size_t>(level)] < 0 || target[static_cast<std::size_t>(level)] > 100000)) {
+                    error = bwhere + ": costs[" + std::to_string(level) + "] must be 0-100000";
+                    return false;
+                }
+                if (!is_costs && (target[static_cast<std::size_t>(level)] < 1 || target[static_cast<std::size_t>(level)] > 100)) {
+                    error = bwhere + ": turns[" + std::to_string(level) + "] must be 1-100";
+                    return false;
+                }
+            }
+        }
+        const char* effect_keys[3] = {"income_per_level", "defence_per_level", "recruitment_discount_per_level"};
+        int* effect_targets[3] = {&building.income_per_level, &building.defence_per_level,
+                                  &building.recruitment_discount_per_level};
+        for (int e = 0; e < 3; ++e) {
+            int value = 0;
+            if (!read_int(node, effect_keys[e], value, error, bwhere)) {
+                return false;
+            }
+            if (value < 0 || value > 100) {
+                error = bwhere + ": " + effect_keys[e] + " must be 0-100";
+                return false;
+            }
+            *effect_targets[e] = value;
+        }
+        scenario.building_types[static_cast<std::size_t>(i)] = building;
     }
     out = std::move(scenario);
     return true;

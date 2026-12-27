@@ -129,7 +129,7 @@ constexpr int kMaxBuildingLevel = 3;
 constexpr int kBuildingMarket = 0;
 constexpr int kBuildingWalls = 1;
 constexpr int kBuildingBarracks = 2;
-constexpr int kBuildingCount = 3;
+constexpr int kBuildingCount = kScenarioBuildingCount;
 constexpr int kMaxArmyStrength = 14;
 constexpr int kMaxArmies = 4;  // living field armies per faction
 
@@ -146,6 +146,9 @@ struct World {
     std::vector<Faction> factions;
     std::vector<Army> armies;
     std::vector<Character> characters;
+    // Phase 2B: building names/costs/turns/effects from the scenario. The
+    // province storage fields and the three types stay fixed for now.
+    std::array<BuildingDef, kBuildingCount> building_defs{};
 
     // Land-border neighbours of each province, sorted and unique.
     std::vector<std::vector<int>> adjacency;
@@ -182,10 +185,10 @@ bool can_muster(const World& world, int faction);
 
 // Construction and province economy.
 int province_income(const World& world, int province);
-int walls_bonus(const Province& province);
-int building_cost(int type, int target_level);
-int building_turns(int type, int target_level);
-const char* building_name(int type);
+int walls_bonus(const World& world, const Province& province);
+int building_cost(const World& world, int type, int target_level);
+int building_turns(const World& world, int type, int target_level);
+const char* building_name(const World& world, int type);
 bool can_start_build(const World& world, int province, int faction, int type);
 std::string start_build(World& world, int province, int faction, int type);
 void advance_construction(World& world);

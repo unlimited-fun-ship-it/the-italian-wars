@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/unlimited-fun-ship-it/the-italian-wars/tools/scenario.schema.json",
-  "title": "The Italian Wars scenario data (Phase 2A, draft)",
-  "description": "Scenario data loaded by the game via --scenario. Phase 2A supports exactly four powers and twelve provinces; map geometry, buildings catalogues, units and characters remain in code.",
+  "title": "The Italian Wars scenario data (Phase 2B, draft)",
+  "description": "Scenario data loaded by the game via --scenario. Phase 2B supports exactly four powers, twelve provinces and three building lines; map geometry, company rosters and characters remain in code.",
   "type": "object",
   "required": [
     "schema_version",
@@ -12,7 +12,8 @@
     "season",
     "starting_treasury",
     "powers",
-    "provinces"
+    "provinces",
+    "building_types"
   ],
   "additionalProperties": false,
   "properties": {
@@ -193,6 +194,74 @@
                 "maximum": 3
               }
             }
+          }
+        }
+      }
+    },
+    "building_types": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "Fixed order: market, walls, barracks. Names/costs/turns/effects are data; max level remains 3.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "costs",
+          "turns",
+          "income_per_level",
+          "defence_per_level",
+          "recruitment_discount_per_level"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "market",
+              "walls",
+              "barracks"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "costs": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          },
+          "turns": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          "income_per_level": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "defence_per_level": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "recruitment_discount_per_level": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
           }
         }
       }

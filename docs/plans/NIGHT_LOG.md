@@ -2,6 +2,14 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — Phase 2B building catalogue data (v1.14.0, branch `night/phase-2b-building-data`)
+
+- Extended `ScenarioDef` with `BuildingDef building_types[3]`: name, three-level costs/turns, `income_per_level`, `defence_per_level`, `recruitment_discount_per_level`; ids/order fixed as market, walls, barracks. Base data added to `assets/data/italy_1508.json`; `default_scenario()` matches it.
+- `World.building_defs` carries the definitions; rule/UI/AI functions now take the world: `building_name(world,type)`, `building_cost(world,type,level)`, `building_turns(world,type,level)`, `walls_bonus(world,province)`; province income uses Market income/level, wall defence uses Walls defence/level, Barracks discount uses its per-level discount. Build overlay names/effects/costs/turns are data-driven; labels are no longer hard-coded MARKET/WALLS/BARRACKS.
+- Loader validation: exactly 3 building types with ids in order, names, 3 costs 0–100000, 3 turns 1–100, effects 0–100. `iwmod validate-scenario`, `tools/scenario.schema.json`, tests updated.
+- Tests: base building-data equivalence; a Bazaar/Ramparts/Drill Hall scenario (costs 10/20/30, 1-turn, +5 income, +4 defence, 2-gold discount) checking names, costs/turns, walls defence, income, recruitment discount, start/advance construction and save/load; invalid building id rejection. 3/3 C++ and 10/10 tool tests pass; GUI self-test. Manual Xvfb: build overlay displayed Bazaar/Ramparts/Drill Hall with the modified costs/turns/effects (`docs/screenshots/building-data.png`).
+- Save v8 unchanged; building defs come from the scenario on load. Limits: fixed 3 lines and max level 3; rosters/characters still code; no full loader. Release steps: docs/version, audit, package, tag/release v1.14.0, installed update, CI, Discussion.
+
 ## 2026-12-27 — Phase 2A province data (v1.13.0, branch `night/phase-2-province-data`)
 
 - Extended `ScenarioDef` with 12 `ProvinceDef` records: id, name, settlement, owner power id, resolved owner index, income, garrison, seed x/y and starting Market/Walls/Barracks.

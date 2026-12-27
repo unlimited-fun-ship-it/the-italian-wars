@@ -922,11 +922,40 @@ def validate_scenario(path: Path) -> dict:
         if isinstance(capital, int) and 0 <= capital < len(province_owner) and isinstance(pid, str):
             if province_owner[capital] != pid:
                 errors.append(f"powers[{index}].capital_province {capital} is not owned by {pid!r}")
-    warnings.append("Phase 2A scenarios support exactly 4 powers and 12 provinces; map geometry, building catalogues, companies and characters are still in code.")
+    building_types = data.get("building_types")
+    if not isinstance(building_types, list) or len(building_types) != 3:
+        errors.append("building_types must be an array of exactly 3 building types")
+        building_types = building_types if isinstance(building_types, list) else []
+    expected_building_ids = ["market", "walls", "barracks"]
+    for index, building in enumerate(building_types):
+        where = f"building_types[{index}]"
+        if not isinstance(building, dict):
+            errors.append(f"{where} must be an object")
+            continue
+        if not isinstance(building.get("name"), str) or not building.get("name", "").strip():
+            errors.append(f"{where}.name must be a non-empty string")
+        if index < len(expected_building_ids) and building.get("id") != expected_building_ids[index]:
+            errors.append(f"{where}.id must be {expected_building_ids[index]!r} in this phase")
+        for key in ("costs", "turns"):
+            values = building.get(key)
+            if not isinstance(values, list) or len(values) != 3:
+                errors.append(f"{where}.{key} must be an array of three integers")
+            elif not all(isinstance(v, int) and not isinstance(v, bool) for v in values):
+                errors.append(f"{where}.{key} must be integers")
+            elif key == "costs" and not all(0 <= v <= 100000 for v in values):
+                errors.append(f"{where}.costs must be 0-100000")
+            elif key == "turns" and not all(1 <= v <= 100 for v in values):
+                errors.append(f"{where}.turns must be 1-100")
+        for key in ("income_per_level", "defence_per_level", "recruitment_discount_per_level"):
+            value = building.get(key)
+            if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 100:
+                errors.append(f"{where}.{key} must be an integer 0-100")
+    warnings.append("Phase 2B scenarios support exactly 4 powers, 12 provinces and the 3 building lines (market, walls, barracks); map geometry, company rosters and characters are still in code.")
     return {"ok": not errors, "errors": errors, "warnings": warnings, "path": str(path),
             "id": data.get("id"), "year": data.get("year"),
             "powers": [p.get("id") for p in powers if isinstance(p, dict)],
-            "provinces": [p.get("id") for p in provinces if isinstance(p, dict)]}
+            "provinces": [p.get("id") for p in provinces if isinstance(p, dict)],
+            "building_types": [b.get("id") for b in building_types if isinstance(b, dict)]}
 
 
 def cmd_validate_scenario(args) -> int:

@@ -251,6 +251,17 @@ int main() {
             CHECK(a.seed_y == kItalySeeds[i][1]);
             CHECK(a.buildings == b.buildings);
         }
+        for (int i = 0; i < kScenarioBuildingCount; ++i) {
+            const BuildingDef& a = loaded.building_types[static_cast<std::size_t>(i)];
+            const BuildingDef& b = builtin.building_types[static_cast<std::size_t>(i)];
+            CHECK(a.id == b.id);
+            CHECK(a.name == b.name);
+            CHECK(a.costs == b.costs);
+            CHECK(a.turns == b.turns);
+            CHECK(a.income_per_level == b.income_per_level);
+            CHECK(a.defence_per_level == b.defence_per_level);
+            CHECK(a.recruitment_discount_per_level == b.recruitment_discount_per_level);
+        }
         CHECK(serialize_world(make_world(0, loaded)) == serialize_world(make_world(0)));
 
         // A modded scenario can rename/re-colour a power and rename its army.
@@ -299,6 +310,35 @@ int main() {
         CHECK(province_loaded.provinces[1].walls == 1);
         CHECK(province_loaded.provinces[1].barracks == 3);
 
+        // Phase 2B: building names, costs/turns and per-level effects come from
+        // data. Rename/rebalance all three lines and verify rules + save/load.
+        ScenarioDef building_mod = loaded;
+        building_mod.building_types[0].name = "Bazaar";
+        building_mod.building_types[0].costs = {10, 20, 30};
+        building_mod.building_types[0].turns = {1, 1, 1};
+        building_mod.building_types[0].income_per_level = 5;
+        building_mod.building_types[1].defence_per_level = 4;
+        building_mod.building_types[2].recruitment_discount_per_level = 2;
+        building_mod.provinces[1].buildings = {0, 2, 2};
+        World building_world = make_world(0, building_mod);
+        CHECK(std::string(building_name(building_world, 0)) == "Bazaar");
+        CHECK(building_cost(building_world, 0, 1) == 10);
+        CHECK(building_turns(building_world, 0, 1) == 1);
+        CHECK(walls_bonus(building_world, building_world.provinces[1]) == 8);
+        CHECK(province_income(building_world, 1) == loaded.provinces[1].income);
+        CHECK(recruit_cost_at(building_world, 1, 0) == 6);
+        CHECK(start_build(building_world, 1, 0, 0) == "France started Bazaar 1 in Milan.");
+        advance_construction(building_world);
+        CHECK(building_world.provinces[1].market == 1);
+        CHECK(province_income(building_world, 1) == loaded.provinces[1].income + 5);
+        std::string building_save_error;
+        World building_loaded;
+        CHECK(deserialize_world(serialize_world(building_world), building_loaded, building_save_error, &building_mod));
+        CHECK(std::string(building_name(building_loaded, 0)) == "Bazaar");
+        CHECK(building_cost(building_loaded, 0, 2) == 20);
+        CHECK(building_loaded.provinces[1].market == 1);
+        CHECK(province_income(building_loaded, 1) == loaded.provinces[1].income + 5);
+
         // Invalid scenarios are rejected with a field-related message.
         {
             const std::filesystem::path temp = std::filesystem::temp_directory_path() / "italian_wars_bad_scenario.json";
@@ -341,6 +381,28 @@ int main() {
             ScenarioDef bad;
             CHECK(!load_scenario_file(temp.string(), bad, error));
             CHECK(error.find("owner") != std::string::npos);
+            std::error_code remove_error;
+            std::filesystem::remove(temp, remove_error);
+        }
+        {
+            const std::filesystem::path temp = std::filesystem::temp_directory_path() / "italian_wars_bad_building.json";
+            std::ifstream input(scenario_path);
+            std::ostringstream buffer;
+            buffer << input.rdbuf();
+            std::string text = buffer.str();
+            const std::string needle = "\"id\": \"market\"";
+            const std::size_t at = text.find(needle);
+            CHECK(at != std::string::npos);
+            if (at != std::string::npos) {
+                text.replace(at, needle.size(), "\"id\": \"bazaar\"");
+            }
+            {
+                std::ofstream output(temp);
+                output << text;
+            }
+            ScenarioDef bad;
+            CHECK(!load_scenario_file(temp.string(), bad, error));
+            CHECK(error.find("id must be 'market'") != std::string::npos);
             std::error_code remove_error;
             std::filesystem::remove(temp, remove_error);
         }
@@ -670,7 +732,7 @@ int main() {
         advance_construction(world);
         CHECK(world.provinces[1].walls == 1);
         CHECK(defense_strength(world, 1) == defence_before + 2);
-        CHECK(walls_bonus(world.provinces[1]) == 2);
+        CHECK(walls_bonus(world, world.provinces[1]) == 2);
     }
 
     // Barracks allow recruitment in a non-capital province; higher levels

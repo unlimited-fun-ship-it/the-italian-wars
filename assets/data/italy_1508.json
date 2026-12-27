@@ -288,5 +288,58 @@
         "barracks": 0
       }
     }
+  ],
+  "building_types": [
+    {
+      "id": "market",
+      "name": "Market",
+      "costs": [
+        40,
+        80,
+        140
+      ],
+      "turns": [
+        2,
+        3,
+        4
+      ],
+      "income_per_level": 3,
+      "defence_per_level": 0,
+      "recruitment_discount_per_level": 0
+    },
+    {
+      "id": "walls",
+      "name": "Walls",
+      "costs": [
+        50,
+        95,
+        160
+      ],
+      "turns": [
+        2,
+        3,
+        4
+      ],
+      "income_per_level": 0,
+      "defence_per_level": 2,
+      "recruitment_discount_per_level": 0
+    },
+    {
+      "id": "barracks",
+      "name": "Barracks",
+      "costs": [
+        35,
+        75,
+        125
+      ],
+      "turns": [
+        2,
+        3,
+        4
+      ],
+      "income_per_level": 0,
+      "defence_per_level": 0,
+      "recruitment_discount_per_level": 1
+    }
   ]
 }

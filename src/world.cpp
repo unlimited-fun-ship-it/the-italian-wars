@@ -354,6 +354,7 @@ float World::elevation_at_vertex(int ix, int iz) const {
 
 World make_world(int player_faction, const ScenarioDef& scenario) {
     World world;
+    world.building_defs = scenario.building_types;
 
     world.elevation.resize(static_cast<std::size_t>((kMapW + 1) * (kMapH + 1)));
     for (int i = 0; i < static_cast<int>(world.elevation.size()); ++i) {
@@ -597,31 +598,30 @@ int province_income(const World& world, int province) {
         return 0;
     }
     const Province& p = world.provinces[static_cast<std::size_t>(province)];
-    return p.income + p.market * 3;
+    return p.income + p.market * world.building_defs[kBuildingMarket].income_per_level;
 }
 
-int walls_bonus(const Province& province) {
-    return std::clamp(province.walls, 0, kMaxBuildingLevel) * 2;
+int walls_bonus(const World& world, const Province& province) {
+    return std::clamp(province.walls, 0, kMaxBuildingLevel) * world.building_defs[kBuildingWalls].defence_per_level;
 }
 
-const char* building_name(int type) {
-    static const char* names[3] = {"Market", "Walls", "Barracks"};
-    return (type >= 0 && type < kBuildingCount) ? names[type] : "Building";
+const char* building_name(const World& world, int type) {
+    return (type >= 0 && type < kBuildingCount) ? world.building_defs[static_cast<std::size_t>(type)].name.c_str()
+                                                : "Building";
 }
 
-int building_cost(int type, int target_level) {
-    static const int costs[3][3] = {{40, 80, 140}, {50, 95, 160}, {35, 75, 125}};
+int building_cost(const World& world, int type, int target_level) {
     if (type < 0 || type >= kBuildingCount || target_level < 1 || target_level > kMaxBuildingLevel) {
         return 0;
     }
-    return costs[type][target_level - 1];
+    return world.building_defs[static_cast<std::size_t>(type)].costs[static_cast<std::size_t>(target_level - 1)];
 }
 
-int building_turns(int type, int target_level) {
+int building_turns(const World& world, int type, int target_level) {
     if (type < 0 || type >= kBuildingCount || target_level < 1 || target_level > kMaxBuildingLevel) {
         return 0;
     }
-    return target_level + 1;
+    return world.building_defs[static_cast<std::size_t>(type)].turns[static_cast<std::size_t>(target_level - 1)];
 }
 
 int recruit_cost_at(const World& world, int province, int type) {
@@ -630,7 +630,8 @@ int recruit_cost_at(const World& world, int province, int type) {
         return cost;
     }
     const int discount = std::max(0, std::clamp(world.provinces[static_cast<std::size_t>(province)].barracks, 0,
-                                                kMaxBuildingLevel) - 1);
+                                                kMaxBuildingLevel) - 1) *
+                         world.building_defs[kBuildingBarracks].recruitment_discount_per_level;
     return std::max(4, cost - discount);
 }
 
@@ -648,7 +649,7 @@ bool can_start_build(const World& world, int province, int faction, int type) {
     if (level >= kMaxBuildingLevel) {
         return false;
     }
-    return world.factions[static_cast<std::size_t>(faction)].treasury >= building_cost(type, level + 1);
+    return world.factions[static_cast<std::size_t>(faction)].treasury >= building_cost(world, type, level + 1);
 }
 
 std::string start_build(World& world, int province, int faction, int type) {
@@ -670,23 +671,23 @@ std::string start_build(World& world, int province, int faction, int type) {
         return "That province is not ours.";
     }
     if (p.build_type >= 0) {
-        return p.settlement + " is already building " + building_name(p.build_type) + " " +
+        return p.settlement + " is already building " + building_name(world, p.build_type) + " " +
                std::to_string(p.build_target) + ".";
     }
     const int level = type == kBuildingMarket ? p.market : (type == kBuildingWalls ? p.walls : p.barracks);
     if (level >= kMaxBuildingLevel) {
-        return std::string(building_name(type)) + " is already at maximum level.";
+        return std::string(building_name(world, type)) + " is already at maximum level.";
     }
     const int target = level + 1;
-    const int cost = building_cost(type, target);
+    const int cost = building_cost(world, type, target);
     if (f.treasury < cost) {
         return "Not enough gold.";
     }
     f.treasury -= cost;
     p.build_type = type;
     p.build_target = target;
-    p.build_turns = building_turns(type, target);
-    return f.name + " started " + building_name(type) + " " + std::to_string(target) + " in " + p.settlement + ".";
+    p.build_turns = building_turns(world, type, target);
+    return f.name + " started " + building_name(world, type) + " " + std::to_string(target) + " in " + p.settlement + ".";
 }
 
 void advance_construction(World& world) {
@@ -710,7 +711,7 @@ void advance_construction(World& world) {
         p.build_type = -1;
         p.build_target = 0;
         p.build_turns = 0;
-        world.last_events.push_back(p.settlement + " completed " + building_name(type) + " " +
+        world.last_events.push_back(p.settlement + " completed " + building_name(world, type) + " " +
                                     std::to_string(level) + ".");
     }
     refresh_faction_totals(world);
@@ -778,7 +779,7 @@ int defense_strength(const World& world, int province) {
     if (defender >= 0) {
         strength += world.armies[static_cast<std::size_t>(defender)].strength;
     }
-    return strength + walls_bonus(target);
+    return strength + walls_bonus(world, target);
 }
 
 int faction_income(const World& world, int faction) {
@@ -1550,7 +1551,7 @@ void run_ai_turn(World& world) {
                 if (levels[type] >= kMaxBuildingLevel) {
                     continue;
                 }
-                const int cost = building_cost(type, levels[type] + 1);
+                const int cost = building_cost(world, type, levels[type] + 1);
                 if (world.factions[static_cast<std::size_t>(faction)].treasury < cost + 40) {
                     continue;
                 }
