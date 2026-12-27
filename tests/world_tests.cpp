@@ -641,6 +641,35 @@ int main() {
             CHECK(building_turns(keep_world, 4, 1) == 1);
             CHECK(reduce_fortification(keep_world, keep_world.provinces[1]));
             CHECK(fortification_level(keep_world, keep_world.provinces[1]) == 0);
+
+            // AI post-wall estimate must keep permanent defence from a
+            // non-fortification building: this is a blocking-defender stall if
+            // all walls_bonus (Walls + Cathedral) is subtracted.
+            ScenarioDef blocked = loaded;
+            BuildingDef cathedral2;
+            cathedral2.id = "cathedral";
+            cathedral2.name = "Cathedral";
+            cathedral2.costs = {60, 120, 160, 200};
+            cathedral2.turns = {2, 2, 3, 3};
+            cathedral2.defence_per_level = 1;
+            blocked.building_types.push_back(cathedral2);
+            blocked.provinces[1].buildings.push_back(1);  // Lombardy: Walls 2, Cathedral 1
+            blocked.provinces[1].garrison = 7;
+            World stall_world = make_world(0, blocked);
+            int venice = -1;
+            for (int i = 0; i < static_cast<int>(stall_world.armies.size()); ++i) {
+                if (stall_world.armies[static_cast<std::size_t>(i)].faction == 1) {
+                    venice = i;
+                    break;
+                }
+            }
+            CHECK(venice >= 0);
+            stall_world.armies[static_cast<std::size_t>(venice)].strength = 12;
+            stall_world.armies[static_cast<std::size_t>(venice)].companies =
+                default_composition(12, stall_world.company_defs);
+            CHECK(place_army_adjacent_to_settlement(stall_world, venice, 1));
+            run_ai_turn(stall_world, true);
+            CHECK(stall_world.armies[static_cast<std::size_t>(venice)].siege_target == -1);
         }
 
         // Phase 2D: company names/costs/roster shares/battle stats/matchups.
