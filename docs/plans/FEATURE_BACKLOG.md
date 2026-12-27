@@ -180,7 +180,7 @@ P0 = foundation for the moddable engine; P1 = high-value next gameplay/engine; P
 | AI-01 | Campaign AI: cautious attacks, auto-resolve | All | done | — | first slice; attack when strength ratio favourable |
 | AI-02 | AI capital reinforcement, second army, construction | REX/M2EX | done | — | v1.9.0; reserves 40 gold |
 | AI-03 | AI individual recruitment and army composition | REX/M2EX | planned | P2 | Uses company rosters |
-| AI-04 | Dedicated AI siege/relief behaviour | M2/REX | planned | P2 | Persistent sieges exist; AI does not invest yet |
+| AI-04 | Dedicated AI siege/relief behaviour | M2/REX | planned | P2 | Basic cautious investment added in v1.27.0; no AI bombardment, dedicated relief/sortie or sally-out AI yet |
 | AI-05 | AI diplomacy (peace, alliances, tribute) | All | planned | P2 | After diplomacy model |
 | AI-06 | AI construction priorities by role/personality | M2/REX | planned | P2 | Current lowest-level line |
 | AI-07 | AI agents/espionage | Rome/M2 | planned | P3 | After agents |

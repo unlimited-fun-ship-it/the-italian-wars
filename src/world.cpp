@@ -2209,6 +2209,8 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
                 : defense_strength_at_tile(world, target_province, target_x, target_z);
             const bool strong_enough = target_field ? army.strength * 10 >= defense * 9
                                                      : army.strength * 10 >= defense * 7;
+            const int target_walls = target_field ? 0
+                                                  : world.provinces[static_cast<std::size_t>(target_province)].walls;
             if (steps <= army.movement && strong_enough) {
                 const bool player_target = target_field
                     ? world.armies[static_cast<std::size_t>(target_army)].faction == world.player_faction
@@ -2232,6 +2234,18 @@ void run_ai_turn(World& world, bool defer_player_attacks) {
                     }
                 }
             } else {
+                // A cautious AI that is already adjacent to a walled enemy
+                // settlement and not strong enough to assault invests it
+                // instead. The siege then progresses on End Turn; AI still
+                // never bombards and never uses the player's DEFENSE prompt.
+                if (!target_field && steps == 1 && !strong_enough && target_walls > 0 &&
+                    army.siege_target != target_province) {
+                    const std::string event = begin_siege(world, army_index, target_province);
+                    if (!event.empty()) {
+                        world.last_events.push_back(event);
+                    }
+                    continue;
+                }
                 int advance = std::min(army.movement, steps);
                 if (advance >= steps) {
                     // Not strong enough to attack: stop on the approach, never

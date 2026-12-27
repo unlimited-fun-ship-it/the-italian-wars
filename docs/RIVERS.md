@@ -78,7 +78,9 @@ For v1.25.0, verification passed: **3/3 C++ tests** (including the new headless 
 
 For v1.26.0, verification passed: **3/3 C++ tests**, **10/10 tool tests** and the GUI self-test. The batch makes siege/bombardment tile-aware without changing the river rules, adds no new visual capture and no new screenshot. See [SIEGES.md](SIEGES.md) and [TILE_CAMPAIGN.md](TILE_CAMPAIGN.md).
 
-Screenshots (v1.24.0 settlement visuals; unchanged in v1.25.0 and v1.26.0):
+For v1.27.0, verification passed: **3/3 C++ tests**, **10/10 tool tests** and the GUI self-test. The AI siege-use batch changes no river rule, adds no new visual capture and no new screenshot. See [SIEGES.md](SIEGES.md) and [TILE_CAMPAIGN.md](TILE_CAMPAIGN.md).
+
+Screenshots (v1.24.0 settlement visuals; unchanged in v1.25.0, v1.26.0 and v1.27.0):
 
 - [river-map.png](screenshots/river-map.png) — rivers on the 3D campaign map.
 - [river-faction-map.png](screenshots/river-faction-map.png) — rivers on the campaign faction map overlay.
