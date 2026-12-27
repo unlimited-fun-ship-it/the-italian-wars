@@ -2,6 +2,15 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-27 — Phase 2A province data (v1.13.0, branch `night/phase-2-province-data`)
+
+- Extended `ScenarioDef` with 12 `ProvinceDef` records: id, name, settlement, owner power id, resolved owner index, income, garrison, seed x/y and starting Market/Walls/Barracks.
+- `assets/data/italy_1508.json` now carries the base province table; `default_scenario()` matches it. `make_world` builds provinces from data instead of the old `kProvinceNames`/`kSettlementNames`/`kProvinceIncome`/`kProvinceGarrison` tables. Map cell geometry/adjacency remain generated/fixed.
+- Loader validation: exactly 12 provinces, unique ids, owner ids, income/garrison ranges, 0–159 seeds, building levels 0–3, `starting_provinces` counts and capital ownership. `iwmod validate-scenario`, `tools/scenario.schema.json` and tests updated.
+- Tests: base-equivalence (including seeds vs `kItalySeeds`), modified province name/settlement/income/garrison/starting buildings surviving save/load, invalid owner rejection; 3/3 C++ and 10/10 tool tests pass. Save v8 unchanged.
+- Manual Xvfb check: a `--scenario` with Modded France/year 1520 plus Lombardy (Modded)/Milan (Modded), base income 30, garrison 11 and starting Market 2/Walls 1/Barracks 3 shows correctly on the campaign panel (province name/settlement, income, garrison, buildings) and map label. Screenshot `docs/screenshots/province-data.png`. The panel's INCOME line still shows base income (existing UI behaviour), while the rules use base + Market.
+- Release steps: update docs/version, capture 1.13.0 title, package, audit, merge/release v1.13.0. Phase 2B (building catalogues, rosters, characters) is next; fixed 4 powers/12 provinces and map geometry remain documented limits.
+
 ## 2026-12-27 — morning: merge More works + release v1.12.0
 
 - New commit on `origin/main` from the author's other session: `0667eac Add curated More works` (title-screen W overlay, README section; CI green).

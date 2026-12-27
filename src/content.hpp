@@ -6,8 +6,9 @@
 
 namespace italianwars {
 
-// Phase 1 content: a scenario and its four powers. Province/building/unit and
-// character content remain in code for now; see docs/plans/ENGINE_PLAN.md.
+// Scenario content: a scenario, its four powers and (Phase 2A) its twelve
+// provinces. Building definitions, companies and character tables remain in
+// code for now; see docs/plans/ENGINE_PLAN.md.
 struct Rgb {
     std::uint8_t r = 255;
     std::uint8_t g = 255;
@@ -26,6 +27,24 @@ struct PowerDef {
     std::array<std::string, 3> taglines{};
 };
 
+// Phase 2A: province definitions. The index into ScenarioDef::provinces is
+// the map province id (0-11); the string id is the stable content key. Seeds
+// are map cell coordinates (the 3D map geometry itself remains generated).
+struct ProvinceDef {
+    std::string id;
+    std::string name;
+    std::string settlement;
+    std::string owner_id;     // stable power id from ScenarioDef::powers
+    int owner = 0;            // resolved power index
+    int income = 0;
+    int garrison = 0;
+    int seed_x = 0;
+    int seed_y = 0;
+    // Starting development, in the same order as the runtime province fields:
+    // market, walls, barracks.
+    std::array<int, 3> buildings{0, 0, 0};
+};
+
 struct ScenarioDef {
     int schema_version = 1;
     std::string id = "italy_1508";
@@ -34,9 +53,11 @@ struct ScenarioDef {
     int season = 0;
     int starting_treasury = 160;
     std::array<PowerDef, 4> powers{};
+    std::array<ProvinceDef, 12> provinces{};
 };
 
 constexpr int kScenarioPowerCount = 4;
+constexpr int kScenarioProvinceCount = 12;
 
 // The built-in scenario is the fallback when assets/data/italy_1508.json is
 // missing or invalid. It matches the original hard-coded v1.11.0 values.

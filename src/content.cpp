@@ -1,4 +1,5 @@
 #include "content.hpp"
+#include "italy_map.hpp"
 
 #include <fstream>
 #include <nlohmann/json.hpp>
@@ -20,6 +21,20 @@ PowerDef make_power(const char* id, const char* name, const char* army_name, con
     power.starting_provinces = 3;
     power.taglines = {l1, l2, l3};
     return power;
+}
+
+ProvinceDef make_province(const char* id, const char* name, const char* settlement, const char* owner, int income,
+                          int garrison, int seed_x, int seed_y) {
+    ProvinceDef province;
+    province.id = id;
+    province.name = name;
+    province.settlement = settlement;
+    province.owner_id = owner;
+    province.income = income;
+    province.garrison = garrison;
+    province.seed_x = seed_x;
+    province.seed_y = seed_y;
+    return province;
 }
 
 bool read_string(const nlohmann::json& object, const char* key, std::string& out, std::string& error,
@@ -65,6 +80,28 @@ ScenarioDef default_scenario() {
         make_power("spain", "Spain", "The Spanish Army", "Naples", Rgb{178, 58, 52}, 9, 9,
                    "Aragon's Italian inheritance.", "Tercios, light horse", "and shot."),
     };
+    scenario.provinces = {
+        make_province("piedmont", "Piedmont", "Turin", "france", 14, 5, 17, 37),
+        make_province("lombardy", "Lombardy", "Milan", "france", 18, 7, 36, 31),
+        make_province("liguria", "Liguria", "Genoa", "france", 13, 4, 32, 47),
+        make_province("venetia", "Venetia", "Venice", "venice", 17, 7, 76, 31),
+        make_province("verona", "Verona", "Verona", "venice", 13, 5, 60, 31),
+        make_province("friuli", "Friuli", "Aquileia", "venice", 11, 4, 90, 26),
+        make_province("romagna", "Romagna", "Bologna", "papal_states", 13, 5, 64, 46),
+        make_province("tuscany", "Tuscany", "Florence", "papal_states", 15, 5, 63, 58),
+        make_province("latium", "Latium", "Rome", "papal_states", 16, 7, 79, 88),
+        make_province("naples", "Naples", "Naples", "spain", 17, 7, 101, 105),
+        make_province("apulia", "Apulia", "Bari", "spain", 12, 5, 135, 101),
+        make_province("calabria", "Calabria", "Cosenza", "spain", 10, 4, 127, 130),
+    };
+    for (std::size_t i = 0; i < scenario.provinces.size(); ++i) {
+        for (std::size_t p = 0; p < scenario.powers.size(); ++p) {
+            if (scenario.powers[p].id == scenario.provinces[i].owner_id) {
+                scenario.provinces[i].owner = static_cast<int>(p);
+                break;
+            }
+        }
+    }
     return scenario;
 }
 
@@ -198,6 +235,109 @@ bool load_scenario_file(const std::string& path, ScenarioDef& out, std::string& 
             power.taglines[static_cast<std::size_t>(t)] = node["taglines"][static_cast<std::size_t>(t)].get<std::string>();
         }
         scenario.powers[static_cast<std::size_t>(i)] = power;
+    }
+
+    // Phase 2A: provinces. Index = map province id; owner_id resolves to a
+    // power index. Province count, seed positions and the map cell ownership
+    // grid are still fixed by the generated map (12 provinces, 160x160 cells).
+    if (!root.contains("provinces") || !root["provinces"].is_array()) {
+        error = "scenario: missing or non-array field 'provinces'";
+        return false;
+    }
+    if (root["provinces"].size() != static_cast<std::size_t>(kScenarioProvinceCount)) {
+        error = "scenario: exactly " + std::to_string(kScenarioProvinceCount) +
+                " provinces are supported in this phase (found " + std::to_string(root["provinces"].size()) + ")";
+        return false;
+    }
+    std::array<int, kScenarioPowerCount> owned_counts{};
+    for (int i = 0; i < kScenarioProvinceCount; ++i) {
+        const nlohmann::json& node = root["provinces"][static_cast<std::size_t>(i)];
+        const std::string pwhere = "provinces[" + std::to_string(i) + "]";
+        if (!node.is_object()) {
+            error = pwhere + ": must be an object";
+            return false;
+        }
+        ProvinceDef province;
+        if (!read_string(node, "id", province.id, error, pwhere) || !read_string(node, "name", province.name, error, pwhere) ||
+            !read_string(node, "settlement", province.settlement, error, pwhere) ||
+            !read_string(node, "owner", province.owner_id, error, pwhere) ||
+            !read_int(node, "income", province.income, error, pwhere) ||
+            !read_int(node, "garrison", province.garrison, error, pwhere)) {
+            return false;
+        }
+        if (province.id.size() > 64) {
+            error = pwhere + ": id must be at most 64 characters";
+            return false;
+        }
+        for (int previous = 0; previous < i; ++previous) {
+            if (scenario.provinces[static_cast<std::size_t>(previous)].id == province.id) {
+                error = pwhere + ": duplicate province id '" + province.id + "'";
+                return false;
+            }
+        }
+        bool found_owner = false;
+        for (int p = 0; p < kScenarioPowerCount; ++p) {
+            if (scenario.powers[static_cast<std::size_t>(p)].id == province.owner_id) {
+                province.owner = p;
+                found_owner = true;
+                break;
+            }
+        }
+        if (!found_owner) {
+            error = pwhere + ": owner '" + province.owner_id + "' is not a power id";
+            return false;
+        }
+        if (province.income < 0 || province.income > 1000) {
+            error = pwhere + ": income must be 0-1000";
+            return false;
+        }
+        if (province.garrison < 0 || province.garrison > 1000) {
+            error = pwhere + ": garrison must be 0-1000";
+            return false;
+        }
+        if (!node.contains("seed") || !node["seed"].is_array() || node["seed"].size() != 2 ||
+            !node["seed"][0].is_number_integer() || !node["seed"][1].is_number_integer()) {
+            error = pwhere + ": seed must be an array of two integers";
+            return false;
+        }
+        province.seed_x = node["seed"][0].get<int>();
+        province.seed_y = node["seed"][1].get<int>();
+        if (province.seed_x < 0 || province.seed_x >= kItalyMapW || province.seed_y < 0 || province.seed_y >= kItalyMapH) {
+            error = pwhere + ": seed must be inside the " + std::to_string(kItalyMapW) + "x" + std::to_string(kItalyMapH) + " map";
+            return false;
+        }
+        if (!node.contains("buildings") || !node["buildings"].is_object()) {
+            error = pwhere + ": missing or non-object field 'buildings'";
+            return false;
+        }
+        const char* building_keys[3] = {"market", "walls", "barracks"};
+        for (int b = 0; b < 3; ++b) {
+            int level = 0;
+            if (!read_int(node["buildings"], building_keys[b], level, error, pwhere + ".buildings")) {
+                return false;
+            }
+            if (level < 0 || level > 3) {
+                error = pwhere + ": buildings." + building_keys[b] + " must be 0-3";
+                return false;
+            }
+            province.buildings[static_cast<std::size_t>(b)] = level;
+        }
+        owned_counts[static_cast<std::size_t>(province.owner)]++;
+        scenario.provinces[static_cast<std::size_t>(i)] = province;
+    }
+    for (int p = 0; p < kScenarioPowerCount; ++p) {
+        const PowerDef& power = scenario.powers[static_cast<std::size_t>(p)];
+        if (owned_counts[static_cast<std::size_t>(p)] != power.starting_provinces) {
+            error = "powers[" + std::to_string(p) + "].starting_provinces is " +
+                    std::to_string(power.starting_provinces) + " but the provinces assign " +
+                    std::to_string(owned_counts[static_cast<std::size_t>(p)]);
+            return false;
+        }
+        if (scenario.provinces[static_cast<std::size_t>(power.capital_province)].owner != p) {
+            error = "powers[" + std::to_string(p) + "].capital_province " +
+                    std::to_string(power.capital_province) + " is not owned by that power";
+            return false;
+        }
     }
     out = std::move(scenario);
     return true;

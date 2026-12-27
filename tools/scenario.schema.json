@@ -1,36 +1,199 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/unlimited-fun-ship-it/the-italian-wars/tools/scenario.schema.json",
-  "title": "The Italian Wars scenario/powers data (Phase 1, draft)",
-  "description": "Scenario data loaded by the game via --scenario. Phase 1 supports exactly four powers; provinces/buildings/units/characters remain in code.",
+  "title": "The Italian Wars scenario data (Phase 2A, draft)",
+  "description": "Scenario data loaded by the game via --scenario. Phase 2A supports exactly four powers and twelve provinces; map geometry, buildings catalogues, units and characters remain in code.",
   "type": "object",
-  "required": ["schema_version", "id", "title", "year", "season", "starting_treasury", "powers"],
+  "required": [
+    "schema_version",
+    "id",
+    "title",
+    "year",
+    "season",
+    "starting_treasury",
+    "powers",
+    "provinces"
+  ],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": 1},
-    "id": {"type": "string", "minLength": 1},
-    "title": {"type": "string", "minLength": 1},
-    "year": {"type": "integer", "minimum": 1},
-    "season": {"type": "integer", "minimum": 0, "maximum": 3},
-    "starting_treasury": {"type": "integer", "minimum": 0},
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "year": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "season": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3
+    },
+    "starting_treasury": {
+      "type": "integer",
+      "minimum": 0
+    },
     "powers": {
       "type": "array",
       "minItems": 4,
       "maxItems": 4,
       "items": {
         "type": "object",
-        "required": ["id", "name", "army_name", "seat", "color", "capital_province", "starting_strength", "starting_provinces", "taglines"],
+        "required": [
+          "id",
+          "name",
+          "army_name",
+          "seat",
+          "color",
+          "capital_province",
+          "starting_strength",
+          "starting_provinces",
+          "taglines"
+        ],
         "additionalProperties": false,
         "properties": {
-          "id": {"type": "string", "maxLength": 64},
-          "name": {"type": "string", "minLength": 1},
-          "army_name": {"type": "string", "minLength": 1},
-          "seat": {"type": "string", "minLength": 1},
-          "color": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer", "minimum": 0, "maximum": 255}},
-          "capital_province": {"type": "integer", "minimum": 0, "maximum": 11},
-          "starting_strength": {"type": "integer", "minimum": 1, "maximum": 14},
-          "starting_provinces": {"type": "integer", "minimum": 1, "maximum": 12},
-          "taglines": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "string", "minLength": 1}}
+          "id": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "army_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "seat": {
+            "type": "string",
+            "minLength": 1
+          },
+          "color": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          },
+          "capital_province": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 11
+          },
+          "starting_strength": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 14
+          },
+          "starting_provinces": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "taglines": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "provinces": {
+      "type": "array",
+      "minItems": 12,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "settlement",
+          "owner",
+          "income",
+          "garrison",
+          "seed",
+          "buildings"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "settlement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "owner": {
+            "type": "string",
+            "description": "Stable power id from powers[].id"
+          },
+          "income": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "garrison": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "seed": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 159
+            },
+            "description": "Map cell coordinates [x,y]."
+          },
+          "buildings": {
+            "type": "object",
+            "required": [
+              "market",
+              "walls",
+              "barracks"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "market": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3
+              },
+              "walls": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3
+              },
+              "barracks": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3
+              }
+            }
+          }
         }
       }
     }

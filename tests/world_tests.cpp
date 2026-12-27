@@ -237,6 +237,20 @@ int main() {
             CHECK(loaded.powers[static_cast<std::size_t>(i)].starting_strength ==
                   builtin.powers[static_cast<std::size_t>(i)].starting_strength);
         }
+        for (int i = 0; i < kScenarioProvinceCount; ++i) {
+            const ProvinceDef& a = loaded.provinces[static_cast<std::size_t>(i)];
+            const ProvinceDef& b = builtin.provinces[static_cast<std::size_t>(i)];
+            CHECK(a.id == b.id);
+            CHECK(a.name == b.name);
+            CHECK(a.settlement == b.settlement);
+            CHECK(a.owner_id == b.owner_id);
+            CHECK(a.owner == b.owner);
+            CHECK(a.income == b.income);
+            CHECK(a.garrison == b.garrison);
+            CHECK(a.seed_x == kItalySeeds[i][0]);
+            CHECK(a.seed_y == kItalySeeds[i][1]);
+            CHECK(a.buildings == b.buildings);
+        }
         CHECK(serialize_world(make_world(0, loaded)) == serialize_world(make_world(0)));
 
         // A modded scenario can rename/re-colour a power and rename its army.
@@ -258,6 +272,33 @@ int main() {
         CHECK(modded_loaded.factions[0].army_name == "The Modded Army");
         CHECK(modded_loaded.armies[0].name == "The Modded Army");
 
+        // Phase 2A: province name/settlement/income/garrison/starting buildings
+        // and ownership come from data; a modified province survives save/load.
+        ScenarioDef province_mod = loaded;
+        province_mod.provinces[1].name = "Lombardy (Modded)";
+        province_mod.provinces[1].settlement = "Milan (Modded)";
+        province_mod.provinces[1].income = 30;
+        province_mod.provinces[1].garrison = 11;
+        province_mod.provinces[1].buildings = {2, 1, 3};
+        World province_world = make_world(0, province_mod);
+        CHECK(province_world.provinces[1].name == "Lombardy (Modded)");
+        CHECK(province_world.provinces[1].settlement == "Milan (Modded)");
+        CHECK(province_world.provinces[1].income == 30);
+        CHECK(province_world.provinces[1].garrison == 11);
+        CHECK(province_world.provinces[1].market == 2);
+        CHECK(province_world.provinces[1].walls == 1);
+        CHECK(province_world.provinces[1].barracks == 3);
+        CHECK(province_world.provinces[1].owner == 0);
+        std::string province_save_error;
+        World province_loaded;
+        CHECK(deserialize_world(serialize_world(province_world), province_loaded, province_save_error, &province_mod));
+        CHECK(province_loaded.provinces[1].name == "Lombardy (Modded)");
+        CHECK(province_loaded.provinces[1].settlement == "Milan (Modded)");
+        CHECK(province_loaded.provinces[1].income == 30);
+        CHECK(province_loaded.provinces[1].market == 2);
+        CHECK(province_loaded.provinces[1].walls == 1);
+        CHECK(province_loaded.provinces[1].barracks == 3);
+
         // Invalid scenarios are rejected with a field-related message.
         {
             const std::filesystem::path temp = std::filesystem::temp_directory_path() / "italian_wars_bad_scenario.json";
@@ -278,6 +319,28 @@ int main() {
             ScenarioDef bad;
             CHECK(!load_scenario_file(temp.string(), bad, error));
             CHECK(error.find("capital_province") != std::string::npos);
+            std::error_code remove_error;
+            std::filesystem::remove(temp, remove_error);
+        }
+        {
+            const std::filesystem::path temp = std::filesystem::temp_directory_path() / "italian_wars_bad_province.json";
+            std::ifstream input(scenario_path);
+            std::ostringstream buffer;
+            buffer << input.rdbuf();
+            std::string text = buffer.str();
+            const std::string needle = "\"owner\": \"france\"";
+            const std::size_t at = text.find(needle);
+            CHECK(at != std::string::npos);
+            if (at != std::string::npos) {
+                text.replace(at, needle.size(), "\"owner\": \"nowhere\"");
+            }
+            {
+                std::ofstream output(temp);
+                output << text;
+            }
+            ScenarioDef bad;
+            CHECK(!load_scenario_file(temp.string(), bad, error));
+            CHECK(error.find("owner") != std::string::npos);
             std::error_code remove_error;
             std::filesystem::remove(temp, remove_error);
         }

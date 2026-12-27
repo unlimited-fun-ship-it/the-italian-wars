@@ -11,44 +11,282 @@
       "name": "France",
       "army_name": "The Royal Army",
       "seat": "Milan",
-      "color": [54, 96, 178],
+      "color": [
+        54,
+        96,
+        178
+      ],
       "capital_province": 1,
       "starting_strength": 9,
       "starting_provinces": 3,
-      "taglines": ["The Valois claim to Italy.", "Gendarmes, Swiss pikes", "and the finest horse."]
+      "taglines": [
+        "The Valois claim to Italy.",
+        "Gendarmes, Swiss pikes",
+        "and the finest horse."
+      ]
     },
     {
       "id": "venice",
       "name": "Venice",
       "army_name": "The Venetian Army",
       "seat": "Venice",
-      "color": [46, 146, 132],
+      "color": [
+        46,
+        146,
+        132
+      ],
       "capital_province": 3,
       "starting_strength": 8,
       "starting_provinces": 3,
-      "taglines": ["The Serene Republic.", "Stradiots, condottieri", "and crossbow companies."]
+      "taglines": [
+        "The Serene Republic.",
+        "Stradiots, condottieri",
+        "and crossbow companies."
+      ]
     },
     {
       "id": "papal_states",
       "name": "Papal States",
       "army_name": "The Papal Guard",
       "seat": "Rome",
-      "color": [226, 214, 176],
+      "color": [
+        226,
+        214,
+        176
+      ],
       "capital_province": 8,
       "starting_strength": 8,
       "starting_provinces": 3,
-      "taglines": ["The Pope's temporal power.", "Swiss Guard, pikes", "and condottieri."]
+      "taglines": [
+        "The Pope's temporal power.",
+        "Swiss Guard, pikes",
+        "and condottieri."
+      ]
     },
     {
       "id": "spain",
       "name": "Spain",
       "army_name": "The Spanish Army",
       "seat": "Naples",
-      "color": [178, 58, 52],
+      "color": [
+        178,
+        58,
+        52
+      ],
       "capital_province": 9,
       "starting_strength": 9,
       "starting_provinces": 3,
-      "taglines": ["Aragon's Italian inheritance.", "Tercios, light horse", "and shot."]
+      "taglines": [
+        "Aragon's Italian inheritance.",
+        "Tercios, light horse",
+        "and shot."
+      ]
+    }
+  ],
+  "provinces": [
+    {
+      "id": "piedmont",
+      "name": "Piedmont",
+      "settlement": "Turin",
+      "owner": "france",
+      "income": 14,
+      "garrison": 5,
+      "seed": [
+        17,
+        37
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "lombardy",
+      "name": "Lombardy",
+      "settlement": "Milan",
+      "owner": "france",
+      "income": 18,
+      "garrison": 7,
+      "seed": [
+        36,
+        31
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "liguria",
+      "name": "Liguria",
+      "settlement": "Genoa",
+      "owner": "france",
+      "income": 13,
+      "garrison": 4,
+      "seed": [
+        32,
+        47
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "venetia",
+      "name": "Venetia",
+      "settlement": "Venice",
+      "owner": "venice",
+      "income": 17,
+      "garrison": 7,
+      "seed": [
+        76,
+        31
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "verona",
+      "name": "Verona",
+      "settlement": "Verona",
+      "owner": "venice",
+      "income": 13,
+      "garrison": 5,
+      "seed": [
+        60,
+        31
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "friuli",
+      "name": "Friuli",
+      "settlement": "Aquileia",
+      "owner": "venice",
+      "income": 11,
+      "garrison": 4,
+      "seed": [
+        90,
+        26
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "romagna",
+      "name": "Romagna",
+      "settlement": "Bologna",
+      "owner": "papal_states",
+      "income": 13,
+      "garrison": 5,
+      "seed": [
+        64,
+        46
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "tuscany",
+      "name": "Tuscany",
+      "settlement": "Florence",
+      "owner": "papal_states",
+      "income": 15,
+      "garrison": 5,
+      "seed": [
+        63,
+        58
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "latium",
+      "name": "Latium",
+      "settlement": "Rome",
+      "owner": "papal_states",
+      "income": 16,
+      "garrison": 7,
+      "seed": [
+        79,
+        88
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "naples",
+      "name": "Naples",
+      "settlement": "Naples",
+      "owner": "spain",
+      "income": 17,
+      "garrison": 7,
+      "seed": [
+        101,
+        105
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "apulia",
+      "name": "Apulia",
+      "settlement": "Bari",
+      "owner": "spain",
+      "income": 12,
+      "garrison": 5,
+      "seed": [
+        135,
+        101
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
+    },
+    {
+      "id": "calabria",
+      "name": "Calabria",
+      "settlement": "Cosenza",
+      "owner": "spain",
+      "income": 10,
+      "garrison": 4,
+      "seed": [
+        127,
+        130
+      ],
+      "buildings": {
+        "market": 0,
+        "walls": 0,
+        "barracks": 0
+      }
     }
   ]
 }

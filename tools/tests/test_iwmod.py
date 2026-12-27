@@ -110,6 +110,7 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
         report = iwmod.validate_scenario(base)
         self.assertTrue(report["ok"], report)
         self.assertEqual(report["powers"], ["france", "venice", "papal_states", "spain"])
+        self.assertEqual(len(report["provinces"]), 12)
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.json"
             data = json.loads(base.read_text())
@@ -118,6 +119,15 @@ army 0 9 1 1 4 The Royal Army|Charles d'Amboise|Cautious,Bold|Spyglass|3,2,2,2|0
             report = iwmod.validate_scenario(bad)
             self.assertFalse(report["ok"])
             self.assertTrue(any("capital_province" in e for e in report["errors"]))
+            bad2 = Path(tmp) / "bad_province.json"
+            data = json.loads(base.read_text())
+            data["provinces"][0]["buildings"]["market"] = 4
+            data["provinces"][1]["owner"] = "nowhere"
+            bad2.write_text(json.dumps(data), encoding="utf-8")
+            report = iwmod.validate_scenario(bad2)
+            self.assertFalse(report["ok"])
+            self.assertTrue(any("buildings.market" in e for e in report["errors"]))
+            self.assertTrue(any("owner" in e for e in report["errors"]))
 
 
 if __name__ == "__main__":

@@ -17,22 +17,8 @@ namespace {
 
 constexpr float kHalfW = kMapW * 0.5f;
 constexpr float kHalfH = kMapH * 0.5f;
-constexpr int kProvinceCount = 12;
+constexpr int kProvinceCount = kScenarioProvinceCount;
 constexpr int kFactionCount = 4;
-
-const char* kProvinceNames[kProvinceCount] = {
-    "Piedmont", "Lombardy", "Liguria",
-    "Venetia", "Verona", "Friuli",
-    "Romagna", "Tuscany", "Latium",
-    "Naples", "Apulia", "Calabria",
-};
-
-const char* kSettlementNames[kProvinceCount] = {
-    "Turin", "Milan", "Genoa",
-    "Venice", "Verona", "Aquileia",
-    "Bologna", "Florence", "Rome",
-    "Naples", "Bari", "Cosenza",
-};
 
 struct CharacterEffectDef {
     const char* name;
@@ -53,20 +39,6 @@ const CharacterEffectDef kAncillaryEffects[] = {
     {"Spyglass", 1, 0},
     {"Chronicler", 1, 0},
     {"Reliquary", 0, 2},
-};
-
-const int kProvinceIncome[kProvinceCount] = {
-    14, 18, 13,
-    17, 13, 11,
-    13, 15, 16,
-    17, 12, 10,
-};
-
-const int kProvinceGarrison[kProvinceCount] = {
-    5, 7, 4,
-    7, 5, 4,
-    5, 5, 7,
-    7, 5, 4,
 };
 
 const char* kSeasonNames[4] = {"Spring", "Summer", "Autumn", "Winter"};
@@ -394,14 +366,18 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
 
     world.provinces.resize(kProvinceCount);
     for (int i = 0; i < kProvinceCount; ++i) {
+        const ProvinceDef& definition = scenario.provinces[static_cast<std::size_t>(i)];
         Province& province = world.provinces[static_cast<std::size_t>(i)];
         province.id = i;
-        province.owner = i / 3;
-        province.name = kProvinceNames[i];
-        province.settlement = kSettlementNames[i];
-        province.seed = cell_center(kItalySeeds[i][0], kItalySeeds[i][1]);
-        province.income = kProvinceIncome[i];
-        province.garrison = kProvinceGarrison[i];
+        province.owner = definition.owner;
+        province.name = definition.name;
+        province.settlement = definition.settlement;
+        province.seed = cell_center(definition.seed_x, definition.seed_y);
+        province.income = definition.income;
+        province.garrison = definition.garrison;
+        province.market = definition.buildings[0];
+        province.walls = definition.buildings[1];
+        province.barracks = definition.buildings[2];
         province.capital = false;
     }
     for (Province& province : world.provinces) {

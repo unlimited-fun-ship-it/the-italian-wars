@@ -862,9 +862,71 @@ def validate_scenario(path: Path) -> dict:
         tags = power.get("taglines")
         if not isinstance(tags, list) or len(tags) != 3 or not all(isinstance(t, str) and t for t in tags):
             errors.append(f"{where}.taglines must be three non-empty strings")
-    warnings.append("Phase 1 scenarios support exactly 4 powers and change powers/calendar/treasury only; provinces, buildings, units and characters are still in code.")
+    provinces = data.get("provinces")
+    if not isinstance(provinces, list) or len(provinces) != 12:
+        errors.append("provinces must be an array of exactly 12 provinces")
+        provinces = provinces if isinstance(provinces, list) else []
+    province_ids: set[str] = set()
+    province_owner: list[str] = []
+    owner_counts: dict[str, int] = {pid: 0 for pid in seen_ids}
+    for index, province in enumerate(provinces):
+        where = f"provinces[{index}]"
+        if not isinstance(province, dict):
+            errors.append(f"{where} must be an object")
+            province_owner.append("")
+            continue
+        for key in ("id", "name", "settlement", "owner"):
+            if not isinstance(province.get(key), str) or not province.get(key, "").strip():
+                errors.append(f"{where}.{key} must be a non-empty string")
+        pid = province.get("id")
+        if isinstance(pid, str) and pid:
+            if pid in province_ids:
+                errors.append(f"{where}.id duplicates {pid!r}")
+            province_ids.add(pid)
+        owner = province.get("owner")
+        if isinstance(owner, str):
+            province_owner.append(owner)
+            if owner not in seen_ids:
+                errors.append(f"{where}.owner {owner!r} is not a power id")
+            else:
+                owner_counts[owner] += 1
+        else:
+            province_owner.append("")
+        for key, lo, hi in (("income", 0, 1000), ("garrison", 0, 1000)):
+            value = province.get(key)
+            if not isinstance(value, int) or isinstance(value, bool):
+                errors.append(f"{where}.{key} must be an integer")
+            elif not lo <= value <= hi:
+                errors.append(f"{where}.{key} must be {lo}-{hi}")
+        seed = province.get("seed")
+        if (not isinstance(seed, list) or len(seed) != 2 or
+                not all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c < 160 for c in seed)):
+            errors.append(f"{where}.seed must be two integers 0-159")
+        buildings = province.get("buildings")
+        if not isinstance(buildings, dict):
+            errors.append(f"{where}.buildings must be an object")
+        else:
+            for key in ("market", "walls", "barracks"):
+                value = buildings.get(key)
+                if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 3:
+                    errors.append(f"{where}.buildings.{key} must be an integer 0-3")
+    for index, power in enumerate(powers):
+        if not isinstance(power, dict):
+            continue
+        pid = power.get("id")
+        count = owner_counts.get(pid, 0) if isinstance(pid, str) else 0
+        declared = power.get("starting_provinces")
+        if isinstance(declared, int) and count != declared:
+            errors.append(f"powers[{index}].starting_provinces is {declared} but the provinces assign {count}")
+        capital = power.get("capital_province")
+        if isinstance(capital, int) and 0 <= capital < len(province_owner) and isinstance(pid, str):
+            if province_owner[capital] != pid:
+                errors.append(f"powers[{index}].capital_province {capital} is not owned by {pid!r}")
+    warnings.append("Phase 2A scenarios support exactly 4 powers and 12 provinces; map geometry, building catalogues, companies and characters are still in code.")
     return {"ok": not errors, "errors": errors, "warnings": warnings, "path": str(path),
-            "id": data.get("id"), "year": data.get("year"), "powers": [p.get("id") for p in powers if isinstance(p, dict)]}
+            "id": data.get("id"), "year": data.get("year"),
+            "powers": [p.get("id") for p in powers if isinstance(p, dict)],
+            "provinces": [p.get("id") for p in provinces if isinstance(p, dict)]}
 
 
 def cmd_validate_scenario(args) -> int:

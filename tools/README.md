@@ -22,7 +22,7 @@ python3 tools/iwmod.py storage             # disk and /tmp report
 | `iwmod.py` | CLI: doctor, status, configure, build, test, package, run, inspect-save, storage, new-mod, validate-mod, gui, capabilities |
 | `iwmod_gui.py` | IW Mod Studio / auto-build GUI (Tkinter; wraps the CLI) |
 | `mod.schema.json` | Draft mod manifest schema |
-| `scenario.schema.json` | Draft Phase 1 scenario/powers schema; `iwmod validate-scenario` validates it |
+| `scenario.schema.json` | Draft scenario/powers/provinces schema (Phase 2A); `iwmod validate-scenario` validates it |
 | `iw_examples/sample-mod/` | Example content-pack manifest (validation only; engine loading planned) |
 | `tests/test_iwmod.py` | Tool tests (`python3 -m unittest discover -s tools/tests -v`) |
 | `build_art.py`, `build_audio.py`, `build_italy_map.py`, `build_title_art.py` | Original asset generators |
@@ -38,7 +38,7 @@ python3 tools/iwmod.py storage             # disk and /tmp report
 
 ## Current limits (v1.11.0)
 
-- Engine content loading: **Phase 1 scenario/powers data is live** via `assets/data/italy_1508.json` and `--scenario <path>` (the start screen and campaign read it). `new-mod` scaffolds a manifest and folders and copies `data/scenario.json`; the game does **not** read manifest-driven mod packs yet. `validate-mod` validates the manifest; `validate-scenario` validates a scenario file. A source fork remains the working route for rules/C++ changes; Phase 2 is provinces/buildings/rosters/characters.
+- Engine content loading: **Phases 1 and 2A are live** — `assets/data/italy_1508.json` drives powers plus the 12 provinces, and `--scenario <path>` loads another file (the start screen and campaign read it). `new-mod` scaffolds a manifest and folders and copies `data/scenario.json`; the game does **not** read manifest-driven mod packs yet. `validate-mod` validates the manifest; `validate-scenario` validates a scenario file. A source fork remains the working route for rules/C++ changes; Phase 2B is building catalogues, rosters and characters.
 - The GUI edits no content yet; in-GUI content editing/editor is planned.
 - Total War/REX/Rome Remastered converters are gated (no reverse engineering/no Total War assets under current constraints); see [docs/plans/CONVERSION_PLAN.md](../docs/plans/CONVERSION_PLAN.md).
 - `/tmp` storage is reported, not auto-managed except for owned audit/night patterns; see the storage policy in the tools plan.
