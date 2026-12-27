@@ -672,7 +672,18 @@ int main() {
             CHECK(stall_world.armies[static_cast<std::size_t>(venice)].siege_target == -1);
         }
 
-        // v1.38: retrain rebalances an army to the data default mix for its
+        // v1.39: unit descriptions are data (base data and built-in fallbacks),
+    // used by the client's unit detail scroll.
+    CHECK(!loaded.companies.empty());
+    if (!loaded.companies.empty()) {
+        CHECK(loaded.companies[0].id == "pikes");
+        CHECK(loaded.companies[0].description.find("Pike companies") != std::string::npos);
+        for (const CompanyDef& company : default_company_defs()) {
+            CHECK(!company.description.empty());
+        }
+    }
+
+    // v1.38: retrain rebalances an army to the data default mix for its
         // current strength at kRetrainCost, keeping its strength.
         {
             World retrain_world = make_world(0, loaded);

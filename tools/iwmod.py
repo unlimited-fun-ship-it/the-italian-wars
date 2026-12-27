@@ -1224,6 +1224,12 @@ def validate_scenario(path: Path) -> dict:
                     errors.append(f"{where}.{key} must be a non-empty string of at most {limit} characters")
                 elif any(ord(ch) < 32 or ch in "|\x7f" for ch in value):
                     errors.append(f"{where}.{key} must not contain pipes or control characters")
+            if "description" in company:
+                description = company.get("description")
+                if not isinstance(description, str) or not description.strip() or len(description) > 1200:
+                    errors.append(f"{where}.description must be a non-empty string of at most 1200 characters")
+                elif any(ord(ch) < 32 or ch in "|\x7f" for ch in description):
+                    errors.append(f"{where}.description must not contain pipes or control characters")
             battle_type = company.get("battle_type")
             if battle_type is None:
                 if company_id not in ("pikes", "swords", "crossbows", "cavalry"):

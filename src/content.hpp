@@ -61,6 +61,7 @@ struct CompanyDef {
     std::string name;       // e.g. Pikes (panel/recruit tooltip)
     std::string short_name; // e.g. PIKE (recruit button)
     std::string unit_name;  // e.g. Pike Block (battlefield)
+    std::string description;  // optional; shown in the unit detail scroll
     int recruit_cost = 0;
     float default_share = 0.0f;
     float speed = 2.5f;

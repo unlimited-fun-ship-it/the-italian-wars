@@ -954,7 +954,8 @@
         1,
         1.75
       ],
-      "battle_type": "pikes"
+      "battle_type": "pikes",
+      "description": "Pike companies are the backbone of a Renaissance army. Their long hedge of pikes holds off horse and breaks an enemy front; they are steady in the press but slow to manoeuvre and vulnerable to shot."
     },
     {
       "id": "swords",
@@ -976,7 +977,8 @@
         1.2,
         1
       ],
-      "battle_type": "swords"
+      "battle_type": "swords",
+      "description": "Sword companies are armoured men-at-arms and veteran infantry who close with the enemy and fight hand to hand. Their stout armour and heavy blades make them formidable in a melee, though they must cross the killing ground to get there."
     },
     {
       "id": "crossbows",
@@ -998,7 +1000,8 @@
         1,
         0.55
       ],
-      "battle_type": "crossbows"
+      "battle_type": "crossbows",
+      "description": "Crossbow companies are professional missile troops. Their steel bows need little training and punch through mail, but reloading is slow and they cannot withstand a charge alone."
     },
     {
       "id": "cavalry",
@@ -1020,7 +1023,8 @@
         1.35,
         1
       ],
-      "battle_type": "cavalry"
+      "battle_type": "cavalry",
+      "description": "Cavalry are mounted men-at-arms and light horsemen. Their charge can shatter a wavering line and ride down missile troops, but they are costly, few and unsuited to holding ground."
     }
   ],
   "traits": [

@@ -69,6 +69,7 @@ struct ArtState {
     Texture2D portraits_male[kMalePortraitCount] = {};
     Texture2D portraits_female[kFemalePortraitCount] = {};
     Texture2D unit_cards[4] = {};
+    Texture2D unit_portraits[4] = {};
     Texture2D building_cards[3] = {};
     Texture2D wood = {};
     Texture2D parchment = {};
@@ -288,6 +289,7 @@ void load_art() {
     const char* card_building_names[3] = {"building_market", "building_walls", "building_barracks"};
     for (int i = 0; i < 4; ++i) {
         load_ui_texture(g_art.unit_cards[i], std::string("cards/") + card_unit_names[i] + ".png");
+        load_ui_texture(g_art.unit_portraits[i], std::string("units/") + icon_names[i] + ".png");
     }
     for (int i = 0; i < 3; ++i) {
         load_ui_texture(g_art.building_cards[i], std::string("cards/") + card_building_names[i] + ".png");
@@ -331,7 +333,9 @@ void unload_art() {
     }
     for (int i = 0; i < 4; ++i) {
         if (IsTextureValid(g_art.unit_cards[i])) UnloadTexture(g_art.unit_cards[i]);
+        if (IsTextureValid(g_art.unit_portraits[i])) UnloadTexture(g_art.unit_portraits[i]);
         g_art.unit_cards[i] = Texture2D{};
+        g_art.unit_portraits[i] = Texture2D{};
     }
     for (int i = 0; i < 3; ++i) {
         if (IsTextureValid(g_art.building_cards[i])) UnloadTexture(g_art.building_cards[i]);
@@ -373,6 +377,25 @@ bool draw_unit_icon(int type, float center_x, float center_y, float size) {
 bool draw_unit_card(int type, Rectangle rect, Color border, float dim = 1.0f) {
     if (type < 0 || type >= 4) {
         return false;
+    }
+    if (IsTextureValid(g_art.unit_portraits[type])) {
+        // v1.39: one realistic soldier per card, drawn whole (contain) on a
+        // dark plate; the old group cards remain as a fallback.
+        const Texture2D& texture = g_art.unit_portraits[type];
+        DrawRectangleRec(rect, Color{22, 17, 12, 255});
+        const float scale = std::min(rect.width / static_cast<float>(texture.width),
+                                     rect.height / static_cast<float>(texture.height));
+        const float draw_w = static_cast<float>(texture.width) * scale;
+        const float draw_h = static_cast<float>(texture.height) * scale;
+        const Rectangle dest{rect.x + (rect.width - draw_w) * 0.5f, rect.y + (rect.height - draw_h) * 0.5f, draw_w, draw_h};
+        const Color tint{255, 255, 255, static_cast<unsigned char>(std::clamp(dim, 0.0f, 1.0f) * 255.0f)};
+        DrawTexturePro(texture, Rectangle{0.0f, 0.0f, static_cast<float>(texture.width), static_cast<float>(texture.height)},
+                       dest, Vector2{0.0f, 0.0f}, 0.0f, tint);
+        if (dim < 1.0f) {
+            DrawRectangleRec(rect, Fade(Color{0, 0, 0, 255}, 1.0f - std::clamp(dim, 0.0f, 1.0f)));
+        }
+        DrawRectangleLinesEx(rect, 1.2f, border);
+        return true;
     }
     if (IsTextureValid(g_art.unit_cards[type])) {
         const Texture2D& texture = g_art.unit_cards[type];
@@ -2135,83 +2158,26 @@ void draw_settlement_panel(const World& world, const UiState& ui, int selected, 
             draw_text(g_fonts.sans, header, Vector2{px + 34.0f, content_y + 1.0f}, 12.0f, kSand, 0.3f);
             const float unit_card_h = ui.unit_cards[0].height > 0.0f ? ui.unit_cards[0].height : 0.0f;
             (void)unit_card_h;
-            int hovered_unit_slot = -1;
             for (int slot = 0; slot < 4; ++slot) {
                 const int type = ui.unit_page * 4 + slot;
                 if (type >= static_cast<int>(world.company_defs.size())) {
                     continue;
                 }
-                const CompanyDef& def = world.company_defs[static_cast<std::size_t>(type)];
                 const Rectangle card = ui.unit_cards[slot];
                 const int count = type < static_cast<int>(army.companies.size()) ? army.companies[static_cast<std::size_t>(type)] : 0;
-                draw_panel(card, Color{28, 21, 15, 235}, Fade(kAmber, 0.55f), 0.08f);
-                const Rectangle art{card.x + 5.0f, card.y + 5.0f, card.width - 10.0f, 88.0f};
-                DrawRectangleRec(art, Color{18, 13, 9, 255});
-                draw_unit_card(company_battle_type(world, type), art, Fade(kAmber, 0.45f), count > 0 ? 1.0f : 0.45f);
-                DrawCircle(static_cast<int>(art.x + art.width - 16.0f), static_cast<int>(art.y + art.height - 15.0f), 12.0f,
-                           count > 0 ? kAmber : Color{45, 38, 30, 255});
-                const Vector2 num = measure(g_fonts.sans_bold, std::to_string(count), 12.0f, 0.2f);
-                draw_text(g_fonts.sans_bold, std::to_string(count),
-                          Vector2{art.x + art.width - 16.0f - num.x * 0.5f, art.y + art.height - 15.0f - num.y * 0.5f}, 12.0f,
-                          kInkText, 0.2f);
-                // v1.38.1: no descriptive text on the card; compact icon stats
-                // and a hover tooltip carry the details.
-                const float sx = card.x + 11.0f;
-                const float sy1 = card.y + 106.0f;
-                const float sy2 = card.y + 128.0f;
-                draw_ui_icon(UiIcon::Sword, Vector2{sx, sy1}, 13.0f, kAmber);
-                draw_text(g_fonts.sans_bold, format_stat(def.melee_dps), Vector2{sx + 11.0f, sy1 - 8.0f}, 11.0f, kSand, 0.2f);
-                draw_ui_icon(UiIcon::Bow, Vector2{sx + 60.0f, sy1}, 13.0f, kSandDim);
-                draw_text(g_fonts.sans_bold, def.ranged_dps > 0.0f ? format_stat(def.ranged_dps) : "-",
-                          Vector2{sx + 71.0f, sy1 - 8.0f}, 11.0f, kSand, 0.2f);
-                draw_ui_icon(UiIcon::Heart, Vector2{sx, sy2}, 13.0f, kSandDim);
-                draw_text(g_fonts.sans_bold, std::to_string(static_cast<int>(std::lround(def.morale))),
-                          Vector2{sx + 11.0f, sy2 - 8.0f}, 11.0f, kSand, 0.2f);
-                draw_ui_icon(UiIcon::Boot, Vector2{sx + 60.0f, sy2}, 13.0f, kSandDim);
-                draw_text(g_fonts.sans_bold, format_stat(def.speed), Vector2{sx + 71.0f, sy2 - 8.0f}, 11.0f, kSand, 0.2f);
-                if (point_in(card, mouse) || (!retrain_tab && point_in(ui.recruit_buttons[slot], mouse))) {
-                    hovered_unit_slot = slot;
-                }
+                const bool hovered = point_in(card, mouse);
+                draw_panel(card, Color{28, 21, 15, 235}, hovered ? kAmberBright : Fade(kAmber, 0.55f), 0.08f);
+                const Rectangle art{card.x + 4.0f, card.y + 4.0f, card.width - 8.0f, card.height - 8.0f};
+                draw_unit_card(company_battle_type(world, type), art, hovered ? kAmberBright : Fade(kAmber, 0.45f),
+                               count > 0 || !retrain_tab ? 1.0f : 0.55f);
                 if (!retrain_tab) {
                     const Rectangle button = ui.recruit_buttons[slot];
                     const int cost = ui.recruit_costs[slot];
                     const bool can_here = owned_here && recruitment_enabled_at(world, selected, player);
                     const bool affordable = world.factions[static_cast<std::size_t>(player)].treasury >= cost;
                     const bool enabled = can_here && affordable && army.strength < kMaxArmyStrength;
-                    const bool hovered = enabled && point_in(button, mouse);
-                    draw_ui_label_button(button, UiIcon::Coin, "RECRUIT " + std::to_string(cost), hovered, enabled);
-                }
-            }
-            if (hovered_unit_slot >= 0) {
-                const int type = ui.unit_page * 4 + hovered_unit_slot;
-                if (type < static_cast<int>(world.company_defs.size())) {
-                    const CompanyDef& def = world.company_defs[static_cast<std::size_t>(type)];
-                    const int count = type < static_cast<int>(army.companies.size()) ? army.companies[static_cast<std::size_t>(type)] : 0;
-                    const Rectangle card = ui.unit_cards[hovered_unit_slot];
-                    const std::vector<std::string> lines = {
-                        def.name + " company",
-                        def.unit_name,
-                        std::to_string(count) + " " + (count == 1 ? "company" : "companies") + " in this army",
-                        "Recruit cost: " + std::to_string(recruit_cost_at(world, selected, type)) + " gold  (+10 men)",
-                        "Melee " + format_stat(def.melee_dps) + "   Ranged " + format_stat(def.ranged_dps) +
-                            "   Range " + format_stat(def.range),
-                        "Morale " + std::to_string(static_cast<int>(std::lround(def.morale))) + "   Speed " +
-                            format_stat(def.speed) + "   Charge " + format_stat(def.charge),
-                        "Matchup: " + def.battle_type + " archetype",
-                    };
-                    const float tip_w = 318.0f;
-                    float tip_h = 34.0f + static_cast<float>(lines.size()) * 18.0f;
-                    float tip_x = card.x + card.width + 10.0f;
-                    if (tip_x + tip_w > static_cast<float>(GetScreenWidth()) - 8.0f) {
-                        tip_x = static_cast<float>(GetScreenWidth()) - tip_w - 8.0f;
-                    }
-                    float tip_y = std::clamp(card.y + 6.0f, 10.0f, static_cast<float>(GetScreenHeight()) - tip_h - 10.0f);
-                    draw_panel(Rectangle{tip_x, tip_y, tip_w, tip_h}, Color{19, 14, 10, 248}, kAmber, 0.10f);
-                    draw_text(g_fonts.serif, def.name, Vector2{tip_x + 12.0f, tip_y + 8.0f}, 15.0f, kAmberBright, 0.2f);
-                    for (std::size_t li = 0; li < lines.size(); ++li) {
-                        draw_text(g_fonts.sans, lines[li], Vector2{tip_x + 12.0f, tip_y + 30.0f + static_cast<float>(li) * 18.0f},
-                                  11.5f, li == 0 ? kSand : kSandDim, 0.2f);
-                    }
+                    const bool button_hovered = enabled && point_in(button, mouse);
+                    draw_ui_label_button(button, UiIcon::Coin, "RECRUIT " + std::to_string(cost), button_hovered, enabled);
                 }
             }
             if (retrain_tab) {
@@ -2246,6 +2212,109 @@ void draw_settlement_panel(const World& world, const UiState& ui, int selected, 
     }
 }
 
+
+bool run_unit_detail_overlay(const World& world, int type, int province, int army_index) {
+    if (type < 0 || type >= static_cast<int>(world.company_defs.size())) {
+        return false;
+    }
+    const CompanyDef& def = world.company_defs[static_cast<std::size_t>(type)];
+    int count = 0;
+    std::string army_name = "No army";
+    int strength = 0;
+    if (army_index >= 0 && army_index < static_cast<int>(world.armies.size())) {
+        const Army& army = world.armies[static_cast<std::size_t>(army_index)];
+        army_name = army.name;
+        strength = army.strength;
+        count = type < static_cast<int>(army.companies.size()) ? army.companies[static_cast<std::size_t>(type)] : 0;
+    }
+    bool first_frame = true;
+    bool closed_by_click = false;
+    while (!WindowShouldClose()) {
+        update_audio();
+        if (!first_frame && (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) ||
+                             IsKeyPressed(KEY_SPACE))) {
+            break;
+        }
+        first_frame = false;
+        const int width = GetScreenWidth();
+        const int height = GetScreenHeight();
+        const Vector2 mouse = GetMousePosition();
+        const float panel_w = std::min(960.0f, static_cast<float>(width) - 40.0f);
+        const float panel_h = std::min(680.0f, static_cast<float>(height) - 40.0f);
+        const Rectangle panel{static_cast<float>(width) * 0.5f - panel_w * 0.5f,
+                              static_cast<float>(height) * 0.5f - panel_h * 0.5f, panel_w, panel_h};
+        const bool compact = panel_h < 600.0f;
+        const Rectangle close_button{panel.x + panel.width - 168.0f, panel.y + panel.height - 44.0f, 138.0f, 28.0f};
+        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && point_in(close_button, mouse)) {
+            play_click();
+            closed_by_click = true;
+            break;
+        }
+        BeginDrawing();
+        ClearBackground(Color{7, 13, 15, 255});
+        DrawRectangle(0, 0, width, height, Color{4, 7, 8, 214});
+        // A light parchment scroll with wooden rollers, deliberately unlike
+        // the dark settlement panel: this is the "read the unit" screen.
+        draw_parchment_panel(panel);
+        DrawRectangleRounded(Rectangle{panel.x - 14.0f, panel.y - 10.0f, panel.width + 28.0f, 22.0f}, 0.5f, 10, kSepiaInk);
+        DrawRectangleRounded(Rectangle{panel.x - 14.0f, panel.y - 10.0f, panel.width + 28.0f, 16.0f}, 0.5f, 10, Color{84, 58, 35, 255});
+        DrawRectangleRounded(Rectangle{panel.x - 14.0f, panel.y + panel.height - 10.0f, panel.width + 28.0f, 22.0f}, 0.5f, 10, kSepiaInk);
+        DrawRectangleRounded(Rectangle{panel.x - 14.0f, panel.y + panel.height - 10.0f, panel.width + 28.0f, 16.0f}, 0.5f, 10, Color{84, 58, 35, 255});
+        draw_text_centered(g_fonts.serif, def.name + " Company", panel.x + panel.width * 0.5f, panel.y + (compact ? 12.0f : 20.0f),
+                           compact ? 29.0f : 36.0f, kSepiaInk, 0.6f);
+        draw_text_centered(g_fonts.sans, def.unit_name + "  -  " + army_name, panel.x + panel.width * 0.5f,
+                           panel.y + (compact ? 48.0f : 64.0f), 13.0f, kSepiaDim, 0.4f);
+        draw_ornamental_divider(panel.x + panel.width * 0.5f, panel.y + (compact ? 68.0f : 88.0f),
+                                std::min(560.0f, panel.width - 120.0f));
+        const float image_top = panel.y + (compact ? 82.0f : 106.0f);
+        const float image_h = panel_h - (compact ? 196.0f : 232.0f);
+        const float image_w = std::min(340.0f, image_h * 0.70f);
+        const Rectangle image_frame{panel.x + 38.0f, image_top, image_w, image_h};
+        DrawRectangleRec(image_frame, Color{22, 16, 11, 255});
+        draw_unit_card(company_battle_type(world, type), Rectangle{image_frame.x + 5.0f, image_frame.y + 5.0f,
+                                                                  image_frame.width - 10.0f, image_frame.height - 10.0f},
+                       Fade(kSepiaGold, 0.9f));
+        DrawRectangleLinesEx(image_frame, 2.0f, kSepiaGold);
+
+        const float col_x = image_frame.x + image_frame.width + 38.0f;
+        const float col_w = panel.x + panel.width - col_x - 38.0f;
+        draw_text(g_fonts.serif, "Company details", Vector2{col_x, image_top + 2.0f}, 19.0f, kSepiaInk, 0.4f);
+        const std::vector<std::pair<std::string, std::string>> rows = {
+            {"Soldiers", std::to_string(count * 10) + "  (" + std::to_string(count) + " companies in this army)"},
+            {"Army strength", std::to_string(strength) + " companies"},
+            {"Recruit cost", std::to_string(def.recruit_cost) + " gold per company"},
+            {"Melee attack", format_stat(def.melee_dps)},
+            {"Missile attack", format_stat(def.ranged_dps)},
+            {"Range", format_stat(def.range)},
+            {"Morale", std::to_string(static_cast<int>(std::lround(def.morale)))},
+            {"Speed", format_stat(def.speed)},
+            {"Charge bonus", format_stat(def.charge)},
+            {"Battle type", def.battle_type},
+        };
+        float row_y = image_top + 38.0f;
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            if ((i % 2) == 0) {
+                DrawRectangleRec(Rectangle{col_x - 6.0f, row_y - 2.0f, col_w + 12.0f, 25.0f}, Fade(kSepiaGold, 0.16f));
+            }
+            draw_text(g_fonts.sans_bold, rows[i].first, Vector2{col_x, row_y}, 14.5f, kSepiaInk, 0.3f);
+            const Vector2 value_size = measure(g_fonts.sans, rows[i].second, 14.5f, 0.2f);
+            draw_text(g_fonts.sans, rows[i].second, Vector2{panel.x + panel.width - 40.0f - value_size.x, row_y}, 14.5f,
+                      kSepiaInk, 0.2f);
+            row_y += 29.0f;
+        }
+        const float desc_y = row_y + 12.0f;
+        draw_text(g_fonts.serif, "Description", Vector2{col_x, desc_y}, 18.0f, kSepiaInk, 0.4f);
+        const std::string text = def.description.empty()
+            ? "A company of " + def.name + " serving in the Italian wars. Its qualities are set by the campaign's data."
+            : def.description;
+        draw_wrapped_text(g_fonts.sans, text, Vector2{col_x, desc_y + 30.0f}, col_w, 14.0f, kSepiaInk, 0.25f, 4.0f);
+        draw_text(g_fonts.sans, "Click CLOSE, Esc or Enter to return", Vector2{panel.x + 40.0f, panel.y + panel.height - 38.0f},
+                  11.0f, kSepiaDim, 0.3f);
+        draw_ui_label_button(close_button, UiIcon::Scroll, "CLOSE", point_in(close_button, mouse), true);
+        EndDrawing();
+    }
+    return closed_by_click;
+}
 
 bool run_shortcuts_overlay() {
     struct ShortcutRow {
@@ -5644,6 +5713,23 @@ int main(int argc, char** argv) {
                             }
                         }
                         consumed = true;
+                    }
+                    if (!consumed && (settlement_tab == 1 || settlement_tab == 3)) {
+                        for (int slot = 0; slot < 4; ++slot) {
+                            if (!point_in(ui.unit_cards[slot], mouse)) {
+                                continue;
+                            }
+                            play_click();
+                            const int type = ui.unit_page * 4 + slot;
+                            if (type < static_cast<int>(world.company_defs.size())) {
+                                const int index = army_in_province_for_ui(world, selected, selected_army, world.player_faction);
+                                if (run_unit_detail_overlay(world, type, selected, index)) {
+                                    input_guard_frames = std::max(input_guard_frames, 2);
+                                }
+                            }
+                            consumed = true;
+                            break;
+                        }
                     }
                     if (!consumed && ui.show_army_button && point_in(ui.army_button, mouse)) {
                         play_click();

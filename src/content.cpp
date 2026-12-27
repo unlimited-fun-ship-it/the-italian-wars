@@ -334,13 +334,14 @@ std::vector<int> parse_version(const std::string& text) {
 std::vector<CompanyDef> default_company_defs() {
     std::vector<CompanyDef> companies;
     auto set = [&](const char* id, const char* name, const char* short_name, const char* unit_name,
-                   const char* battle_type, int cost, float share, float speed, float melee, float ranged, float range,
-                   float reload, float morale, float charge, std::vector<float> row) {
+                   const char* description, const char* battle_type, int cost, float share, float speed, float melee,
+                   float ranged, float range, float reload, float morale, float charge, std::vector<float> row) {
         CompanyDef company;
         company.id = id;
         company.name = name;
         company.short_name = short_name;
         company.unit_name = unit_name;
+        company.description = description;
         company.battle_type = battle_type;
         company.recruit_cost = cost;
         company.default_share = share;
@@ -354,14 +355,18 @@ std::vector<CompanyDef> default_company_defs() {
         company.matchup = std::move(row);
         companies.push_back(std::move(company));
     };
-    set("pikes", "Pikes", "PIKE", "Pike Block", "pikes", 8, 0.32f, 2.5f, 1.9f, 0.0f, 0.0f, 0.0f, 88.0f, 1.0f,
-        {1.0f, 0.92f, 1.0f, 1.75f});
-    set("swords", "Swords", "SWORD", "Sword Company", "swords", 9, 0.28f, 3.2f, 2.2f, 0.0f, 0.0f, 0.0f, 83.0f, 1.05f,
-        {1.0f, 1.0f, 1.20f, 1.0f});
-    set("crossbows", "Crossbows", "CROSSBOW", "Crossbow Company", "crossbows", 9, 0.20f, 2.6f, 0.55f, 2.1f, 17.0f, 2.8f, 70.0f, 0.95f,
-        {0.55f, 0.55f, 1.0f, 0.55f});
-    set("cavalry", "Cavalry", "HORSE", "Horse", "cavalry", 12, 0.20f, 5.2f, 2.4f, 0.0f, 0.0f, 0.0f, 81.0f, 1.55f,
-        {0.72f, 1.0f, 1.35f, 1.0f});
+    set("pikes", "Pikes", "PIKE", "Pike Block",
+        "Pike companies are the backbone of a Renaissance army. Their long hedge of pikes holds off horse and breaks an enemy front; they are steady in the press but slow to manoeuvre and vulnerable to shot.",
+        "pikes", 8, 0.32f, 2.5f, 1.9f, 0.0f, 0.0f, 0.0f, 88.0f, 1.0f, {1.0f, 0.92f, 1.0f, 1.75f});
+    set("swords", "Swords", "SWORD", "Sword Company",
+        "Sword companies are armoured men-at-arms and veteran infantry who close with the enemy and fight hand to hand. Their stout armour and heavy blades make them formidable in a melee, though they must cross the killing ground to get there.",
+        "swords", 9, 0.28f, 3.2f, 2.2f, 0.0f, 0.0f, 0.0f, 83.0f, 1.05f, {1.0f, 1.0f, 1.20f, 1.0f});
+    set("crossbows", "Crossbows", "CROSSBOW", "Crossbow Company",
+        "Crossbow companies are professional missile troops. Their steel bows need little training and punch through mail, but reloading is slow and they cannot withstand a charge alone.",
+        "crossbows", 9, 0.20f, 2.6f, 0.55f, 2.1f, 17.0f, 2.8f, 70.0f, 0.95f, {0.55f, 0.55f, 1.0f, 0.55f});
+    set("cavalry", "Cavalry", "HORSE", "Horse",
+        "Cavalry are mounted men-at-arms and light horsemen. Their charge can shatter a wavering line and ride down missile troops, but they are costly, few and unsuited to holding ground.",
+        "cavalry", 12, 0.20f, 5.2f, 2.4f, 0.0f, 0.0f, 0.0f, 81.0f, 1.55f, {0.72f, 1.0f, 1.35f, 1.0f});
     return companies;
 }
 
@@ -1721,6 +1726,17 @@ bool parse_scenario_json(const nlohmann::json& root, ScenarioDef& out, std::stri
             if (!company_ids.insert(company.id).second) {
                 error = cwhere + ": duplicate company id '" + company.id + "'";
                 return false;
+            }
+            if (node.contains("description")) {
+                if (!node["description"].is_string()) {
+                    error = cwhere + ": description must be a string";
+                    return false;
+                }
+                company.description = node["description"].get<std::string>();
+                if (company.description.size() > 1200 || !safe_save_name(company.description, false)) {
+                    error = cwhere + ": description is too long or contains unsupported characters";
+                    return false;
+                }
             }
             if (company.name.size() > 64 || company.short_name.size() > 24 || company.unit_name.size() > 64 ||
                 !safe_save_name(company.name, false) || !safe_save_name(company.short_name, false) ||

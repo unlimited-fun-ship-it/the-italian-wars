@@ -399,6 +399,11 @@
             "maxLength": 64,
             "pattern": "^[^|\\x00-\\x1f\\x7f]*$"
           },
+          "description": {
+            "type": "string",
+            "maxLength": 1200,
+            "description": "Optional unit description for the detail scroll."
+          },
           "recruit_cost": {
             "type": "integer",
             "minimum": 0,
