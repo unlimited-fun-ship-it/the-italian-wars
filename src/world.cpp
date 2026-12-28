@@ -634,6 +634,75 @@ World make_world(int player_faction, const ScenarioDef& scenario) {
     world.map_h = scenario.map.height;
     world.elevation = scenario.map.elevation;
     world.province = scenario.map.province_cells;
+    // v1.42: bake river channels into the terrain height and colour data. The
+    // map file supplies river polylines; we smooth them and precompute a
+    // per-vertex channel depth (0 outside, 1 at the centre). No separate river
+    // geometry is drawn on the map.
+    {
+        const int stride = world.map_w + 1;
+        world.river_depth.assign(static_cast<std::size_t>(stride) * static_cast<std::size_t>(world.map_h + 1), 0.0f);
+        std::vector<std::vector<std::pair<float, float>>> smooth_rivers;
+        for (const RiverDef& river : world.rivers) {
+            if (river.points.size() < 2) {
+                continue;
+            }
+            std::vector<std::pair<float, float>> samples;
+            const std::size_t n = river.points.size();
+            for (std::size_t i = 0; i + 1 < n; ++i) {
+                const auto p0 = river.points[i == 0 ? 0 : i - 1];
+                const auto p1 = river.points[i];
+                const auto p2 = river.points[i + 1];
+                const auto p3 = river.points[i + 2 < n ? i + 2 : n - 1];
+                constexpr int kSteps = 10;
+                for (int k = 0; k < kSteps; ++k) {
+                    const float t = static_cast<float>(k) / static_cast<float>(kSteps);
+                    const float t2 = t * t;
+                    const float t3 = t2 * t;
+                    const float x = 0.5f * ((2.0f * p1.first) + (-p0.first + p2.first) * t +
+                                            (2.0f * p0.first - 5.0f * p1.first + 4.0f * p2.first - p3.first) * t2 +
+                                            (-p0.first + 3.0f * p1.first - 3.0f * p2.first + p3.first) * t3);
+                    const float y = 0.5f * ((2.0f * p1.second) + (-p0.second + p2.second) * t +
+                                            (2.0f * p0.second - 5.0f * p1.second + 4.0f * p2.second - p3.second) * t2 +
+                                            (-p0.second + 3.0f * p1.second - 3.0f * p2.second + p3.second) * t3);
+                    samples.emplace_back(x, y);
+                }
+            }
+            samples.push_back(river.points.back());
+            smooth_rivers.push_back(std::move(samples));
+        }
+        constexpr float kHalfWidth = 1.35f;
+        for (int gz = 0; gz <= world.map_h; ++gz) {
+            for (int gx = 0; gx <= world.map_w; ++gx) {
+                float best = 1.0e9f;
+                for (const auto& samples : smooth_rivers) {
+                    for (std::size_t i = 0; i + 1 < samples.size(); ++i) {
+                        const float ax = samples[i].first;
+                        const float az = samples[i].second;
+                        const float bx = samples[i + 1].first;
+                        const float bz = samples[i + 1].second;
+                        const float dx = bx - ax;
+                        const float dz = bz - az;
+                        const float denom = dx * dx + dz * dz;
+                        float t = denom > 0.000001f
+                                      ? ((static_cast<float>(gx) - ax) * dx + (static_cast<float>(gz) - az) * dz) / denom
+                                      : 0.0f;
+                        t = std::clamp(t, 0.0f, 1.0f);
+                        const float px = ax + dx * t;
+                        const float pz = az + dz * t;
+                        const float ddx = static_cast<float>(gx) - px;
+                        const float ddz = static_cast<float>(gz) - pz;
+                        best = std::min(best, ddx * ddx + ddz * ddz);
+                    }
+                }
+                float depth = 0.0f;
+                if (best < kHalfWidth * kHalfWidth) {
+                    const float t = 1.0f - std::sqrt(best) / kHalfWidth;
+                    depth = t * t * (3.0f - 2.0f * t);
+                }
+                world.river_depth[static_cast<std::size_t>(gz * stride + gx)] = depth;
+            }
+        }
+    }
 
     world.provinces.resize(scenario.provinces.size());
     for (int i = 0; i < static_cast<int>(scenario.provinces.size()); ++i) {
@@ -744,9 +813,34 @@ World make_world(int player_faction) {
     return make_world(player_faction, default_scenario());
 }
 
+float river_depth_at(const World& world, float x, float z) {
+    if (world.river_depth.empty() || world.map_w <= 0 || world.map_h <= 0) {
+        return 0.0f;
+    }
+    float fx = x + world.map_w * 0.5f;
+    float fz = z + world.map_h * 0.5f;
+    fx = std::clamp(fx, 0.0f, static_cast<float>(world.map_w));
+    fz = std::clamp(fz, 0.0f, static_cast<float>(world.map_h));
+    const int ix = std::min(static_cast<int>(fx), world.map_w - 1);
+    const int iz = std::min(static_cast<int>(fz), world.map_h - 1);
+    const float tx = fx - static_cast<float>(ix);
+    const float tz = fz - static_cast<float>(iz);
+    const int stride = world.map_w + 1;
+    const auto at = [&](int gx, int gz) {
+        return world.river_depth[static_cast<std::size_t>(gz * stride + gx)];
+    };
+    const float a = at(ix, iz);
+    const float b = at(ix + 1, iz);
+    const float c = at(ix, iz + 1);
+    const float d = at(ix + 1, iz + 1);
+    return (a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * tz;
+}
+
 float terrain_height_at(const World& world, float x, float z) {
     const float elevation = sample_elevation(world, x, z);
-    return std::max(0.0f, elevation - kSeaLevel) * kHeightScale;
+    const float base = std::max(0.0f, elevation - kSeaLevel) * kHeightScale;
+    const float carved = base - river_depth_at(world, x, z) * 0.62f;
+    return std::max(0.04f, carved);
 }
 
 int province_at(const World& world, float x, float z) {

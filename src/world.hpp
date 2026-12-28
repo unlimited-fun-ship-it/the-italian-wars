@@ -167,6 +167,7 @@ struct World {
     std::vector<RiverDef> rivers;
     std::vector<float> elevation;  // (map_w + 1) * (map_h + 1) vertex heights
     std::vector<int> province;     // map_w * map_h, -1 for sea
+    std::vector<float> river_depth;  // (map_w + 1) * (map_h + 1) carved channel 0..1
     std::vector<Province> provinces;
     std::vector<Faction> factions;
     std::vector<Army> armies;
@@ -212,6 +213,7 @@ World make_world(int player_faction, const ScenarioDef& scenario);
 // z in [-map_h/2, map_h/2], y is up.
 float terrain_height_at(const World& world, float x, float z);
 int province_at(const World& world, float x, float z);
+float river_depth_at(const World& world, float x, float z);
 
 const std::vector<int>& adjacent_provinces(const World& world, int province);
 bool are_adjacent(const World& world, int a, int b);

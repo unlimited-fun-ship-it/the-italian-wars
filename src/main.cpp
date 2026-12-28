@@ -156,6 +156,13 @@ struct TerrainScene {
     Model water = {};
     Shader terrain_shader = {};
     Shader water_shader = {};
+    Shader sky_shader = {};
+    int loc_sky_forward = -1;
+    int loc_sky_right = -1;
+    int loc_sky_up = -1;
+    int loc_sky_tan_half = -1;
+    int loc_sky_aspect = -1;
+    int loc_sky_sun = -1;
     int loc_light = -1;
     int loc_camera = -1;
     int loc_fog_color = -1;
@@ -783,7 +790,10 @@ std::string join_names(const std::vector<std::string>& names, const std::string&
 }
 
 float vertex_height(const World& world, int ix, int iz) {
-    return std::max(0.0f, world.elevation_at_vertex(ix, iz) - kSeaLevel) * kHeightScale;
+    // Includes the carved river channel so the terrain mesh and the gameplay
+    // height agree.
+    return terrain_height_at(world, static_cast<float>(ix) - world.map_w * 0.5f,
+                             static_cast<float>(iz) - world.map_h * 0.5f);
 }
 
 Color terrain_color(const World& world, int cx, int cz) {
@@ -809,10 +819,22 @@ Color terrain_color(const World& world, int cx, int cz) {
         base = mix_color(Color{126, 115, 101, 255}, Color{155, 147, 132, 255}, std::clamp((h - 7.4f) / 2.5f, 0.0f, 1.0f));
     }
 
-    // v1.41: the campaign map shows natural terrain, not a faction paint
-    // wash. Ownership is carried by the town/army/heraldry and by the border
-    // colours between different factions.
+    // v1.41: natural terrain, not a faction paint wash. v1.42: river channels
+    // are baked into the terrain colour: a darker bank blending into blue
+    // water at the centre, with the mesh itself carved to match.
     Color color = base;
+    const float river = river_depth_at(world, static_cast<float>(cx) + 0.5f - world.map_w * 0.5f,
+                                       static_cast<float>(cz) + 0.5f - world.map_h * 0.5f);
+    if (river > 0.01f) {
+        const auto smooth = [](float edge0, float edge1, float value) {
+            const float t = std::clamp((value - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+            return t * t * (3.0f - 2.0f * t);
+        };
+        const Color bank = mix_color(shade(base, 0.86f), Color{88, 80, 58, 255}, 0.25f);
+        const Color water = mix_color(Color{38, 84, 102, 255}, Color{82, 142, 160, 255}, std::clamp((river - 0.28f) / 0.72f, 0.0f, 1.0f));
+        color = mix_color(color, bank, smooth(0.01f, 0.28f, river));
+        color = mix_color(color, water, smooth(0.24f, 0.62f, river));
+    }
     const float variation = 0.94f + 0.06f * std::sin(static_cast<float>(cx) * 0.37f + static_cast<float>(cz) * 0.61f);
     color = shade(color, variation);
     return color;
@@ -971,7 +993,13 @@ void main()
     if (fogEnabled > 0.5) {
         vec2 uv = clamp((fragWorld.xz + fogMapSize * 0.5) / fogMapSize, 0.0, 1.0);
         float visible = texture(fogMask, uv).r;
-        color = mix(vec3(0.025, 0.038, 0.042), color, visible);
+        // The terrain stays visible through the shroud: unseen land is dark and
+        // desaturated, remembered land is lightly dimmed, live land is normal.
+        float luma = dot(color, vec3(0.299, 0.587, 0.114));
+        vec3 unseen = mix(color, vec3(luma) * vec3(0.68, 0.75, 0.78), 0.62) * 0.72;
+        vec3 remembered = mix(color, vec3(luma) * vec3(0.82, 0.87, 0.88), 0.18) * 0.88;
+        vec3 fogged = visible < 0.25 ? unseen : (visible < 0.75 ? remembered : color);
+        color = fogged;
     }
     finalColor = vec4(color, 1.0);
 }
@@ -1023,9 +1051,52 @@ void main()
 }
 )GLSL";
 
+const char* kSkyFragmentShader = R"GLSL(
+#version 330
+in vec2 fragTexCoord;
+in vec4 fragColor;
+out vec4 finalColor;
+uniform vec3 camForward;
+uniform vec3 camRight;
+uniform vec3 camUp;
+uniform float tanHalfFov;
+uniform float aspect;
+uniform vec3 sunDir;
+
+void main()
+{
+    // v1.42: a real sky dome rendered in screen space. The ray direction comes
+    // from the campaign camera, so the sun sits at its world direction and
+    // leaves the screen when the camera turns away; there is no fixed HUD sun.
+    vec2 ndc = vec2(fragTexCoord.x * 2.0 - 1.0, 1.0 - fragTexCoord.y * 2.0);
+    vec3 dir = normalize(camForward + camRight * ndc.x * aspect * tanHalfFov + camUp * ndc.y * tanHalfFov);
+    vec3 zenith = vec3(0.045, 0.075, 0.090);
+    vec3 horizon = vec3(0.36, 0.39, 0.31);
+    vec3 low = vec3(0.075, 0.115, 0.125);
+    float up = clamp(dir.y, -1.0, 1.0);
+    vec3 sky = mix(horizon, zenith, pow(clamp(up, 0.0, 1.0), 0.52));
+    if (up < 0.0) {
+        sky = mix(horizon, low, clamp(-up * 5.0, 0.0, 1.0));
+    }
+    float sunDot = max(dot(dir, normalize(sunDir)), 0.0);
+    vec3 sunColor = vec3(1.0, 0.86, 0.61);
+    float glow = pow(sunDot, 8.0) * 0.30 + pow(sunDot, 48.0) * 0.42;
+    float disc = smoothstep(0.9992, 0.99975, sunDot);
+    sky += sunColor * (glow + disc * 1.7);
+    finalColor = vec4(sky, 1.0);
+}
+)GLSL";
+
 void setup_shaders() {
     g_scene.terrain_shader = LoadShaderFromMemory(kTerrainVertexShader, kTerrainFragmentShader);
     g_scene.water_shader = LoadShaderFromMemory(kWaterVertexShader, kWaterFragmentShader);
+    g_scene.sky_shader = LoadShaderFromMemory(nullptr, kSkyFragmentShader);
+    g_scene.loc_sky_forward = GetShaderLocation(g_scene.sky_shader, "camForward");
+    g_scene.loc_sky_right = GetShaderLocation(g_scene.sky_shader, "camRight");
+    g_scene.loc_sky_up = GetShaderLocation(g_scene.sky_shader, "camUp");
+    g_scene.loc_sky_tan_half = GetShaderLocation(g_scene.sky_shader, "tanHalfFov");
+    g_scene.loc_sky_aspect = GetShaderLocation(g_scene.sky_shader, "aspect");
+    g_scene.loc_sky_sun = GetShaderLocation(g_scene.sky_shader, "sunDir");
 
     g_scene.loc_light = GetShaderLocation(g_scene.terrain_shader, "lightDir");
     g_scene.loc_camera = GetShaderLocation(g_scene.terrain_shader, "cameraPos");
@@ -1052,6 +1123,28 @@ void set_float(Shader shader, int location, float value) {
     if (location >= 0) {
         SetShaderValue(shader, location, &value, SHADER_UNIFORM_FLOAT);
     }
+}
+
+void draw_sky(const CameraRig& rig, int width, int height) {
+    if (!IsShaderValid(g_scene.sky_shader)) {
+        DrawRectangleGradientV(0, 0, width, height, Color{17, 29, 34, 255}, Color{83, 92, 77, 255});
+        return;
+    }
+    const Vector3 forward = Vector3Normalize(Vector3Subtract(rig.camera.target, rig.camera.position));
+    const Vector3 right = Vector3Normalize(Vector3CrossProduct(forward, Vector3{0.0f, 1.0f, 0.0f}));
+    const Vector3 up = Vector3Normalize(Vector3CrossProduct(right, forward));
+    const Vector3 sun = sun_direction();
+    const float tan_half = std::tan(rig.camera.fovy * DEG2RAD * 0.5f);
+    const float aspect = static_cast<float>(width) / static_cast<float>(std::max(1, height));
+    SetShaderValue(g_scene.sky_shader, g_scene.loc_sky_forward, &forward, SHADER_UNIFORM_VEC3);
+    SetShaderValue(g_scene.sky_shader, g_scene.loc_sky_right, &right, SHADER_UNIFORM_VEC3);
+    SetShaderValue(g_scene.sky_shader, g_scene.loc_sky_up, &up, SHADER_UNIFORM_VEC3);
+    SetShaderValue(g_scene.sky_shader, g_scene.loc_sky_tan_half, &tan_half, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(g_scene.sky_shader, g_scene.loc_sky_aspect, &aspect, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(g_scene.sky_shader, g_scene.loc_sky_sun, &sun, SHADER_UNIFORM_VEC3);
+    BeginShaderMode(g_scene.sky_shader);
+    DrawRectangle(0, 0, width, height, WHITE);
+    EndShaderMode();
 }
 
 void update_shader_common(const CameraRig& rig, const Color& fog, bool fog_of_war, int map_width, int map_height) {
@@ -1264,68 +1357,6 @@ void draw_border_segment(const World& world, float x0, float z0, float x1, float
 
 float map_marker_scale(const World& world);
 
-void draw_river_ribbon(const World& world, const std::vector<Vector2>& map_points, float half_width, float lift,
-                       Color color) {
-    if (map_points.size() < 2) {
-        return;
-    }
-    std::vector<Vector2> world_points;
-    world_points.reserve(map_points.size());
-    for (const Vector2& point : map_points) {
-        world_points.push_back(Vector2{point.x - static_cast<float>(world.map_w) * 0.5f,
-                                       point.y - static_cast<float>(world.map_h) * 0.5f});
-    }
-    for (std::size_t i = 0; i + 1 < world_points.size(); ++i) {
-        const Vector2 a = world_points[i];
-        const Vector2 b = world_points[i + 1];
-        const float dx = b.x - a.x;
-        const float dz = b.y - a.y;
-        const float length = std::sqrt(dx * dx + dz * dz);
-        if (length < 0.0001f) {
-            continue;
-        }
-        const float px = -dz / length * half_width;
-        const float pz = dx / length * half_width;
-        const Vector3 a0{a.x - px, terrain_height_at(world, a.x - px, a.y - pz) + lift, a.y - pz};
-        const Vector3 a1{a.x + px, terrain_height_at(world, a.x + px, a.y + pz) + lift, a.y + pz};
-        const Vector3 b0{b.x - px, terrain_height_at(world, b.x - px, b.y - pz) + lift, b.y - pz};
-        const Vector3 b1{b.x + px, terrain_height_at(world, b.x + px, b.y + pz) + lift, b.y + pz};
-        DrawTriangle3D(a0, a1, b0, color);
-        DrawTriangle3D(a1, b1, b0, color);
-        DrawTriangle3D(a0, b0, a1, color);
-        DrawTriangle3D(a1, b0, b1, color);
-    }
-}
-
-void draw_rivers_3d(const World& world) {
-    // v1.41: flat water ribbons that hug the terrain (banks + water + a light
-    // current), not tubes standing on the land. Width scales with the map.
-    const float scale = map_marker_scale(world);
-    for (const RiverDef& river : world.rivers) {
-        if (river.points.size() < 2) {
-            continue;
-        }
-        std::vector<Vector2> samples;
-        const float step = 0.65f;
-        for (std::size_t i = 0; i + 1 < river.points.size(); ++i) {
-            const float ax = river.points[i].first;
-            const float az = river.points[i].second;
-            const float bx = river.points[i + 1].first;
-            const float bz = river.points[i + 1].second;
-            const float length = std::sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
-            const int count = std::max(1, static_cast<int>(std::ceil(length / step)));
-            for (int k = 0; k < count; ++k) {
-                const float t = static_cast<float>(k) / static_cast<float>(count);
-                samples.push_back(Vector2{ax + (bx - ax) * t, az + (bz - az) * t});
-            }
-        }
-        samples.push_back(Vector2{river.points.back().first, river.points.back().second});
-        draw_river_ribbon(world, samples, 0.74f * scale, 0.055f, Color{54, 70, 62, 255});
-        draw_river_ribbon(world, samples, 0.56f * scale, 0.070f, Color{30, 72, 94, 255});
-        draw_river_ribbon(world, samples, 0.26f * scale, 0.085f, Color{62, 118, 143, 255});
-    }
-}
-
 void draw_borders(const World& world, int selected) {
     // One pass for ordinary borders and one for the currently selected
     // province, so its outline can be warm and thick without touching every
@@ -1450,28 +1481,6 @@ void draw_selected_marker(const World& world, const Province& province) {
     const Vector3 center{province.seed.x, base_y + 0.22f * s, province.seed.z};
     DrawCircle3D(center, 4.2f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f, kAmberBright);
     DrawCircle3D(Vector3{center.x, center.y + 0.08f, center.z}, 4.65f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f, Fade(kAmber, 0.55f));
-}
-
-void draw_sun_sky(const World& world, const CameraRig& rig) {
-    (void)world;
-    (void)rig;
-    // A consistent sun in the upper-right sky. The directional terrain light
-    // and cast shadows use the same warm front-left/high direction feel.
-    const float cx = static_cast<float>(GetScreenWidth()) * 0.855f;
-    const float cy = static_cast<float>(GetScreenHeight()) * 0.135f;
-    DrawCircleV(Vector2{cx, cy}, 148.0f, Fade(Color{255, 226, 160, 255}, 0.045f));
-    DrawCircleV(Vector2{cx, cy}, 104.0f, Fade(Color{255, 226, 160, 255}, 0.085f));
-    DrawCircleV(Vector2{cx, cy}, 68.0f, Fade(Color{255, 232, 175, 255}, 0.16f));
-    for (int i = 0; i < 12; ++i) {
-        const float angle = static_cast<float>(i) * (2.0f * PI / 12.0f) + 0.2f;
-        const float inner = 42.0f;
-        const float outer = (i % 2 == 0) ? 88.0f : 68.0f;
-        DrawLineEx(Vector2{cx + std::cos(angle) * inner, cy + std::sin(angle) * inner},
-                   Vector2{cx + std::cos(angle) * outer, cy + std::sin(angle) * outer}, 2.4f,
-                   Fade(Color{255, 226, 160, 255}, 0.24f));
-    }
-    DrawCircleV(Vector2{cx, cy}, 38.0f, Color{255, 239, 190, 255});
-    DrawCircleV(Vector2{cx, cy}, 28.0f, Color{255, 251, 226, 255});
 }
 
 void draw_world_labels(const World& world, const CameraRig& rig, int selected, const std::vector<int>& reachable) {
@@ -3902,7 +3911,7 @@ void run_battle_screen(Battle& battle, const BattleScreenInfo& info) {
 
         BeginDrawing();
         ClearBackground(kWaterTop);
-        DrawRectangleGradientV(0, 0, width, height, sky_top, sky_bottom);
+        draw_sky(rig, width, height);
         BeginMode3D(rig.camera);
         update_shader_common(rig, fog_color, false, 0, 0);
         DrawModel(terrain, Vector3{0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
@@ -6124,7 +6133,7 @@ int main(int argc, char** argv) {
 
         BeginDrawing();
         ClearBackground(kWaterTop);
-        DrawRectangleGradientV(0, 0, width, height, sky_top, sky_bottom);
+        draw_sky(rig, width, height);
 
         update_fog_mask(world);
         const bool fog_active = IsTextureValid(g_scene.fog_mask) && g_scene.loc_fog_mask >= 0 &&
@@ -6136,7 +6145,6 @@ int main(int argc, char** argv) {
         }
         DrawModel(g_scene.terrain, Vector3{0.0f, 0.0f, 0.0f}, 1.0f, WHITE);
         DrawModel(g_scene.water, Vector3{0.0f, 0.10f, 0.0f}, 1.0f, WHITE);
-        draw_rivers_3d(world);
         draw_borders(world, selected);
         for (const Province& province : world.provinces) {
             const bool live = tile_visible_to_faction(world, world.player_faction, settlement_tile_x(world, province.id),
@@ -6170,7 +6178,6 @@ int main(int argc, char** argv) {
         }
         EndMode3D();
 
-        draw_sun_sky(world, rig);
         draw_world_labels(world, rig, selected, reachable);
 
         draw_bottom_bar(world, ui, mouse);
@@ -6239,6 +6246,7 @@ int main(int argc, char** argv) {
     UnloadModel(g_scene.water);
     UnloadShader(g_scene.terrain_shader);
     UnloadShader(g_scene.water_shader);
+    UnloadShader(g_scene.sky_shader);
     close_audio();
     unload_art();
     UnloadFont(g_fonts.display);
