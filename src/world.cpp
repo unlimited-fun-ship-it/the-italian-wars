@@ -1726,13 +1726,22 @@ std::string order_army_move_to_tile(World& world, int army_index, int target_x, 
     if (army.movement <= 0) {
         return "That army has no movement left this season.";
     }
-    const std::vector<std::pair<int, int>> path =
+    std::vector<std::pair<int, int>> path =
         tile_path(world, army.tile_x, army.tile_z, target_x, target_z, army.movement, army_index);
+    const int target_province = province_at_tile(world, target_x, target_z);
+    // v1.41: an army can always march to a neighbouring region, even from a
+    // field tile and even when the border tile is farther than its seasonal
+    // movement allowance. The region move spends the rest of the season.
+    bool region_move = false;
+    if (path.empty() && target_province >= 0 && target_province != army.province &&
+        are_adjacent(world, army.province, target_province)) {
+        path = tile_path(world, army.tile_x, army.tile_z, target_x, target_z, world.map_w * world.map_h, army_index);
+        region_move = !path.empty();
+    }
     if (path.empty()) {
         return "That tile is out of reach this season.";
     }
     const int steps = static_cast<int>(path.size()) - 1;
-    const int target_province = province_at_tile(world, target_x, target_z);
     Province& target = world.provinces[static_cast<std::size_t>(target_province)];
     const bool enemy_settlement = target_x == settlement_tile_x(world, target_province) &&
                                   target_z == settlement_tile_z(world, target_province) &&
@@ -1753,7 +1762,7 @@ std::string order_army_move_to_tile(World& world, int army_index, int target_x, 
         return resolve_field_battle(world, army_index, other);
     }
     place_army_on_tile(world, army, target_x, target_z);
-    army.movement = std::max(0, army.movement - steps);
+    army.movement = region_move ? 0 : std::max(0, army.movement - steps);
     army.moves_left = army.movement > 0 ? 1 : 0;
     refresh_explored(world);
     evaluate_result(world);

@@ -3004,6 +3004,71 @@ int main() {
         CHECK(reserve.armies[static_cast<std::size_t>(venice)].strength == 3);
     }
 
+    // v1.41: an army in a field tile can march into a neighbouring region even
+    // when the border tile is farther than its remaining movement; the region
+    // move spends the rest of the season.
+    {
+        World march = make_world();
+        int army = -1;
+        for (int i = 0; i < static_cast<int>(march.armies.size()); ++i) {
+            if (march.armies[static_cast<std::size_t>(i)].faction == 0) {
+                army = i;
+                break;
+            }
+        }
+        CHECK(army >= 0);
+        if (army >= 0) {
+            // Put the army on a field tile first (not its settlement tile).
+            int field_x = 0;
+            int field_z = 0;
+            CHECK(find_free_tile_in_province(march, 1, field_x, field_z));
+            place_army_on_tile(march, march.armies[static_cast<std::size_t>(army)], field_x, field_z);
+            march.armies[static_cast<std::size_t>(army)].movement = 12;
+            int target_province = -1;
+            int target_x = -1;
+            int target_z = -1;
+            for (int candidate : adjacent_provinces(march, 1)) {
+                bool found = false;
+                for (int z = 0; z < march.map_h && !found; ++z) {
+                    for (int x = 0; x < march.map_w && !found; ++x) {
+                        if (province_at_tile(march, x, z) != candidate || !tile_is_land(march, x, z) ||
+                            tile_occupied(march, x, z)) {
+                            continue;
+                        }
+                        if (x == settlement_tile_x(march, candidate) && z == settlement_tile_z(march, candidate)) {
+                            continue;
+                        }
+                        if (!tile_path(march, march.armies[static_cast<std::size_t>(army)].tile_x,
+                                       march.armies[static_cast<std::size_t>(army)].tile_z, x, z, 12, army).empty()) {
+                            continue;
+                        }
+                        if (tile_path(march, march.armies[static_cast<std::size_t>(army)].tile_x,
+                                      march.armies[static_cast<std::size_t>(army)].tile_z, x, z,
+                                      march.map_w * march.map_h, army).empty()) {
+                            continue;
+                        }
+                        target_province = candidate;
+                        target_x = x;
+                        target_z = z;
+                        found = true;
+                    }
+                }
+                if (found) {
+                    break;
+                }
+            }
+            CHECK(target_province >= 0);
+            if (target_province >= 0) {
+                const std::string message = order_army_move_to_tile(march, army, target_x, target_z);
+                CHECK(message.find("marched") != std::string::npos);
+                CHECK(march.armies[static_cast<std::size_t>(army)].tile_x == target_x);
+                CHECK(march.armies[static_cast<std::size_t>(army)].tile_z == target_z);
+                CHECK(march.armies[static_cast<std::size_t>(army)].province == target_province);
+                CHECK(march.armies[static_cast<std::size_t>(army)].movement == 0);
+            }
+        }
+    }
+
     // Fog of war (first slice): own provinces are fully visible; enemy land
     // and armies are hidden until a living player army is within six tiles.
     {

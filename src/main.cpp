@@ -41,6 +41,12 @@ const Color kInkText = {17, 23, 22, 255};
 const Color kWaterTop = {17, 29, 34, 255};
 const Color kWaterBottom = {83, 92, 77, 255};
 
+// v1.41: one sun direction drives terrain lighting, cast shadows and the sun
+// in the sky. It sits front-left of the default camera so it is visible.
+Vector3 sun_direction() {
+    return Vector3Normalize(Vector3{-0.35f, 0.78f, -0.52f});
+}
+
 // Renaissance dispatch palette: vellum, sepia ink, old gold, dark walnut.
 const Color kVellum = {226, 210, 173, 255};
 const Color kVellumDark = {196, 174, 132, 255};
@@ -803,13 +809,10 @@ Color terrain_color(const World& world, int cx, int cz) {
         base = mix_color(Color{126, 115, 101, 255}, Color{155, 147, 132, 255}, std::clamp((h - 7.4f) / 2.5f, 0.0f, 1.0f));
     }
 
-    const int owner = world.provinces[static_cast<std::size_t>(province_id)].owner;
-    const Color faction = to_color(world.factions[static_cast<std::size_t>(owner)].color);
-    // Strong enough that a captured province clearly changes colour, even on
-    // the green hills and pale fields where the terrain base would overpower a
-    // light wash of the faction colour.
-    const float tint = h < 0.9f ? 0.42f : 0.58f;
-    Color color = mix_color(base, faction, tint);
+    // v1.41: the campaign map shows natural terrain, not a faction paint
+    // wash. Ownership is carried by the town/army/heraldry and by the border
+    // colours between different factions.
+    Color color = base;
     const float variation = 0.94f + 0.06f * std::sin(static_cast<float>(cx) * 0.37f + static_cast<float>(cz) * 0.61f);
     color = shade(color, variation);
     return color;
@@ -1052,7 +1055,7 @@ void set_float(Shader shader, int location, float value) {
 }
 
 void update_shader_common(const CameraRig& rig, const Color& fog, bool fog_of_war, int map_width, int map_height) {
-    const Vector3 light = Vector3Normalize(Vector3{-0.44f, 0.84f, 0.32f});
+    const Vector3 light = sun_direction();
     const Vector3 fog_color = {static_cast<float>(fog.r) / 255.0f, static_cast<float>(fog.g) / 255.0f, static_cast<float>(fog.b) / 255.0f};
     const float fog_start = 105.0f;
     const float fog_end = 305.0f;
@@ -1222,37 +1225,104 @@ void draw_border_segment(const World& world, float x0, float z0, float x1, float
     if (highlight && !touches_selected) {
         return;
     }
-    const float offset = highlight ? 0.35f : 0.14f;
-    const Vector3 start{x0, terrain_height_at(world, x0, z0) + offset, z0};
-    const Vector3 end{x1, terrain_height_at(world, x1, z1) + offset, z1};
     if (highlight) {
-        DrawCylinderEx(start, end, 0.09f, 0.09f, 4, kAmberBright);
+        const float lift = 0.35f;
+        DrawCylinderEx(Vector3{x0, terrain_height_at(world, x0, z0) + lift, z0},
+                       Vector3{x1, terrain_height_at(world, x1, z1) + lift, z1}, 0.09f, 0.09f, 4, kAmberBright);
+        return;
+    }
+    const int owner_a = world.provinces[static_cast<std::size_t>(province_a)].owner;
+    const int owner_b = world.provinces[static_cast<std::size_t>(province_b)].owner;
+    const float dx = x1 - x0;
+    const float dz = z1 - z0;
+    const float length = std::sqrt(dx * dx + dz * dz);
+    if (length < 0.0001f) {
+        return;
+    }
+    const float perp_x = -dz / length;
+    const float perp_z = dx / length;
+    auto line = [&](float side, Color color, float radius) {
+        const float sx0 = x0 + perp_x * side;
+        const float sz0 = z0 + perp_z * side;
+        const float sx1 = x1 + perp_x * side;
+        const float sz1 = z1 + perp_z * side;
+        DrawCylinderEx(Vector3{sx0, terrain_height_at(world, sx0, sz0) + 0.16f, sz0},
+                       Vector3{sx1, terrain_height_at(world, sx1, sz1) + 0.16f, sz1}, radius, radius, 4, color);
+    };
+    if (owner_a == owner_b) {
+        line(0.0f, Color{38, 40, 34, 255}, 0.055f);
     } else {
-        DrawLine3D(start, end, Color{24, 27, 24, 255});
+        const Color colour_a = to_color(world.factions[static_cast<std::size_t>(owner_a)].color);
+        const Color colour_b = to_color(world.factions[static_cast<std::size_t>(owner_b)].color);
+        // Two adjacent strokes, one for each faction, on their own side of the
+        // boundary. Internal provincial borders stay a thin neutral line.
+        line(-0.13f, colour_a, 0.10f);
+        line(0.13f, colour_b, 0.10f);
+        line(0.0f, Color{28, 30, 26, 255}, 0.04f);
+    }
+}
+
+float map_marker_scale(const World& world);
+
+void draw_river_ribbon(const World& world, const std::vector<Vector2>& map_points, float half_width, float lift,
+                       Color color) {
+    if (map_points.size() < 2) {
+        return;
+    }
+    std::vector<Vector2> world_points;
+    world_points.reserve(map_points.size());
+    for (const Vector2& point : map_points) {
+        world_points.push_back(Vector2{point.x - static_cast<float>(world.map_w) * 0.5f,
+                                       point.y - static_cast<float>(world.map_h) * 0.5f});
+    }
+    for (std::size_t i = 0; i + 1 < world_points.size(); ++i) {
+        const Vector2 a = world_points[i];
+        const Vector2 b = world_points[i + 1];
+        const float dx = b.x - a.x;
+        const float dz = b.y - a.y;
+        const float length = std::sqrt(dx * dx + dz * dz);
+        if (length < 0.0001f) {
+            continue;
+        }
+        const float px = -dz / length * half_width;
+        const float pz = dx / length * half_width;
+        const Vector3 a0{a.x - px, terrain_height_at(world, a.x - px, a.y - pz) + lift, a.y - pz};
+        const Vector3 a1{a.x + px, terrain_height_at(world, a.x + px, a.y + pz) + lift, a.y + pz};
+        const Vector3 b0{b.x - px, terrain_height_at(world, b.x - px, b.y - pz) + lift, b.y - pz};
+        const Vector3 b1{b.x + px, terrain_height_at(world, b.x + px, b.y + pz) + lift, b.y + pz};
+        DrawTriangle3D(a0, a1, b0, color);
+        DrawTriangle3D(a1, b1, b0, color);
+        DrawTriangle3D(a0, b0, a1, color);
+        DrawTriangle3D(a1, b0, b1, color);
     }
 }
 
 void draw_rivers_3d(const World& world) {
+    // v1.41: flat water ribbons that hug the terrain (banks + water + a light
+    // current), not tubes standing on the land. Width scales with the map.
+    const float scale = map_marker_scale(world);
     for (const RiverDef& river : world.rivers) {
+        if (river.points.size() < 2) {
+            continue;
+        }
+        std::vector<Vector2> samples;
+        const float step = 0.65f;
         for (std::size_t i = 0; i + 1 < river.points.size(); ++i) {
-            const std::pair<float, float>& a = river.points[i];
-            const std::pair<float, float>& b = river.points[i + 1];
-            constexpr int kSteps = 4;
-            for (int step = 0; step < kSteps; ++step) {
-                const auto river_point = [&](float t) {
-                    const float gx = a.first + (b.first - a.first) * t;
-                    const float gy = a.second + (b.second - a.second) * t;
-                    const float wx = gx - static_cast<float>(world.map_w) * 0.5f;
-                    const float wz = gy - static_cast<float>(world.map_h) * 0.5f;
-                    return Vector3{wx, terrain_height_at(world, wx, wz) + 0.28f, wz};
-                };
-                const Vector3 p0 = river_point(static_cast<float>(step) / static_cast<float>(kSteps));
-                const Vector3 p1 = river_point(static_cast<float>(step + 1) / static_cast<float>(kSteps));
-                DrawCylinderEx(p0, p1, 0.82f, 0.82f, 8, Color{28, 72, 92, 255});
-                DrawCylinderEx(Vector3{p0.x, p0.y + 0.10f, p0.z}, Vector3{p1.x, p1.y + 0.10f, p1.z}, 0.28f, 0.28f, 6,
-                               Color{82, 145, 170, 255});
+            const float ax = river.points[i].first;
+            const float az = river.points[i].second;
+            const float bx = river.points[i + 1].first;
+            const float bz = river.points[i + 1].second;
+            const float length = std::sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+            const int count = std::max(1, static_cast<int>(std::ceil(length / step)));
+            for (int k = 0; k < count; ++k) {
+                const float t = static_cast<float>(k) / static_cast<float>(count);
+                samples.push_back(Vector2{ax + (bx - ax) * t, az + (bz - az) * t});
             }
         }
+        samples.push_back(Vector2{river.points.back().first, river.points.back().second});
+        draw_river_ribbon(world, samples, 0.74f * scale, 0.055f, Color{54, 70, 62, 255});
+        draw_river_ribbon(world, samples, 0.56f * scale, 0.070f, Color{30, 72, 94, 255});
+        draw_river_ribbon(world, samples, 0.26f * scale, 0.085f, Color{62, 118, 143, 255});
     }
 }
 
@@ -1293,6 +1363,29 @@ float map_marker_scale(const World& world) {
     return std::clamp(std::max(world.map_w, world.map_h) / 160.0f, 0.35f, 2.5f);
 }
 
+// Soft projected ground shadow for a town or army: several overlapping flat
+// discs stepping away from the sun, all hugging the terrain (angle in degrees).
+void draw_ground_shadow(const World& world, float x, float z, float radius, float length) {
+    const Vector3 sun = sun_direction();
+    float dx = -sun.x;
+    float dz = -sun.z;
+    const float length_xz = std::sqrt(dx * dx + dz * dz);
+    if (length_xz < 0.0001f) {
+        return;
+    }
+    dx /= length_xz;
+    dz /= length_xz;
+    for (int i = 0; i < 4; ++i) {
+        const float t = static_cast<float>(i) / 3.0f;
+        const float cx = x + dx * length * t;
+        const float cz = z + dz * length * t;
+        const float r = radius * (1.0f - 0.16f * t);
+        const float y = terrain_height_at(world, cx, cz) + 0.045f;
+        const unsigned char alpha = static_cast<unsigned char>(96 - i * 17);
+        DrawCircle3D(Vector3{cx, y, cz}, r, Vector3{1.0f, 0.0f, 0.0f}, 90.0f, Color{8, 14, 13, alpha});
+    }
+}
+
 void draw_town(const World& world, const Province& province, Color faction) {
     const float base_y = terrain_height_at(world, province.seed.x, province.seed.z);
     const float s = (province.capital ? 1.20f : 0.92f) * map_marker_scale(world);
@@ -1327,7 +1420,7 @@ void draw_town(const World& world, const Province& province, Color faction) {
 
     if (province.capital) {
         DrawCylinderEx(base + Vector3{0.0f, 5.4f * s + 0.18f, 0.0f}, base + Vector3{0.0f, 6.35f * s + 0.18f, 0.0f}, 0.10f, 0.02f, 4, kAmberBright);
-        DrawCircle3D(Vector3{base.x, base.y + 0.22f, base.z}, 4.35f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmber);
+        DrawCircle3D(Vector3{base.x, base.y + 0.22f, base.z}, 4.35f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f, kAmber);
     }
 }
 
@@ -1338,7 +1431,7 @@ void draw_army(const World& world, const Army& army, bool selected, const Camera
     const float s = map_marker_scale(world);
 
     if (selected) {
-        DrawCircle3D(Vector3{base.x, base.y + 0.18f * s, base.z}, 2.2f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmberBright);
+        DrawCircle3D(Vector3{base.x, base.y + 0.18f * s, base.z}, 2.2f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f, kAmberBright);
     }
     DrawCylinderEx(base + Vector3{0.0f, 0.05f * s, 0.0f}, base + Vector3{0.0f, 2.0f * s, 0.0f}, 0.34f * s, 0.23f * s, 7, shade(color, 0.70f));
     DrawSphere(Vector3{base.x, base.y + 2.42f * s, base.z}, 0.40f * s, shade(color, 1.20f));
@@ -1355,8 +1448,30 @@ void draw_selected_marker(const World& world, const Province& province) {
     const float base_y = terrain_height_at(world, province.seed.x, province.seed.z);
     const float s = map_marker_scale(world);
     const Vector3 center{province.seed.x, base_y + 0.22f * s, province.seed.z};
-    DrawCircle3D(center, 4.2f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmberBright);
-    DrawCircle3D(Vector3{center.x, center.y + 0.08f, center.z}, 4.65f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, Fade(kAmber, 0.55f));
+    DrawCircle3D(center, 4.2f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f, kAmberBright);
+    DrawCircle3D(Vector3{center.x, center.y + 0.08f, center.z}, 4.65f * s, Vector3{1.0f, 0.0f, 0.0f}, 90.0f, Fade(kAmber, 0.55f));
+}
+
+void draw_sun_sky(const World& world, const CameraRig& rig) {
+    (void)world;
+    (void)rig;
+    // A consistent sun in the upper-right sky. The directional terrain light
+    // and cast shadows use the same warm front-left/high direction feel.
+    const float cx = static_cast<float>(GetScreenWidth()) * 0.855f;
+    const float cy = static_cast<float>(GetScreenHeight()) * 0.135f;
+    DrawCircleV(Vector2{cx, cy}, 148.0f, Fade(Color{255, 226, 160, 255}, 0.045f));
+    DrawCircleV(Vector2{cx, cy}, 104.0f, Fade(Color{255, 226, 160, 255}, 0.085f));
+    DrawCircleV(Vector2{cx, cy}, 68.0f, Fade(Color{255, 232, 175, 255}, 0.16f));
+    for (int i = 0; i < 12; ++i) {
+        const float angle = static_cast<float>(i) * (2.0f * PI / 12.0f) + 0.2f;
+        const float inner = 42.0f;
+        const float outer = (i % 2 == 0) ? 88.0f : 68.0f;
+        DrawLineEx(Vector2{cx + std::cos(angle) * inner, cy + std::sin(angle) * inner},
+                   Vector2{cx + std::cos(angle) * outer, cy + std::sin(angle) * outer}, 2.4f,
+                   Fade(Color{255, 226, 160, 255}, 0.24f));
+    }
+    DrawCircleV(Vector2{cx, cy}, 38.0f, Color{255, 239, 190, 255});
+    DrawCircleV(Vector2{cx, cy}, 28.0f, Color{255, 251, 226, 255});
 }
 
 void draw_world_labels(const World& world, const CameraRig& rig, int selected, const std::vector<int>& reachable) {
@@ -1557,6 +1672,8 @@ std::string group_battle_name(const World& world, int primary_index, const std::
     return name;
 }
 
+std::vector<int> building_card_types(const World& world, int province, int settlement_tab);
+
 UiState layout_ui(int width, int height, int selected, const World& world, int selected_army, int recruit_page,
                   int settlement_tab, int building_page) {
     UiState ui;
@@ -1610,22 +1727,17 @@ UiState layout_ui(int width, int height, int selected, const World& world, int s
                 ui.muster_button = Rectangle{ui.province_panel.x + 12.0f,
                                              ui.province_panel.y + ui.province_panel.height - 38.0f, 178.0f, 28.0f};
             }
-            // Existing built buildings (built and not destroyed) for the
-            // Construction/Repair tabs: three cards per page.
-            std::vector<int> built;
-            for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
-                if (building_level(world, world.provinces[static_cast<std::size_t>(selected)], type) > 0) {
-                    built.push_back(type);
-                }
-            }
-            ui.building_page_count = std::max(1, (static_cast<int>(built.size()) + 2) / 3);
+            // Construction lists the full catalogue, Repair the existing
+            // buildings: three cards per page.
+            const std::vector<int> shown = building_card_types(world, selected, settlement_tab);
+            ui.building_page_count = std::max(1, (static_cast<int>(shown.size()) + 2) / 3);
             ui.building_page = std::clamp(building_page, 0, ui.building_page_count - 1);
             const int first_building = ui.building_page * 3;
             const float building_gap = 8.0f;
             const float building_w = (panel_w - 24.0f - building_gap * 2.0f) / 3.0f;
             for (int slot = 0; slot < 3; ++slot) {
                 const int index = first_building + slot;
-                if (index < static_cast<int>(built.size())) {
+                if (index < static_cast<int>(shown.size())) {
                     ui.building_cards[slot] = Rectangle{ui.province_panel.x + 12.0f +
                                                             static_cast<float>(slot) * (building_w + building_gap),
                                                         content_y, building_w, card_h};
@@ -1962,6 +2074,20 @@ std::vector<int> built_building_types(const World& world, int province) {
     return built;
 }
 
+// Construction lists the whole building catalogue (like Recruitment lists
+// every unit type); Repair lists only existing buildings.
+std::vector<int> building_card_types(const World& world, int province, int settlement_tab) {
+    if (settlement_tab == 0) {
+        std::vector<int> all;
+        all.reserve(world.building_defs.size());
+        for (int type = 0; type < static_cast<int>(world.building_defs.size()); ++type) {
+            all.push_back(type);
+        }
+        return all;
+    }
+    return built_building_types(world, province);
+}
+
 std::string format_stat(float value) {
     char buffer[32];
     std::snprintf(buffer, sizeof(buffer), "%.1f", static_cast<double>(value));
@@ -2070,19 +2196,19 @@ void draw_settlement_panel(const World& world, const UiState& ui, int selected, 
     const float content_y = py + 100.0f;
     const int tab = ui.settlement_tab;
     if (tab == 0 || tab == 2) {
-        const std::vector<int> built = built_building_types(world, selected);
+        const std::vector<int> shown = building_card_types(world, selected, tab);
         const bool building = province.build_type >= 0 && province.build_turns > 0;
-        if (built.empty()) {
-            const std::string empty = tab == 0 ? "No buildings yet. Start a new building below." : "No buildings stand here to repair.";
-            draw_text_centered(g_fonts.sans, empty, px + pw * 0.5f, content_y + 86.0f, 14.0f, kSandDim, 0.3f);
+        if (tab == 2 && shown.empty()) {
+            draw_text_centered(g_fonts.sans, "No buildings stand here to repair.", px + pw * 0.5f, content_y + 86.0f, 14.0f,
+                               kSandDim, 0.3f);
         }
         int hovered_building_slot = -1;
         for (int slot = 0; slot < 3; ++slot) {
             const int index = ui.building_page * 3 + slot;
-            if (index >= static_cast<int>(built.size())) {
+            if (index >= static_cast<int>(shown.size())) {
                 continue;
             }
-            const int type = built[static_cast<std::size_t>(index)];
+            const int type = shown[static_cast<std::size_t>(index)];
             const Rectangle card = ui.building_cards[slot];
             const BuildingDef& def = world.building_defs[static_cast<std::size_t>(type)];
             const int level = building_level(world, province, type);
@@ -2093,6 +2219,9 @@ void draw_settlement_panel(const World& world, const UiState& ui, int selected, 
             const Rectangle art{card.x + 6.0f, card.y + 6.0f, card.width - 12.0f, 106.0f};
             DrawRectangleRec(art, Color{18, 13, 9, 255});
             draw_building_card(type, art, Fade(kAmber, 0.45f));
+            if (tab == 0 && level == 0) {
+                DrawRectangleRec(art, Fade(Color{8, 6, 4, 255}, 0.42f));
+            }
             const Vector2 name_size = measure(g_fonts.serif, def.name, 14.0f, 0.2f);
             draw_text(g_fonts.serif, def.name, Vector2{card.x + 8.0f, card.y + 118.0f}, 14.0f, kSand, 0.2f);
             std::string level_text = "Level " + std::to_string(level) + " / " + std::to_string(max_level);
@@ -2118,7 +2247,8 @@ void draw_settlement_panel(const World& world, const UiState& ui, int selected, 
                 } else if (level >= max_level) {
                     label = "MAX LEVEL";
                 } else {
-                    label = "UPGRADE " + std::to_string(building_cost(world, type, level + 1));
+                    label = (level == 0 ? "BUILD " : "UPGRADE ") +
+                            std::to_string(building_cost(world, type, level + 1));
                     enabled = can_start_build(world, selected, player, type);
                 }
             } else {
@@ -2140,8 +2270,8 @@ void draw_settlement_panel(const World& world, const UiState& ui, int selected, 
         }
         if (hovered_building_slot >= 0) {
             const int index = ui.building_page * 3 + hovered_building_slot;
-            if (index < static_cast<int>(built.size())) {
-                const int type = built[static_cast<std::size_t>(index)];
+            if (index < static_cast<int>(shown.size())) {
+                const int type = shown[static_cast<std::size_t>(index)];
                 const BuildingDef& def = world.building_defs[static_cast<std::size_t>(type)];
                 const int level = building_level(world, province, type);
                 const int max_level = building_max_level(world, type);
@@ -2162,13 +2292,11 @@ void draw_settlement_panel(const World& world, const UiState& ui, int selected, 
                     : "Next level " + std::to_string(level + 1) + ": " + std::to_string(building_cost(world, type, level + 1)) +
                           " gold, " + std::to_string(building_turns(world, type, level + 1)) + " turn(s)";
                 draw_text(g_fonts.sans, next, Vector2{tip_x + 12.0f, tip_y + tip_h - 28.0f}, 11.0f, kAmber, 0.2f);
-                draw_text(g_fonts.sans, tab == 2 ? "Repair restores or upgrades fortifications." : "Build upgrades this building.",
+                draw_text(g_fonts.sans,
+                          tab == 2 ? "Repair restores or upgrades fortifications."
+                                   : (level == 0 ? "Build this building." : "Upgrade this building."),
                           Vector2{tip_x + 12.0f, tip_y + tip_h - 12.0f}, 10.0f, kSandDim, 0.2f);
             }
-        }
-        if (tab == 0) {
-            draw_ui_label_button(ui.build_new_button, UiIcon::Build, "NEW BUILDING", point_in(ui.build_new_button, mouse),
-                                 !building && owned_here, false);
         }
         if (ui.building_page_count > 1) {
             const std::string page = "PAGE " + std::to_string(ui.building_page + 1) + " / " + std::to_string(ui.building_page_count) +
@@ -2354,7 +2482,7 @@ bool run_shortcuts_overlay() {
     };
     static const ShortcutRow rows[] = {
         {"Left click", "Select a province, settlement, army or tile; click an enemy to attack"},
-        {"Left click", "With an army selected, click a reachable land tile to march"},
+        {"Left click", "With an army selected, click a land tile to march; a neighbouring region is always reachable"},
         {"Right drag", "Orbit the campaign camera"},
         {"Mouse wheel", "Zoom the campaign camera in and out"},
         {"W A S D", "Pan the campaign camera (arrow keys also pan)"},
@@ -2373,7 +2501,7 @@ bool run_shortcuts_overlay() {
         {"M", "Mute or unmute music and sound"},
         {"Hourglass", "End Turn (compact dark button, bottom-right): finish the season; the AI powers then take their moves"},
         {"Heraldic crests", "Each power has a crest; beyond the four base crests a monogram is used"},
-        {"Settlement tabs", "Build shows standing buildings and upgrades; Repairs lists fortifications below full strength"},
+        {"Settlement tabs", "Build lists the whole building catalogue (new builds and upgrades); Repair lists built buildings and fortifications below full strength"},
         {"Recruit / Retrain", "Recruit adds a company to the selected army; Retrain rebalances it to the standard companies for its strength (25 gold)"},
     };
     const int row_count = static_cast<int>(sizeof(rows) / sizeof(rows[0]));
@@ -3322,8 +3450,8 @@ Model build_battle_terrain(const Battlefield& field, Shader shader) {
 void draw_battle_unit(const Battle& battle, const BattleUnit& unit, Color color, bool selected, const CameraRig& rig, int crest_faction) {
     const float base = battle.field.height_at(unit.x, unit.z);
     if (selected) {
-        DrawCircle3D(Vector3{unit.x, base + 0.15f, unit.z}, 3.1f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, kAmberBright);
-        DrawCircle3D(Vector3{unit.x, base + 0.18f, unit.z}, 3.45f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f * DEG2RAD, Fade(kAmber, 0.55f));
+        DrawCircle3D(Vector3{unit.x, base + 0.15f, unit.z}, 3.1f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f, kAmberBright);
+        DrawCircle3D(Vector3{unit.x, base + 0.18f, unit.z}, 3.45f, Vector3{1.0f, 0.0f, 0.0f}, 90.0f, Fade(kAmber, 0.55f));
     }
 
     const bool cavalry = unit.type == BattleUnitType::Cavalry;
@@ -5742,23 +5870,15 @@ int main(int argc, char** argv) {
                             break;
                         }
                     }
-                    if (!consumed && settlement_tab == 0 && point_in(ui.build_new_button, mouse)) {
-                        play_click();
-                        const Province& here = world.provinces[static_cast<std::size_t>(selected)];
-                        if (here.owner == world.player_faction && here.build_type < 0 && here.build_turns == 0) {
-                            run_build_overlay(world, selected, world.player_faction);
-                        }
-                        consumed = true;
-                    }
                     if (!consumed && (settlement_tab == 0 || settlement_tab == 2)) {
-                        const std::vector<int> built = built_building_types(world, selected);
+                        const std::vector<int> shown = building_card_types(world, selected, settlement_tab);
                         for (int slot = 0; slot < 3; ++slot) {
                             const int index = ui.building_page * 3 + slot;
-                            if (index >= static_cast<int>(built.size()) || !point_in(ui.building_buttons[slot], mouse)) {
+                            if (index >= static_cast<int>(shown.size()) || !point_in(ui.building_buttons[slot], mouse)) {
                                 continue;
                             }
                             play_click();
-                            const int type = built[static_cast<std::size_t>(index)];
+                            const int type = shown[static_cast<std::size_t>(index)];
                             const Province& here = world.provinces[static_cast<std::size_t>(selected)];
                             const int level = building_level(world, here, type);
                             const bool needs_repair = world.building_defs[static_cast<std::size_t>(type)].fortification_per_level > 0 &&
@@ -5920,9 +6040,14 @@ int main(int argc, char** argv) {
                                     selected_army = own_here;
                                     selected = clicked;
                                 } else {
-                                    const std::vector<std::pair<int, int>> path =
+                                    std::vector<std::pair<int, int>> path =
                                         tile_path(world, army.tile_x, army.tile_z, clicked_x, clicked_z, army.movement,
                                                   selected_army);
+                                    if (path.empty() && clicked != army.province &&
+                                        are_adjacent(world, army.province, clicked)) {
+                                        path = tile_path(world, army.tile_x, army.tile_z, clicked_x, clicked_z,
+                                                         world.map_w * world.map_h, selected_army);
+                                    }
                                     if (path.empty()) {
                                         toast_text = "That tile is out of reach this season.";
                                         toast_timer = 3.0f;
@@ -6022,11 +6147,14 @@ int main(int argc, char** argv) {
                 continue;  // unseen: no town model until its tile is seen or remembered
             }
             const Color owner_color = to_color(world.factions[static_cast<std::size_t>(province.owner)].color);
+            draw_ground_shadow(world, province.seed.x, province.seed.z, (province.capital ? 4.0f : 3.2f) * map_marker_scale(world),
+                               4.2f * map_marker_scale(world));
             draw_town(world, province, live ? owner_color : shade(owner_color, 0.62f));
         }
         for (int i = 0; i < static_cast<int>(world.armies.size()); ++i) {
             const Army& army = world.armies[static_cast<std::size_t>(i)];
             if (army_visible_to_faction(world, world.player_faction, army)) {
+                draw_ground_shadow(world, army.pos.x, army.pos.z, 1.25f * map_marker_scale(world), 2.2f * map_marker_scale(world));
                 draw_army(world, army, i == selected_army, rig);
             }
         }
@@ -6042,6 +6170,7 @@ int main(int argc, char** argv) {
         }
         EndMode3D();
 
+        draw_sun_sky(world, rig);
         draw_world_labels(world, rig, selected, reachable);
 
         draw_bottom_bar(world, ui, mouse);

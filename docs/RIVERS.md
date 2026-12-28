@@ -1,6 +1,6 @@
 # Rivers
 
-**v1.40.0 current state:** river names and polylines now come from the active map's `map.json` (`rivers`: `{name, points}`); `src/rivers.hpp` is removed. The base `assets/data/maps/italy_1508/map.json` carries the same nine stylised courses (Po, Adige, Tagliamento, Reno, Arno, Tiber, Volturno, Ofanto, Crati); the custom 25×19 fixture has one `Test` river. The rules below still apply to a province's optional `river` name. See [MAP_DATA.md](MAP_DATA.md) and [RIVERS.md](RIVERS.md).
+**v1.41.0 current state:** `draw_rivers_3d` no longer draws cylinders/tubes. Each river is resampled and drawn as **three flat, terrain-hugging ribbon layers** — dark bank, blue water and a lighter current — with widths scaled by the map marker scale; rivers sit on land (no carved channel). The 2D rivers are unchanged, and the base river data still has the full nine endpoints (v1.40.1). **v1.40.0:** river names and polylines now come from the active map's `map.json` (`rivers`: `{name, points}`); `src/rivers.hpp` is removed. The base `assets/data/maps/italy_1508/map.json` carries the same nine stylised courses (Po, Adige, Tagliamento, Reno, Arno, Tiber, Volturno, Ofanto, Crati); the custom 25×19 fixture has one `Test` river. The rules below still apply to a province's optional `river` name. See [MAP_DATA.md](MAP_DATA.md) and [RIVERS.md](RIVERS.md).
 
 This batch adds the rivers of Italy as scenario content, campaign rules and original map art. From v1.40.0 the river **courses** are map data (`map.json` rivers; `src/rivers.hpp` removed), while the optional `river` name per province and the rules below remain: an optional `river` name per province, +1 defence in settlement auto-resolve, one extra defender company and +4 starting morale in a fought battle, a province-panel line, settlement and field prompt lines, and nine stylised original river courses drawn on the 3D campaign map and as light-blue lines on the start locator and campaign faction map. It also makes player-fought campaign battles use a battlefield sampled from the campaign land; a river province adds a river band across the centre of that battlefield. Since v1.24.0 the campaign runs on tiles, so the site is sampled at the **battle tile** (the enemy army tile for a player field attack, the player's army tile for a field defense, the settlement tile for a province attack or settlement defense). The player can be the defending side in a settlement or field **DEFENSE OF** battle (field defenses are the v1.25.0 follow-up). The river prompt line differs for field battles: the +1 auto-resolve defence applies only to settlement defence strength, so field battle and field defense prompts show only the fought-battle company/morale line.
 
@@ -57,8 +57,8 @@ Rivers are static scenario content: they load with the scenario, like province n
 
 ## 5. Map visuals
 
-- **3D campaign map:** nine stylised original courses are defined in `src/rivers.hpp` and drawn by the client (`draw_rivers_3d`) over the terrain as a dark-blue ribbon with a lighter highlight. The Tagliamento course is trimmed to the coast (no sea section). There are no 3D river labels.
-- **Start locator:** the same courses are drawn as light-blue lines on the 2D locator map (no river labels). On wide layouts the selected power's panel adds `Rivers: ...`; for example Venice shows Po, Adige, Tagliamento. The 1024×640 compact layout omits this line.
+- **3D campaign map (v1.41.0):** nine stylised original courses come from `map.json` (no `src/rivers.hpp`); `draw_rivers_3d` resamples each and draws three flat terrain-hugging ribbons (dark bank, blue water, lighter current), with widths scaled by `map_marker_scale`. Rivers sit on land and do not carve the terrain. The Tagliamento course is trimmed to the coast (no sea section). There are no 3D river labels.
+- **Start locator:** the same courses are drawn as light-blue lines on the 2D locator map (unchanged by v1.41; no river labels). On wide layouts the selected power's panel adds `Rivers: ...`; for example Venice shows Po, Adige, Tagliamento. The 1024×640 compact layout omits this line.
 - **Campaign faction map:** the rivers are light-blue lines on the 2D map (no river labels); on wide layouts the legend ends with a wrapped `Rivers:` list naming all nine courses.
 - The drawn courses and names are fixed in `src/rivers.hpp`; they do not come from the province `river` field. The rule/text lines and the start-locator list are the scenario-driven parts; the campaign faction-map `Rivers:` list and the drawn lines are the fixed base courses. A scenario that renames or removes a river changes the rule/text lines and the locator list, not the drawn art.
 
@@ -86,7 +86,7 @@ For v1.28.0, verification passed: **3/3 C++ tests**, **10/10 tool tests** and th
 
 Screenshots (v1.24.0 settlement visuals; unchanged in v1.25.0–v1.28.0; the fog first slice's `fog-campaign.png` is documented in [FOG_OF_WAR.md](FOG_OF_WAR.md)):
 
-- [river-map.png](screenshots/river-map.png) — rivers on the 3D campaign map.
+- [river-map.png](screenshots/river-map.png) — historical tube-era rivers on the 3D campaign map; the v1.41.0 flat ribbons are visible in [campaign-natural.png](screenshots/campaign-natural.png) (crafted full-explored F9 save, not natural play).
 - [river-faction-map.png](screenshots/river-faction-map.png) — rivers on the campaign faction map overlay.
 - [river-start.png](screenshots/river-start.png) — the start locator with the selected power's rivers.
 - [river-attack.png](screenshots/river-attack.png) — a river province in the pre-battle dialog.
@@ -101,7 +101,7 @@ Screenshots (v1.24.0 settlement visuals; unchanged in v1.25.0–v1.28.0; the fog
 - A fought battle on a river province adds a blue river band across the centre, but the band is a fixed east-west visual strip, not a crossing rule or the campaign river's course.
 - The campaign battle site is a local 64×64 sample of campaign terrain kept on the battle tile's province land (player field attacks at the enemy army tile, field defenses at the player's army tile, province attacks and settlement defenses at the settlement tile; ±10 world units), not a province-wide heightfield; there are no towns, fortifications, objectives or a 3D wall/gate assault.
 - Player-fought field battles, province attacks, player-defended settlements and player-defended field armies use the campaign site; AI-vs-AI and auto-resolved attacks do not. Settlement and field defenses have a **DEFENSE OF** prompt when the AI attacks a player settlement or field army; the field prompt shows only the fought-battle river line, and no new field-prompt screenshot was captured. The generic seeded rolling field remains the API/test fallback.
-- No river labels on the 2D maps and none in 3D.
+- No river labels on the 2D maps and none in 3D. Rivers are flat ribbons, not carved channels; no bridges, flow simulation or river terrain carving in v1.41.0.
 - At compact layout widths the start locator and campaign faction map omit their `Rivers:` lists (the river lines remain).
 - One river name per province; no multi-river provinces or river lengths.
 - Rivers are not saved; loading a save with a different scenario uses that scenario's river fields. The battle site is derived at battle start and is not saved either.
