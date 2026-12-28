@@ -2,6 +2,18 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-28 — campaign visual/UX polish (v1.41.0)
+
+- BUILD tab lists the whole building catalogue like RECRUIT (3/page; level 0 BUILD cards dimmed art; built cards UPGRADE; no NEW BUILDING; B/hammer Workshops overlay kept; REPAIR built-only). F1/tooltips updated.
+- Rivers: flat terrain-hugging ribbon layers (bank/water/current) replacing cylinders; widths scale with map; no carved channels.
+- Terrain: natural height/vegetation colour only (faction paint removed); cross-faction borders draw two adjacent faction-coloured strokes with dark centre; internal borders neutral; selected outline gold.
+- Sun: visible sun/glow/rays upper-right and shared sun direction; soft projected ground shadows under towns/armies (overlapping flat discs; not shadow maps); stronger terrain lighting is still shader-based.
+- Highlight rings: DrawCircle3D calls passed 90 radians instead of 90 degrees; fixed to 90 degrees so capital/selected/army rings are horizontal ovals (campaign and battle).
+- Movement: field-tile armies can march to a neighbouring region even beyond remaining movement (fallback unrestricted path, movement=0); attacks into adjacent regions still start; C++ test added.
+- Fresh campaign BUILD screenshot (level 0 cards BUILD 40/50/35, no NEW BUILDING) ff1fa7ad; repair crafted save; campaign-natural crafted full-explored F9 save (natural terrain/borders/sun/rivers); recruit/retrain/field-manual refreshed. 
+- Docs frozen and committed (README/RELEASE_NOTES/SETTLEMENT_UI/CONSTRUCTION/RIVERS/TILE_CAMPAIGN/DESIGN/AGENTS/ROADMAP/FOG/MAP_DATA/plans). C++ 3/3, tools 17/17, GUI, check-scenario base/1512/1521/small/large. CI green; release v1.41.0; installed synced manually; Windows zip staged; Discussion updated.
+- Limits: shadows are soft projected blobs, not shadow maps/terrain self-shadowing; rivers flat ribbons without carved channels/bridges; sun fixed upper-right; construction/repair no damage/destruction model; one settlement per province; four armies/faction; no map registry.
+
 ## 2026-12-28 — map-size cap removed and goal wrap (v1.40.2)
 
 - Removed the loader's arbitrary 100,000 map-dimension sanity cap; only address-space overflow checks remain (plus PNG decoder/memory limits). Docs corrected: unit-art section no longer says the map remains fixed; RELEASE_NOTES v1.40.2 added; MAP_DATA limits updated.
