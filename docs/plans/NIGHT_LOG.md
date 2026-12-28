@@ -2,6 +2,14 @@
 
 Running record of the 2026-12-26/27 night shift (user going to bed; work continues until 06:00 Australia/Perth where practical). Newest entries at the top. Decisions and open questions are in [README.md](README.md); plans are indexed there.
 
+## 2026-12-28 — terrain through fog, carved rivers, sky dome (v1.42.0)
+
+- Fog shader now keeps terrain visible under the shroud: unseen ~72% dark/desaturated, remembered ~88% lightly dimmed, live normal; labels/towns/armies still hidden; mask/save unchanged.
+- Rivers: removed ribbon geometry; Catmull-Rom-smoothed river polylines baked into World.river_depth per vertex (half-width 1.35, smoothstep); terrain_height_at lowers up to 0.62 and terrain_color blends earth banks into blue water. Derived, not saved; 2D rivers unchanged; no bridges/flow. Height now includes channels for picking/labels/armies.
+- Sky: removed fixed HUD sun/glow; added full-screen skydome shader reconstructing world ray from camera (forward/right/up/FOV/aspect), zenith-horizon-low gradient + sun disc/glow at sun_direction(); sun out of default view, rotates with camera; battle uses same sky. Shadows remain soft ground discs; sun still drives lighting/shadows. REX/Steam not launched; implemented from user description/RTW references.
+- Screenshots: new campaign-fog-terrain.png (fresh; terrain through fog), campaign-skydome.png (crafted F9, tilted to horizon; no HUD sun), campaign-natural.png refreshed (crafted F9, final rivers/fog/sky), settlement-buildings.png fresh unbuilt BUILD cards, settlement-repair.png crafted built save. Docs updated (README, RELEASE_NOTES v1.42.0, FOG_OF_WAR, RIVERS, MAP_DATA, TILE_CAMPAIGN, DESIGN, AGENTS, SETTLEMENT_UI, ROADMAP item 44, plans).
+- C++ 3/3, tools 17/17, check-scenario base 1508 + small, GUI; CI green; release v1.42.0; installed binary md5 matches release; Windows zip staged; Discussion updated. Limits: fog hides labels/models while terrain shows; rivers carved without bridges/flow; skydome procedural gradient+sun (no clouds/stars/time-of-day); shadows soft projected; REX not inspected.
+
 ## 2026-12-28 — campaign visual/UX polish (v1.41.0)
 
 - BUILD tab lists the whole building catalogue like RECRUIT (3/page; level 0 BUILD cards dimmed art; built cards UPGRADE; no NEW BUILDING; B/hammer Workshops overlay kept; REPAIR built-only). F1/tooltips updated.
